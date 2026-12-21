@@ -32,7 +32,7 @@ export const CONFIG_LAPIS = Object.freeze({
   maxAlcas: 120,
   espacamentoMinimoAlcasMetros: 8,
   toleranciaAlcasMetros: 12,
-  previewAtrasoMs: 280,
+  previewAtrasoMs: 120,
   previewMaxWaypoints: 20,
 });
 
@@ -49,6 +49,8 @@ let polylineDecalque = null;
 let polylinePreview = null;
 let timerPreview = null;
 let controladorPreview = null;
+let previewEmAndamento = false;
+let previewPendente = false;
 let versaoPreview = 0;
 let espacoPressionado = false;
 let quadroAgendado = null;
@@ -93,6 +95,8 @@ function sincronizarArrasto() {
 
 function cancelarPreview() {
   versaoPreview += 1;
+  previewPendente = false;
+  previewEmAndamento = false;
   if (timerPreview !== null) {
     clearTimeout(timerPreview);
     timerPreview = null;
@@ -137,55 +141,75 @@ export function amostrarPreviewLapis(pontosBrutos, maxPontos = CONFIG_LAPIS.prev
   return amostrados;
 }
 
+async function executarPreview() {
+  if (!desenhando || !arrastou || getCampo('perfilUi') === 'free') return;
+
+  const waypoints = amostrarPreviewLapis(pontosDecalque);
+  if (waypoints.length < 2) return;
+
+  const controlador = new AbortController();
+  controladorPreview = controlador;
+  previewEmAndamento = true;
+  previewPendente = false;
+  const versaoAtual = ++versaoPreview;
+
+  try {
+    const perfil = getCampo('perfilRota') === 'foot' ? 'foot' : 'bike';
+    const resultado = await rotearPontos(waypoints, {
+      perfil,
+      timeout: 5000,
+      sinal: controlador.signal,
+    });
+
+    if (versaoAtual !== versaoPreview || !desenhando) return;
+    // rotearPontos devolve diretamente Array<[lat, lng, 0]> (não { coordinates }).
+    const coords = Array.isArray(resultado)
+      ? resultado
+      : Array.isArray(resultado?.coordinates)
+        ? resultado.coordinates
+        : [];
+    if (coords.length < 2) return;
+
+    const mapa = getMap();
+    const { pesoLinha } = obterEstilosDinamicos();
+
+    if (!polylinePreview) {
+      polylinePreview = L.polyline(coords, {
+        color: '#e53935',
+        weight: pesoLinha + 1,
+        opacity: 0.82,
+        className: 'lapis-preview-rua',
+        interactive: false,
+      }).addTo(mapa);
+      if (polylineDecalque?.bringToFront) polylineDecalque.bringToFront();
+    } else {
+      polylinePreview.setLatLngs(coords);
+    }
+  } catch {
+    // Prévia silenciosa: abortos ou falhas temporárias não atrapalham o desenho.
+  } finally {
+    if (controladorPreview === controlador) controladorPreview = null;
+    previewEmAndamento = false;
+    if (previewPendente && desenhando) {
+      agendarPreview();
+    }
+  }
+}
+
 function agendarPreview() {
   if (getCampo('perfilUi') === 'free') return;
-  if (!arrastou || pontosDecalque.length < 3) return;
+  if (!arrastou || pontosDecalque.length < 2) return;
+
+  if (previewEmAndamento) {
+    previewPendente = true;
+    return;
+  }
+
   if (timerPreview !== null) return;
 
-  timerPreview = setTimeout(async () => {
+  timerPreview = setTimeout(() => {
     timerPreview = null;
-    if (!desenhando || !arrastou || getCampo('perfilUi') === 'free') return;
-
-    const waypoints = amostrarPreviewLapis(pontosDecalque);
-    if (waypoints.length < 2) return;
-
-    if (controladorPreview) controladorPreview.abort();
-    const controlador = new AbortController();
-    controladorPreview = controlador;
-    const versaoAtual = ++versaoPreview;
-
-    try {
-      const perfil = getCampo('perfilRota') === 'foot' ? 'foot' : 'bike';
-      const resultado = await rotearPontos(waypoints, {
-        perfil,
-        timeout: 6000,
-        sinal: controlador.signal,
-      });
-
-      if (versaoAtual !== versaoPreview || !desenhando) return;
-      const coords = Array.isArray(resultado?.coordinates) ? resultado.coordinates : [];
-      if (coords.length < 2) return;
-
-      const mapa = getMap();
-      const { pesoLinha } = obterEstilosDinamicos();
-
-      if (!polylinePreview) {
-        polylinePreview = L.polyline(coords, {
-          color: '#e53935',
-          weight: pesoLinha + 1,
-          opacity: 0.65,
-          className: 'lapis-preview-rua',
-          interactive: false,
-        }).addTo(mapa);
-        if (polylineDecalque?.bringToFront) polylineDecalque.bringToFront();
-      } else {
-        polylinePreview.setLatLngs(coords);
-      }
-    } catch {
-      // Prévia silenciosa: abortos ou falhas temporárias não atrapalham o desenho.
-    } finally {
-      if (controladorPreview === controlador) controladorPreview = null;
-    }
+    void executarPreview();
   }, CONFIG_LAPIS.previewAtrasoMs);
 }
 
