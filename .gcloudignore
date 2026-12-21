@@ -1,0 +1,16 @@
+.git/
+.gitignore
+.github/
+.env
+.env.*
+!.env.example
+tests/
+docs/
+playwright.config.js
+vitest.config.mjs
+eslint.config.mjs
+.prettierrc.json
+.prettierignore
+node_modules/.cache/
+.cache/
+*.log

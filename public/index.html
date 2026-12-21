@@ -21,16 +21,16 @@
     <header id="barra-superior" class="barra-superior">
       <div class="marca" aria-label="Strava Art Generator">
         <span class="marca__icone" aria-hidden="true">✏️</span>
-        <span class="marca__texto">strava art</span>
+        <span class="marca__texto">Draw Map</span>
       </div>
 
       <form id="form-busca" class="busca" role="search">
         <div class="busca__campo">
-          <label class="sr-only" for="input-endereco">Pesquisar endereço</label>
+          <label class="sr-only" for="input-endereco">Search location</label>
           <input
             type="search"
             id="input-endereco"
-            placeholder="Pesquisar localização…"
+            placeholder="Search a city or street…"
             role="combobox"
             aria-autocomplete="list"
             aria-expanded="false"
@@ -41,7 +41,7 @@
             id="sugestoes-endereco"
             class="sugestoes-box"
             role="listbox"
-            aria-label="Sugestões de endereço"
+            aria-label="Address suggestions"
             hidden
           ></div>
         </div>
@@ -49,115 +49,180 @@
           type="submit"
           id="btn-buscar-endereco"
           class="btn-icone"
-          aria-label="Pesquisar endereço"
+          aria-label="Search address"
         >
           🔍
         </button>
       </form>
+
+      <div class="acoes-topo" role="group" aria-label="Quick actions">
+        <button
+          type="button"
+          id="btn-desfazer"
+          class="btn-topo"
+          title="Undo (Ctrl+Z)"
+          aria-label="Undo"
+        >
+          ↩
+        </button>
+        <button
+          type="button"
+          id="btn-refazer"
+          class="btn-topo"
+          title="Redo (Ctrl+Y)"
+          aria-label="Redo"
+        >
+          ↪
+        </button>
+        <button
+          type="button"
+          id="btn-toggle-painel"
+          class="btn-topo btn-topo--painel"
+          aria-expanded="true"
+          aria-controls="painel-contexto"
+          title="Show/hide inspector panel"
+        >
+          <span aria-hidden="true">☰</span>
+          <span class="btn-topo__texto">Inspector</span>
+        </button>
+      </div>
     </header>
 
-    <aside id="painel-contexto" class="painel-contexto" aria-label="Painel de contexto">
-      <section id="painel-rota" class="painel-secao" aria-label="Rota atual">
+    <aside id="painel-contexto" class="painel-contexto" aria-label="Inspector panel">
+      <section id="painel-rota" class="painel-secao" aria-label="Route inspector">
         <div class="painel-cabecalho">
-          <h2 class="painel-titulo">Rota</h2>
-          <span class="painel-etiqueta" id="painel-perfil-rotulo">Cycling</span>
-        </div>
-
-        <div class="estatisticas" aria-label="Estatísticas da rota">
-          <span>📏 <strong>Distância:</strong> <span id="distancia-total">0.00</span> km</span>
-          <span>📍 <strong>Pontos:</strong> <span id="contador-pontos">0</span></span>
-          <span>🌐 <strong>Requisições:</strong> <span id="contador-api">0</span></span>
-          <span>⏱️ <strong>Tempo:</strong> <span id="tempo-estimado">—</span></span>
-          <span>↪️ <strong>Curvas:</strong> <span id="contador-curvas">0</span></span>
-          <span>🔁 <strong>Overlap:</strong> <span id="taxa-overlap">0%</span></span>
-        </div>
-
-        <p class="painel-dica">
-          Clique no mapa para seguir as ruas. Use <b>Shift + clique</b> para uma reta livre.
-        </p>
-
-        <label class="campo-nome" for="input-nome-rota">
-          <span>Nome da rota</span>
-          <input
-            type="text"
-            id="input-nome-rota"
-            maxlength="80"
-            placeholder="Strava Art Route"
-            autocomplete="off"
-          />
-        </label>
-
-        <div class="ferramentas-extra" role="group" aria-label="Exportação alternativa">
-          <button
-            type="button"
-            id="btn-exportar-tcx"
-            class="btn btn-contorno btn-mini"
-            title="Exportar Garmin/Komoot TCX com avisos de sobreposição"
-          >
-            🧭 TCX
-          </button>
-          <button
-            type="button"
-            id="btn-exportar-geojson"
-            class="btn btn-contorno btn-mini"
-            title="Exportar GeoJSON com métricas"
-          >
-            🗺️ GeoJSON
-          </button>
-        </div>
-
-        <details class="ajuda-bloco">
-          <summary>Como desenhar</summary>
-          <ul class="ajuda">
-            <li>🖱️ <b>Clique:</b> segue as ruas</li>
-            <li>⇧ <b>Shift + clique:</b> reta livre (tracejada)</li>
-            <li>🖱️ <b>Botão direito na linha:</b> insere um ponto</li>
-            <li>✏️ <b>Pencil:</b> desenho livre (arraste para desenhar)</li>
-            <li>🔷 <b>Shape:</b> molde geométrico com Auto-Fit nas ruas</li>
-            <li>⌨️ <b>1 / 2 / 3 / 4:</b> Points / Free / Pencil / Shape</li>
-            <li>⌨️ <b>Espaço:</b> arrastar o mapa no modo Pencil</li>
-            <li>⌨️ <b>Ctrl + Z / Ctrl + Y:</b> desfazer / refazer</li>
-          </ul>
-        </details>
-
-        <div class="ferramentas-extra" role="group" aria-label="Imagem de referência">
-          <button
-            type="button"
-            id="btn-imagem"
-            class="btn btn-contorno btn-mini"
-            title="Carregar uma imagem de referência"
-          >
-            🖼️ Imagem
-          </button>
-          <input type="file" id="input-imagem" accept="image/*" hidden />
-          <div id="controlo-opacidade" class="controlo-opacidade" hidden>
-            <label for="input-opacidade">Opacidade</label>
-            <input type="range" id="input-opacidade" min="0" max="100" step="5" value="50" />
+          <h2 class="painel-titulo">Route</h2>
+          <div class="painel-cabecalho__acoes">
+            <span class="painel-etiqueta" id="painel-perfil-rotulo">Cycling</span>
             <button
               type="button"
-              id="btn-vetorizar-imagem"
-              class="btn btn-contorno btn-mini"
-              title="Converter silhueta da imagem em molde Shape"
-            >
-              ✨ Vetorizar
-            </button>
-            <button
-              type="button"
-              id="btn-remover-imagem"
-              class="btn btn-perigo btn-mini"
-              title="Remover imagem de referência"
+              id="btn-recolher-painel"
+              class="btn-fantasma"
+              title="Collapse panel"
+              aria-label="Collapse panel"
             >
               ✕
             </button>
           </div>
         </div>
+
+        <div class="kpis-rota estatisticas" aria-label="Route statistics">
+          <div class="kpi-item">
+            <span class="kpi-item__rotulo">Distance</span>
+            <strong class="kpi-item__valor"><span id="distancia-total">0.00</span> km</strong>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-item__rotulo">Est. time</span>
+            <strong class="kpi-item__valor" id="tempo-estimado">—</strong>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-item__rotulo">Points</span>
+            <strong class="kpi-item__valor" id="contador-pontos">0</strong>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-item__rotulo">Turns</span>
+            <strong class="kpi-item__valor" id="contador-curvas">0</strong>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-item__rotulo">Overlap</span>
+            <strong class="kpi-item__valor" id="taxa-overlap">0%</strong>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-item__rotulo">Requests</span>
+            <strong class="kpi-item__valor" id="contador-api">0</strong>
+          </div>
+        </div>
+
+        <div class="grupo-painel">
+          <label class="campo-nome" for="input-nome-rota">
+            <span class="grupo-painel__titulo">Route name</span>
+            <input
+              type="text"
+              id="input-nome-rota"
+              maxlength="80"
+              placeholder="Strava Art Route"
+              autocomplete="off"
+            />
+          </label>
+        </div>
+
+        <div class="grupo-painel" role="group" aria-label="Reference image">
+          <div class="grupo-painel__cabecalho">
+            <span class="grupo-painel__titulo">Reference image</span>
+            <button
+              type="button"
+              id="btn-imagem"
+              class="btn btn-contorno btn-mini"
+              title="Upload a reference image to trace"
+            >
+              Upload
+            </button>
+          </div>
+          <input type="file" id="input-imagem" accept="image/*" hidden />
+          <div id="controlo-opacidade" class="controlo-opacidade" hidden>
+            <label for="input-opacidade">Opacity</label>
+            <input type="range" id="input-opacidade" min="0" max="100" step="5" value="50" />
+            <div class="linha-acoes-compacta">
+              <button
+                type="button"
+                id="btn-vetorizar-imagem"
+                class="btn btn-contorno btn-mini"
+                title="Convert silhouette into a Shape mold"
+              >
+                ✨ Trace shape
+              </button>
+              <button
+                type="button"
+                id="btn-remover-imagem"
+                class="btn btn-perigo btn-mini"
+                title="Remove reference image"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grupo-painel" role="group" aria-label="Export formats">
+          <span class="grupo-painel__titulo">Other exports</span>
+          <div class="linha-acoes-compacta">
+            <button
+              type="button"
+              id="btn-exportar-tcx"
+              class="btn btn-contorno btn-mini"
+              title="Export Garmin/Komoot TCX with overlap cues"
+            >
+              🧭 TCX
+            </button>
+            <button
+              type="button"
+              id="btn-exportar-geojson"
+              class="btn btn-contorno btn-mini"
+              title="Export GeoJSON with metrics"
+            >
+              🗺️ GeoJSON
+            </button>
+          </div>
+        </div>
+
+        <details class="ajuda-bloco">
+          <summary>Shortcuts &amp; tips</summary>
+          <ul class="ajuda">
+            <li><b>Click:</b> snap to streets</li>
+            <li><b>Shift + click:</b> straight free line</li>
+            <li><b>Right-click line:</b> insert waypoint</li>
+            <li><b>1 / 2 / 3 / 4:</b> Points / Free / Pencil / Shape</li>
+            <li><b>Space:</b> pan map in Pencil mode</li>
+            <li><b>Ctrl + Z / Y:</b> undo / redo</li>
+          </ul>
+        </details>
       </section>
 
       <section
         id="painel-forma"
         class="painel-secao painel-secao--forma painel-forma"
         hidden
-        aria-label="Forma geométrica"
+        aria-label="Shape studio"
       >
         <div class="painel-cabecalho">
           <h2 class="painel-titulo">Shapes</h2>
@@ -165,8 +230,8 @@
             type="button"
             id="btn-fechar-forma"
             class="btn-fantasma"
-            title="Sair do modo Shape"
-            aria-label="Sair do modo Shape"
+            title="Exit Shape mode"
+            aria-label="Exit Shape mode"
           >
             ✕
           </button>
@@ -214,91 +279,91 @@
             class="forma-opcao"
             data-forma="coracao"
             aria-pressed="false"
-            title="Coração"
+            title="Heart"
           >
             <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
               <path
                 d="M50,90 L22,66 L8,44 L10,24 L25,12 L41,15 L50,28 L59,15 L75,12 L90,24 L92,44 L78,66 Z"
               />
             </svg>
-            <span>Coração</span>
+            <span>Heart</span>
           </button>
           <button
             type="button"
             class="forma-opcao"
             data-forma="seta"
             aria-pressed="false"
-            title="Seta"
+            title="Arrow"
           >
             <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
               <polygon points="50,8 90,46 66,46 66,92 34,92 34,46 10,46" />
             </svg>
-            <span>Seta</span>
+            <span>Arrow</span>
           </button>
           <button
             type="button"
             class="forma-opcao"
             data-forma="raio"
             aria-pressed="false"
-            title="Raio"
+            title="Bolt"
           >
             <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
               <polygon points="58,6 22,52 48,52 40,94 78,44 52,44" />
             </svg>
-            <span>Raio</span>
+            <span>Bolt</span>
           </button>
           <button
             type="button"
             class="forma-opcao"
             data-forma="casa"
             aria-pressed="false"
-            title="Casa"
+            title="House"
           >
             <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
               <polygon points="50,10 90,45 80,45 80,90 20,90 20,45 10,45" />
             </svg>
-            <span>Casa</span>
+            <span>House</span>
           </button>
           <button
             type="button"
             class="forma-opcao"
             data-forma="arvore"
             aria-pressed="false"
-            title="Árvore"
+            title="Tree"
           >
             <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
               <polygon
                 points="50,6 74,36 62,36 82,62 68,62 88,82 58,82 58,94 42,94 42,82 12,82 32,62 18,62 38,36 26,36"
               />
             </svg>
-            <span>Árvore</span>
+            <span>Tree</span>
           </button>
           <button
             type="button"
             class="forma-opcao"
             data-forma="infinito"
             aria-pressed="false"
-            title="Infinito"
+            title="Infinity"
           >
             <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
               <path
                 d="M50,50 L66,28 L84,24 L94,50 L84,76 L66,72 L50,50 L34,28 L16,24 L6,50 L16,76 L34,72 Z"
               />
             </svg>
-            <span>Infinito</span>
+            <span>Infinity</span>
           </button>
         </div>
 
         <form id="form-texto-forma" class="campo-texto-forma">
-          <label class="sr-only" for="input-texto-forma">Texto em traço único</label>
+          <label class="sr-only" for="input-texto-forma">Single-stroke text</label>
           <input
             type="text"
             id="input-texto-forma"
             maxlength="16"
-            placeholder="Texto (ex.: 2026)"
+            placeholder="Text (e.g. 2026)"
             autocomplete="off"
           />
-          <button type="submit" class="btn btn-contorno btn-mini">Aplicar</button>
+          <button type="submit" class="btn btn-contorno btn-mini">Apply</button>
         </form>
 
         <p id="forma-resumo" class="forma-resumo">Star · 2.0 km × 2.0 km · 0°</p>
@@ -318,9 +383,6 @@
             <span>km</span>
           </span>
         </label>
-        <p class="forma-dica">
-          Length of your shape. Change it to make the shape bigger or smaller.
-        </p>
 
         <dl class="forma-medidas">
           <div>
@@ -334,7 +396,7 @@
         </dl>
 
         <p id="forma-status" class="forma-status" role="status" aria-live="polite">
-          Move, rotate or resize the shape: the route follows the streets as you go.
+          Move, rotate or resize: route updates when you release.
         </p>
 
         <button type="button" id="btn-melhor-local" class="btn btn-perigo">
@@ -356,49 +418,13 @@
           </svg>
           Find a better spot
         </button>
-        <button type="button" id="btn-espelhar-forma" class="btn btn-contorno">
-          ⇄ Espelhar forma
-        </button>
-        <button type="button" id="btn-usar-rota" class="btn btn-contorno" disabled>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="6" cy="19" r="3"></circle>
-            <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"></path>
-            <circle cx="18" cy="5" r="3"></circle>
-          </svg>
-          Use this route
-        </button>
-        <button type="button" id="btn-remover-forma" class="btn btn-texto">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M10 11v6"></path>
-            <path d="M14 11v6"></path>
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path>
-            <path d="M3 6h18"></path>
-            <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-          </svg>
-          Remove shape
-        </button>
+        <div class="linha-acoes-compacta">
+          <button type="button" id="btn-espelhar-forma" class="btn btn-contorno">⇄ Flip</button>
+          <button type="button" id="btn-usar-rota" class="btn btn-contorno" disabled>
+            Use this route
+          </button>
+        </div>
+        <button type="button" id="btn-remover-forma" class="btn btn-texto">Remove shape</button>
       </section>
     </aside>
 

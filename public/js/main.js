@@ -83,6 +83,54 @@ document.getElementById('btn-limpar')?.addEventListener('click', () => {
   }
 });
 
+// --- Painel recolhível e botões rápidos do topo -------------------------------
+
+const painelContexto = document.getElementById('painel-contexto');
+const btnTogglePainel = document.getElementById('btn-toggle-painel');
+const btnRecolherPainel = document.getElementById('btn-recolher-painel');
+
+function definirPainelAberto(aberto) {
+  if (!painelContexto) return;
+  painelContexto.classList.toggle('recolhido', !aberto);
+  btnTogglePainel?.setAttribute('aria-expanded', String(aberto));
+}
+
+btnTogglePainel?.addEventListener('click', () => {
+  const estaAberto = !painelContexto?.classList.contains('recolhido');
+  definirPainelAberto(!estaAberto);
+});
+
+btnRecolherPainel?.addEventListener('click', () => definirPainelAberto(false));
+
+// Abre automaticamente o inspector ao entrar no modo Shape
+document.querySelector('[data-ferramenta="forma"]')?.addEventListener('click', () => {
+  definirPainelAberto(true);
+});
+
+document.getElementById('btn-desfazer')?.addEventListener('click', () => {
+  if (estaOcupado()) {
+    mostrarToast('Aguarde o cálculo atual antes de desfazer.', { tipo: 'aviso' });
+    return;
+  }
+  const restaurado = desfazer();
+  mostrarToast(restaurado ? 'Último passo desfeito.' : 'Nada para desfazer.', {
+    tipo: restaurado ? 'sucesso' : 'aviso',
+    duracao: 1800,
+  });
+});
+
+document.getElementById('btn-refazer')?.addEventListener('click', () => {
+  if (estaOcupado()) {
+    mostrarToast('Aguarde o cálculo atual antes de refazer.', { tipo: 'aviso' });
+    return;
+  }
+  const refeito = refazer();
+  mostrarToast(refeito ? 'Passo refeito.' : 'Nada para refazer.', {
+    tipo: refeito ? 'sucesso' : 'aviso',
+    duracao: 1800,
+  });
+});
+
 window.addEventListener('keydown', (evento) => {
   const tecla = evento.key.toLowerCase();
   const modificador = evento.ctrlKey || evento.metaKey;
