@@ -44,9 +44,8 @@ function salvarView(instancia) {
 export const ESTILOS_MAPA = Object.freeze({
   clean: {
     label: 'Clean',
-    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     maxZoom: ZOOM_NATIVO_MAXIMO,
   },
   osm: {
@@ -75,6 +74,11 @@ function criarCamadaBase(estilo) {
   });
 }
 
+function aplicarAtributoEstilo(instancia, estilo) {
+  const container = instancia?.getContainer?.();
+  if (container?.dataset) container.dataset.estiloMapa = estilo;
+}
+
 /**
  * Troca o estilo do mapa base em tempo real (`clean` | `osm` | `satellite`).
  * @param {'clean'|'osm'|'satellite'} estilo
@@ -84,6 +88,7 @@ export function definirEstiloMapa(estilo) {
   const instancia = getMap();
   if (camadaBase) instancia.removeLayer(camadaBase);
   estiloMapaAtual = estilo;
+  aplicarAtributoEstilo(instancia, estilo);
   camadaBase = criarCamadaBase(estilo).addTo(instancia);
   if (camadaBase.bringToBack) camadaBase.bringToBack();
   return true;
@@ -105,6 +110,7 @@ function criarMapa() {
   // inferior direito para não colidir com a marca nem com a busca.
   L.control.zoom({ position: 'bottomright' }).addTo(instancia);
 
+  aplicarAtributoEstilo(instancia, estiloMapaAtual);
   camadaBase = criarCamadaBase(estiloMapaAtual).addTo(instancia);
 
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(instancia);

@@ -1306,10 +1306,11 @@ body.ocupado #map {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .campo-texto-forma input[type='text'] {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   padding: 6px 10px;
   border: 1px solid rgba(15, 23, 42, 0.16);
@@ -1317,6 +1318,16 @@ body.ocupado #map {
   font-size: 0.85rem;
   background: rgba(255, 255, 255, 0.9);
   color: inherit;
+}
+
+.campo-texto-forma .btn {
+  flex: 0 0 auto;
+  width: auto;
+  padding: 6px 12px;
+}
+
+#map[data-estilo-mapa='clean'] .leaflet-tile-pane {
+  filter: saturate(0.22) brightness(1.06) contrast(0.92);
 }
 
 .forma-opcao path {
@@ -1519,6 +1530,7 @@ body.ocupado #map {
 }
 
 .forma-opcoes {
+  flex-shrink: 0;
   max-height: 186px;
   overflow-y: auto;
   padding-right: 2px;
