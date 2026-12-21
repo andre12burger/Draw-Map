@@ -72,6 +72,9 @@ export function gerarGPX(estado, { nome, geradoEm = new Date().toISOString() } =
     ? new Date().toISOString()
     : new Date(geradoEm).toISOString();
 
+  const tipoAtividade =
+    estado?.perfilRota === 'bike' || estado?.perfilRota === 'bicycle' ? 'cycling' : 'running';
+
   const linhas = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<gpx version="1.1" creator="Strava Art Generator"',
@@ -85,7 +88,7 @@ export function gerarGPX(estado, { nome, geradoEm = new Date().toISOString() } =
     '  </metadata>',
     '  <trk>',
     `    <name>${titulo}</name>`,
-    '    <type>running</type>',
+    `    <type>${tipoAtividade}</type>`,
     '    <trkseg>',
   ];
 

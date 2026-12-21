@@ -84,6 +84,53 @@ export const FORMAS_PADRAO = Object.freeze({
   triangulo: criarPoligonoRegular(3),
 });
 
+const registroFormas = new Map(Object.entries(FORMAS_PADRAO));
+
+/**
+ * Registra uma definição de forma customizada (ex.: carregada de `shapes.json`
+ * ou gerada por texto Hershey) no catálogo em memória.
+ * @param {string} id
+ * @param {Object} definicao
+ */
+export function registrarForma(id, definicao) {
+  if (!id || !definicao || !Array.isArray(definicao.points)) return false;
+  registroFormas.set(id, definicao);
+  return true;
+}
+
+/**
+ * Obtém uma definição de forma pelo id.
+ * @param {string} id
+ * @returns {Object|null}
+ */
+export function obterDefinicaoForma(id) {
+  return registroFormas.get(id) ?? null;
+}
+
+/**
+ * Carrega o catálogo `data/shapes.json` se disponível e registra todas as formas.
+ * Em ambiente sem `fetch` ou offline, mantém `FORMAS_PADRAO`.
+ * @param {string} [url='data/shapes.json']
+ * @returns {Promise<Array<Object>>}
+ */
+export async function carregarCatalogoFormas(url = 'data/shapes.json') {
+  if (typeof fetch !== 'function') return Array.from(registroFormas.values());
+  try {
+    const resposta = await fetch(url);
+    if (!resposta.ok) return Array.from(registroFormas.values());
+    const dados = await resposta.json();
+    const lista = Array.isArray(dados?.shapes) ? dados.shapes : [];
+    for (const forma of lista) {
+      if (forma?.id && Array.isArray(forma.points)) {
+        registroFormas.set(forma.id, forma);
+      }
+    }
+    return Array.from(registroFormas.values());
+  } catch {
+    return Array.from(registroFormas.values());
+  }
+}
+
 /**
  * Distância ao centro projetada em pontos de camada (`latLngToLayerPoint`),
  * constante em píxeis e independente do zoom.
@@ -500,7 +547,7 @@ function atualizarAlcas(estado) {
 }
 
 function resolverForma(shape) {
-  if (typeof shape === 'string') return FORMAS_PADRAO[shape] ?? FORMAS_PADRAO.estrela;
+  if (typeof shape === 'string') return registroFormas.get(shape) ?? FORMAS_PADRAO.estrela;
   if (shape && Array.isArray(shape.points)) return shape;
   return null;
 }

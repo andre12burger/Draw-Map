@@ -13,6 +13,15 @@ export const FORMAS_PAINEL = Object.freeze({
   triangulo: 'Triangle',
   estrela: 'Star',
   hexagono: 'Hexagon',
+  coracao: 'Heart',
+  seta: 'Arrow',
+  raio: 'Bolt',
+  quadrado: 'Square',
+  losango: 'Diamond',
+  pentagono: 'Pentagon',
+  casa: 'House',
+  arvore: 'Tree',
+  infinito: 'Infinity',
 });
 
 const formatador = new Intl.NumberFormat('en-US', {
@@ -27,6 +36,8 @@ const handlers = {
   onUsarRota: () => {},
   onRemover: () => {},
   onFechar: () => {},
+  onAplicarTexto: () => {},
+  onEspelhar: () => {},
 };
 
 let inicializado = false;
@@ -75,6 +86,14 @@ export function inicializarPainelForma(novos = {}) {
   elemento('btn-usar-rota')?.addEventListener('click', () => handlers.onUsarRota());
   elemento('btn-remover-forma')?.addEventListener('click', () => handlers.onRemover());
   elemento('btn-fechar-forma')?.addEventListener('click', () => handlers.onFechar());
+  elemento('btn-espelhar-forma')?.addEventListener('click', () => handlers.onEspelhar());
+
+  elemento('form-texto-forma')?.addEventListener('submit', (evento) => {
+    evento.preventDefault();
+    const campo = elemento('input-texto-forma');
+    const texto = campo?.value?.trim() ?? '';
+    if (texto) handlers.onAplicarTexto(texto);
+  });
 }
 
 /**

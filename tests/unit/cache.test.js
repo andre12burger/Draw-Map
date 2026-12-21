@@ -48,6 +48,19 @@ describe('CacheTTL', () => {
     expect(cache.get('c')).toBe(3);
   });
 
+  it('atualiza a ordem LRU ao ler uma entrada', () => {
+    const { cache } = criarCache();
+    cache.set('a', 1);
+    cache.set('b', 2);
+    expect(cache.get('a')).toBe(1);
+    cache.set('c', 3);
+
+    expect(cache.tamanho).toBe(2);
+    expect(cache.get('a')).toBe(1);
+    expect(cache.get('b')).toBeUndefined();
+    expect(cache.get('c')).toBe(3);
+  });
+
   it('rejeita TTL inválido', () => {
     expect(() => new CacheTTL({ ttlMs: 0 })).toThrow(TypeError);
     expect(() => new CacheTTL({ ttlMs: Number.NaN })).toThrow(TypeError);

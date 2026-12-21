@@ -9,6 +9,7 @@ import { clonarProfundo } from './utils.js';
 import {
   desfazer as desfazerNoHistorico,
   limpar as limparHistorico,
+  refazer as refazerNoHistorico,
   registrar as registrarNoHistorico,
 } from './history.js';
 import {
@@ -174,12 +175,31 @@ export function resetarEstado() {
  * @returns {Object|null}
  */
 export function desfazerUltimo() {
-  const anterior = desfazerNoHistorico();
+  const anterior = desfazerNoHistorico(estadoAtual);
   if (!anterior) return null;
 
   estadoAtual = {
     ...criarEstadoInicial(),
     ...clonarProfundo(anterior),
+    atualizadoEm: new Date().toISOString(),
+  };
+
+  persistir(estadoAtual);
+  notificar();
+  return getEstado();
+}
+
+/**
+ * Refaz o último passo desfeito, persiste e notifica os observadores.
+ * @returns {Object|null}
+ */
+export function refazerUltimo() {
+  const proximo = refazerNoHistorico(estadoAtual);
+  if (!proximo) return null;
+
+  estadoAtual = {
+    ...criarEstadoInicial(),
+    ...clonarProfundo(proximo),
     atualizadoEm: new Date().toISOString(),
   };
 

@@ -179,7 +179,97 @@
             </svg>
             <span>Hexagon</span>
           </button>
+          <button
+            type="button"
+            class="forma-opcao"
+            data-forma="coracao"
+            aria-pressed="false"
+            title="Coração"
+          >
+            <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+              <path
+                d="M50,90 L22,66 L8,44 L10,24 L25,12 L41,15 L50,28 L59,15 L75,12 L90,24 L92,44 L78,66 Z"
+              />
+            </svg>
+            <span>Coração</span>
+          </button>
+          <button
+            type="button"
+            class="forma-opcao"
+            data-forma="seta"
+            aria-pressed="false"
+            title="Seta"
+          >
+            <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+              <polygon points="50,8 90,46 66,46 66,92 34,92 34,46 10,46" />
+            </svg>
+            <span>Seta</span>
+          </button>
+          <button
+            type="button"
+            class="forma-opcao"
+            data-forma="raio"
+            aria-pressed="false"
+            title="Raio"
+          >
+            <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+              <polygon points="58,6 22,52 48,52 40,94 78,44 52,44" />
+            </svg>
+            <span>Raio</span>
+          </button>
+          <button
+            type="button"
+            class="forma-opcao"
+            data-forma="casa"
+            aria-pressed="false"
+            title="Casa"
+          >
+            <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+              <polygon points="50,10 90,45 80,45 80,90 20,90 20,45 10,45" />
+            </svg>
+            <span>Casa</span>
+          </button>
+          <button
+            type="button"
+            class="forma-opcao"
+            data-forma="arvore"
+            aria-pressed="false"
+            title="Árvore"
+          >
+            <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+              <polygon
+                points="50,6 74,36 62,36 82,62 68,62 88,82 58,82 58,94 42,94 42,82 12,82 32,62 18,62 38,36 26,36"
+              />
+            </svg>
+            <span>Árvore</span>
+          </button>
+          <button
+            type="button"
+            class="forma-opcao"
+            data-forma="infinito"
+            aria-pressed="false"
+            title="Infinito"
+          >
+            <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+              <path
+                d="M50,50 L66,28 L84,24 L94,50 L84,76 L66,72 L50,50 L34,28 L16,24 L6,50 L16,76 L34,72 Z"
+              />
+            </svg>
+            <span>Infinito</span>
+          </button>
         </div>
+
+        <form id="form-texto-forma" class="campo-texto-forma">
+          <label class="sr-only" for="input-texto-forma">Texto em traço único</label>
+          <input
+            type="text"
+            id="input-texto-forma"
+            maxlength="16"
+            placeholder="Texto (ex.: 2026)"
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-contorno btn-mini">Aplicar</button>
+        </form>
 
         <p id="forma-resumo" class="forma-resumo">Star · 2.0 km × 2.0 km · 0°</p>
 
@@ -235,6 +325,9 @@
             <circle cx="12" cy="12" r="2"></circle>
           </svg>
           Find a better spot
+        </button>
+        <button type="button" id="btn-espelhar-forma" class="btn btn-contorno">
+          ⇄ Espelhar forma
         </button>
         <button type="button" id="btn-usar-rota" class="btn btn-contorno" disabled>
           <svg
@@ -354,6 +447,15 @@
         >
           <span class="pilula__icone" aria-hidden="true">🗑️</span>
           <span class="pilula__texto">Clear All</span>
+        </button>
+        <button
+          type="button"
+          id="btn-compartilhar"
+          class="pilula"
+          title="Copiar link compartilhável da rota"
+        >
+          <span class="pilula__icone" aria-hidden="true">🔗</span>
+          <span class="pilula__texto">Share</span>
         </button>
         <button
           type="button"

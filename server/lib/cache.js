@@ -33,6 +33,10 @@ class CacheTTL {
       return undefined;
     }
 
+    // Move para o fim do Map para manter política LRU real nas leituras.
+    this.entradas.delete(chave);
+    this.entradas.set(chave, entrada);
+
     return entrada.valor;
   }
 

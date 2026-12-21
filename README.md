@@ -68,8 +68,8 @@ Nominatim (OpenStreetMap) · BRouter
 - Ligação à internet para tiles do OpenStreetMap e APIs de geocodificação/roteamento
 
 ```bash
-git clone https://github.com/seu-usuario/strava-art-generator.git
-cd strava-art-generator
+git clone https://github.com/andre12burger/Draw-Map.git
+cd Draw-Map
 
 cp .env.example .env       # ajuste, principalmente CONTACT_EMAIL
 npm install                # instala e copia o Leaflet para public/vendor
