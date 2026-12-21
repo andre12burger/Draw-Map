@@ -22,6 +22,18 @@ export const FORMAS_PAINEL = Object.freeze({
   casa: 'House',
   arvore: 'Tree',
   infinito: 'Infinity',
+  circulo: 'Circle',
+  lua: 'Moon',
+  coroa: 'Crown',
+  nuvem: 'Cloud',
+  peixe: 'Fish',
+  borboleta: 'Butterfly',
+  diamante: 'Diamond',
+  cruz: 'Cross',
+  bandeira: 'Flag',
+  aviao: 'Plane',
+  osso: 'Bone',
+  estrela8: 'Star 8',
 });
 
 const formatador = new Intl.NumberFormat('en-US', {
@@ -72,9 +84,19 @@ export function inicializarPainelForma(novos = {}) {
   if (inicializado) return;
   inicializado = true;
 
-  document.querySelectorAll('[data-forma]').forEach((botao) => {
-    botao.addEventListener('click', () => handlers.onSelecionarForma(botao.dataset.forma));
-  });
+  const containerFormas = document.querySelector('.forma-opcoes');
+  if (containerFormas) {
+    containerFormas.addEventListener('click', (evento) => {
+      const botao = evento.target?.closest?.('[data-forma]');
+      if (!botao) return;
+      handlers.onSelecionarForma(botao.dataset.forma);
+    });
+    void carregarFormasExtras(containerFormas);
+  } else {
+    document.querySelectorAll('[data-forma]').forEach((botao) => {
+      botao.addEventListener('click', () => handlers.onSelecionarForma(botao.dataset.forma));
+    });
+  }
 
   elemento('input-alvo')?.addEventListener('change', (evento) => {
     const valor = Number(evento.target.value);
@@ -94,6 +116,54 @@ export function inicializarPainelForma(novos = {}) {
     const texto = campo?.value?.trim() ?? '';
     if (texto) handlers.onAplicarTexto(texto);
   });
+}
+
+async function carregarFormasExtras(container) {
+  if (typeof fetch !== 'function') return;
+  try {
+    const resp = await fetch('/data/shapes.json');
+    if (!resp.ok) return;
+    const dados = await resp.json();
+    const lista = Array.isArray(dados?.shapes) ? dados.shapes : [];
+    const existentes = new Set(
+      Array.from(container.querySelectorAll('[data-forma]')).map((el) => el.dataset.forma),
+    );
+
+    const ns = 'http://www.w3.org/2000/svg';
+    for (const item of lista) {
+      if (!item?.id || existentes.has(item.id) || !Array.isArray(item.points)) continue;
+      if (item.points.length < 2) continue;
+
+      const label = FORMAS_PAINEL[item.id] ?? item.name ?? item.id;
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'forma-opcao';
+      botao.dataset.forma = item.id;
+      botao.setAttribute('aria-pressed', 'false');
+      botao.title = label;
+
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('viewBox', '0 0 100 100');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('focusable', 'false');
+
+      const poly = document.createElementNS(ns, item.closed === false ? 'polyline' : 'polygon');
+      const pontosStr = item.points
+        .map(([x, y]) => `${Math.round(Number(x) * 100)},${Math.round(Number(y) * 100)}`)
+        .join(' ');
+      poly.setAttribute('points', pontosStr);
+      svg.appendChild(poly);
+
+      const span = document.createElement('span');
+      span.textContent = label;
+
+      botao.append(svg, span);
+      container.appendChild(botao);
+      existentes.add(item.id);
+    }
+  } catch {
+    // Em testes offline ou sem fetch, os botões estáticos do HTML permanecem disponíveis.
+  }
 }
 
 /**
@@ -147,6 +217,7 @@ export function atualizarPainelForma({
   resumo,
   alvoKm,
   distanciaKm,
+  fidelidade = null,
   status,
   podeUsar = false,
   calculando = false,
@@ -181,6 +252,17 @@ export function atualizarPainelForma({
       delete campoDiferenca.dataset.tendencia;
     }
   }
+
+  const campoMatch = elemento('forma-match');
+  const campoStray = elemento('forma-stray');
+  const campoCorners = elemento('forma-corners');
+  if (campoMatch) campoMatch.textContent = fidelidade ? `${fidelidade.matchPct}%` : '—';
+  if (campoStray) campoStray.textContent = fidelidade ? `${fidelidade.averageStrayM} m` : '—';
+  if (campoCorners)
+    campoCorners.textContent =
+      fidelidade && fidelidade.cornersTotal > 0
+        ? `${fidelidade.cornersKept}/${fidelidade.cornersTotal}`
+        : '—';
 
   if (typeof status === 'string') {
     const campoStatus = elemento('forma-status');

@@ -21,6 +21,7 @@ import { reconstruirAlcas, resample, simplifyTrace } from '../core/geo.js';
 import { rotearPontos } from '../services/api.js';
 import { ehCampoEditavel } from '../core/utils.js';
 import { mostrarToast } from '../ui/toast.js';
+import { snapGrafoLocal } from './layers.js';
 
 /** Limiares do gesto (exportados para testes). */
 export const CONFIG_LAPIS = Object.freeze({
@@ -276,7 +277,15 @@ function registarPonto(latlng) {
     arrastou = true;
   }
 
-  pontosDecalque.push(latlng);
+  const pontoFinal =
+    getCampo('perfilUi') !== 'free'
+      ? (() => {
+          const snapped = snapGrafoLocal(latlng.lat, latlng.lng);
+          return snapped ? L.latLng(snapped[0], snapped[1]) : latlng;
+        })()
+      : latlng;
+
+  pontosDecalque.push(pontoFinal);
   agendarAtualizacao();
   agendarPreview();
 }

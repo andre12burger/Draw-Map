@@ -499,3 +499,56 @@ export function refazer() {
   if (ocupado) return null;
   return refazerUltimo();
 }
+
+/**
+ * Inverte o sentido de toda a rota (útil para evitar subidas ou contramão).
+ * @returns {boolean}
+ */
+export function inverterRota() {
+  if (ocupado) return false;
+  const estado = getEstado();
+  if (estado.coordenadasNiveis.length < 2) return false;
+
+  const coordsRev = estado.coordenadasNiveis.slice().reverse();
+  const segsOrig = estado.segmentosRota.slice(1).reverse();
+  const modosOrig = estado.modosTraco.slice(1).reverse();
+
+  estado.coordenadasNiveis = coordsRev;
+  estado.segmentosRota = [
+    [[coordsRev[0].lat, coordsRev[0].lng]],
+    ...segsOrig.map((seg) => (Array.isArray(seg) ? seg.slice().reverse() : [])),
+  ];
+  estado.modosTraco = ['rua', ...modosOrig];
+  aplicar(estado);
+  return true;
+}
+
+/**
+ * Remove apenas o último waypoint adicionado (com suporte a Undo/Redo).
+ * @returns {boolean}
+ */
+export function removerUltimoPonto() {
+  if (ocupado) return false;
+  const estado = getEstado();
+  if (estado.coordenadasNiveis.length === 0) return false;
+
+  estado.coordenadasNiveis.pop();
+  estado.segmentosRota.pop();
+  estado.modosTraco.pop();
+  aplicar(estado);
+  return true;
+}
+
+/**
+ * Fecha o desenho ligando o último ponto ao primeiro (rua ou linha reta).
+ * @param {boolean} [modoLivre=false]
+ * @returns {Promise<boolean>}
+ */
+export async function fecharLoop(modoLivre = false) {
+  if (ocupado) return false;
+  const estado = getEstado();
+  if (estado.coordenadasNiveis.length < 2) return false;
+
+  const primeiro = estado.coordenadasNiveis[0];
+  return adicionarPonto({ lat: primeiro.lat, lng: primeiro.lng }, modoLivre);
+}

@@ -4,7 +4,22 @@
  * retentativas apenas para falhas transitórias e contagem de requisições reais.
  */
 
-const PERFIL = 'shortest';
+let perfilAtivo = 'hiking-beta';
+
+/**
+ * Sincroniza o perfil usado nas chamadas `GET /api/rota` (ponto-a-ponto e lápis).
+ * @param {'foot'|'bike'|'shortest'|'hiking-beta'|'fastbike'} perfil
+ */
+export function definirPerfilRotaApi(perfil) {
+  if (perfil === 'bike' || perfil === 'fastbike') perfilAtivo = 'fastbike';
+  else if (perfil === 'shortest') perfilAtivo = 'shortest';
+  else perfilAtivo = 'hiking-beta';
+}
+
+export function obterPerfilRotaApi() {
+  return perfilAtivo;
+}
+
 const TIMEOUT_MS = 15_000;
 const MAX_TENTATIVAS = 3;
 const ATRASO_BASE_MS = 500;
@@ -160,7 +175,7 @@ export async function buscarRota(inicio, fim, { modoLivre = false } = {}) {
 
   const parametros = new URLSearchParams({
     lonlats: `${inicio.lng},${inicio.lat}|${fim.lng},${fim.lat}`,
-    profile: PERFIL,
+    profile: perfilAtivo,
   });
   const url = `/api/rota?${parametros.toString()}`;
 
@@ -234,7 +249,7 @@ export async function buscarRotaLote(pontos) {
 
     const parametros = new URLSearchParams({
       lonlats: lote.map((ponto) => `${ponto.lng},${ponto.lat}`).join('|'),
-      profile: PERFIL,
+      profile: perfilAtivo,
     });
     const url = `/api/rota?${parametros.toString()}`;
 
@@ -280,7 +295,7 @@ export async function obterSnap(latlng, { sinal = null } = {}) {
   const destino = { lat: latlng.lat + 0.0001, lng: latlng.lng + 0.0001 };
   const parametros = new URLSearchParams({
     lonlats: `${latlng.lng},${latlng.lat}|${destino.lng},${destino.lat}`,
-    profile: PERFIL,
+    profile: perfilAtivo,
   });
 
   try {

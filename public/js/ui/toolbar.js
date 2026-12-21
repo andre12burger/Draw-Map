@@ -13,6 +13,7 @@ import { getMap } from '../map/map.js';
 import { cancelarLapis, sincronizarArrasto } from '../map/pencil.js';
 import { limparPrevia } from '../map/preview.js';
 import { ehCampoEditavel } from '../core/utils.js';
+import { definirPerfilRotaApi } from '../services/api.js';
 import {
   abrirEstudioForma,
   fecharEstudioForma,
@@ -43,6 +44,7 @@ function aplicarDom(estado) {
 
   const rotulo = document.getElementById('painel-perfil-rotulo');
   if (rotulo) rotulo.textContent = ROTULOS_PERFIL[estado.perfilUi] ?? 'Walking';
+  definirPerfilRotaApi(estado.perfilRota);
 
   const container = getMap().getContainer();
   container.classList.toggle('cursor-lapis', estado.ferramentaAtiva === 'lapis');

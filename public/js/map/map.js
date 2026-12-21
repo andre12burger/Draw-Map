@@ -41,6 +41,58 @@ function salvarView(instancia) {
   }, ATRASO_SALVAR_VIEW);
 }
 
+export const ESTILOS_MAPA = Object.freeze({
+  clean: {
+    label: 'Clean',
+    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    maxZoom: ZOOM_NATIVO_MAXIMO,
+  },
+  osm: {
+    label: 'OSM',
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    maxZoom: ZOOM_NATIVO_MAXIMO,
+  },
+  satellite: {
+    label: 'Satellite',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri',
+    maxZoom: 18,
+  },
+});
+
+let camadaBase = null;
+let estiloMapaAtual = 'clean';
+
+function criarCamadaBase(estilo) {
+  const cfg = ESTILOS_MAPA[estilo] ?? ESTILOS_MAPA.clean;
+  return L.tileLayer(cfg.url, {
+    maxZoom: cfg.maxZoom,
+    maxNativeZoom: cfg.maxZoom,
+    attribution: cfg.attribution,
+  });
+}
+
+/**
+ * Troca o estilo do mapa base em tempo real (`clean` | `osm` | `satellite`).
+ * @param {'clean'|'osm'|'satellite'} estilo
+ */
+export function definirEstiloMapa(estilo) {
+  if (!ESTILOS_MAPA[estilo]) return false;
+  const instancia = getMap();
+  if (camadaBase) instancia.removeLayer(camadaBase);
+  estiloMapaAtual = estilo;
+  camadaBase = criarCamadaBase(estilo).addTo(instancia);
+  if (camadaBase.bringToBack) camadaBase.bringToBack();
+  return true;
+}
+
+export function getEstiloMapa() {
+  return estiloMapaAtual;
+}
+
 function criarMapa() {
   const view = viewInicial();
   const instancia = L.map('map', {
@@ -53,11 +105,7 @@ function criarMapa() {
   // inferior direito para não colidir com a marca nem com a busca.
   L.control.zoom({ position: 'bottomright' }).addTo(instancia);
 
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: ZOOM_NATIVO_MAXIMO,
-    maxNativeZoom: ZOOM_NATIVO_MAXIMO,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  }).addTo(instancia);
+  camadaBase = criarCamadaBase(estiloMapaAtual).addTo(instancia);
 
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(instancia);
 

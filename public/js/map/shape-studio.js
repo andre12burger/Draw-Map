@@ -22,6 +22,7 @@ import {
   totalLength,
 } from '../core/geo.js';
 import { getCampo } from '../core/state.js';
+import { calcularFidelidadeMolde } from '../core/metrics.js';
 import { rotearPontos } from '../services/api.js';
 import { mostrarToast } from '../ui/toast.js';
 import {
@@ -194,11 +195,17 @@ function publicar(extra = {}) {
   const distanciaKm = Array.isArray(rota) ? totalLength(rota) / 1000 : null;
   const calculando = estadoCalculo === 'calculando';
   const ajustando = estadoCalculo === 'ajustando';
+  const waypoints = forma && Array.isArray(rota) && rota.length >= 2 ? paresDaForma(forma) : [];
+  const fidelidade =
+    waypoints.length >= 2 && Array.isArray(rota) && rota.length >= 2
+      ? calcularFidelidadeMolde(waypoints, rota)
+      : null;
 
   atualizarPainelForma({
     resumo: resumoDaForma(forma),
     alvoKm,
     distanciaKm,
+    fidelidade,
     status:
       extra.status ??
       (mensagem || 'Move, rotate or resize the shape: the route follows the streets as you go.'),

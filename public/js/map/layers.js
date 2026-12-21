@@ -1,0 +1,177 @@
+/**
+ * @file map/layers.js
+ * @description Camadas de scouting (estilo RouteDoodle):
+ * - **Barriers:** destaca rios, ferrovias e rodovias em roxo via `/api/barriers`.
+ * - **Roads:** destaca a malha viária local em verde suave via `/api/roads` e
+ *   alimenta o grafo em memória para snap rápido no modo Pencil.
+ */
+
+import { getMap } from './map.js';
+import { mostrarToast } from '../ui/toast.js';
+
+let camadaBarreiras = null;
+let camadaRuas = null;
+let barreirasAtivo = false;
+let ruasAtivo = false;
+let segmentosGrafoLocal = [];
+
+const COR_BARREIRA = {
+  waterway: '#7c3aed',
+  railway: '#a21caf',
+  motorway: '#9333ea',
+  trunk: '#9333ea',
+};
+
+function bboxAtual() {
+  const b = getMap().getBounds();
+  return {
+    south: b.getSouth(),
+    west: b.getWest(),
+    north: b.getNorth(),
+    east: b.getEast(),
+  };
+}
+
+function queryBbox(b) {
+  return new URLSearchParams({
+    south: b.south.toFixed(4),
+    west: b.west.toFixed(4),
+    north: b.north.toFixed(4),
+    east: b.east.toFixed(4),
+  }).toString();
+}
+
+export function obterRuasLocais() {
+  return segmentosGrafoLocal;
+}
+
+/**
+ * Alterna a camada de barreiras (rios, ferrovias, rodovias).
+ * @returns {Promise<boolean>} estado ativo após alternar
+ */
+export async function alternarCamadaBarreiras() {
+  const mapa = getMap();
+  if (barreirasAtivo) {
+    barreirasAtivo = false;
+    if (camadaBarreiras) {
+      mapa.removeLayer(camadaBarreiras);
+      camadaBarreiras = null;
+    }
+    return false;
+  }
+
+  const bbox = bboxAtual();
+  if (bbox.north - bbox.south > 0.25 || bbox.east - bbox.west > 0.25) {
+    mostrarToast('Aproxime o zoom para carregar as barreiras desta região.', { tipo: 'aviso' });
+    return false;
+  }
+
+  try {
+    const resp = await fetch(`/api/barriers?${queryBbox(bbox)}`);
+    const dados = await resp.json();
+    if (!resp.ok) {
+      mostrarToast(dados?.erro || 'Não foi possível carregar barreiras.', { tipo: 'aviso' });
+      return false;
+    }
+
+    const lista = Array.isArray(dados?.barriers) ? dados.barriers : [];
+    const grupo = L.layerGroup();
+    for (const item of lista) {
+      if (!Array.isArray(item?.coords) || item.coords.length < 2) continue;
+      L.polyline(item.coords, {
+        color: COR_BARREIRA[item.tipo] || '#7c3aed',
+        weight: item.tipo === 'waterway' ? 5 : 3.5,
+        opacity: 0.55,
+        dashArray: item.tipo === 'railway' ? '6, 5' : null,
+        interactive: false,
+      }).addTo(grupo);
+    }
+
+    camadaBarreiras = grupo.addTo(mapa);
+    barreirasAtivo = true;
+    mostrarToast(`${lista.length} barreiras carregadas.`, { tipo: 'info', duracao: 2000 });
+    return true;
+  } catch {
+    mostrarToast('Erro ao consultar barreiras.', { tipo: 'erro' });
+    return false;
+  }
+}
+
+/**
+ * Alterna a camada de ruas (visualização limpa para encontrar desenhos).
+ * @returns {Promise<boolean>}
+ */
+export async function alternarCamadaRuas() {
+  const mapa = getMap();
+  if (ruasAtivo) {
+    ruasAtivo = false;
+    if (camadaRuas) {
+      mapa.removeLayer(camadaRuas);
+      camadaRuas = null;
+    }
+    return false;
+  }
+
+  const bbox = bboxAtual();
+  if (bbox.north - bbox.south > 0.25 || bbox.east - bbox.west > 0.25) {
+    mostrarToast('Aproxime o zoom para carregar a malha de ruas.', { tipo: 'aviso' });
+    return false;
+  }
+
+  try {
+    const resp = await fetch(`/api/roads?${queryBbox(bbox)}`);
+    const dados = await resp.json();
+    if (!resp.ok) {
+      mostrarToast(dados?.erro || 'Não foi possível carregar ruas.', { tipo: 'aviso' });
+      return false;
+    }
+
+    const lista = Array.isArray(dados?.roads) ? dados.roads : [];
+    segmentosGrafoLocal = lista;
+    const grupo = L.layerGroup();
+    for (const item of lista) {
+      if (!Array.isArray(item?.coords) || item.coords.length < 2) continue;
+      L.polyline(item.coords, {
+        color: '#0f766e',
+        weight: 2,
+        opacity: 0.45,
+        interactive: false,
+      }).addTo(grupo);
+    }
+
+    camadaRuas = grupo.addTo(mapa);
+    ruasAtivo = true;
+    mostrarToast(`${lista.length} trechos de rua destacados.`, { tipo: 'info', duracao: 2000 });
+    return true;
+  } catch {
+    mostrarToast('Erro ao consultar ruas.', { tipo: 'erro' });
+    return false;
+  }
+}
+
+/**
+ * Projeta um ponto `[lat, lng]` no vértice de rua mais próximo no grafo local
+ * em memória (usado para snap instantâneo no modo Pencil sem latência HTTP).
+ * @param {number} lat
+ * @param {number} lng
+ * @param {number} [raioGraus=0.0012]
+ * @returns {[number, number]|null}
+ */
+export function snapGrafoLocal(lat, lng, raioGraus = 0.0012) {
+  if (!segmentosGrafoLocal.length) return null;
+  let melhor = null;
+  let melhorD2 = raioGraus * raioGraus;
+
+  for (const seg of segmentosGrafoLocal) {
+    for (const pt of seg.coords) {
+      const dLat = pt[0] - lat;
+      const dLng = pt[1] - lng;
+      const d2 = dLat * dLat + dLng * dLng;
+      if (d2 < melhorD2) {
+        melhorD2 = d2;
+        melhor = [pt[0], pt[1]];
+      }
+    }
+  }
+  return melhor;
+}

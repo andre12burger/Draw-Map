@@ -13,7 +13,8 @@ import {
 } from './core/state.js';
 import { tamanho as tamanhoUndo, tamanhoRedo } from './core/history.js';
 import { gerarLinkCompartilhavel, lerRotaDaUrl } from './core/share.js';
-import { getMap } from './map/map.js';
+import { definirEstiloMapa, getMap } from './map/map.js';
+import { alternarCamadaBarreiras, alternarCamadaRuas } from './map/layers.js';
 import { atualizarEstilos, configurarHandlers, redesenhar } from './map/render.js';
 import {
   adicionarPonto,
@@ -21,11 +22,14 @@ import {
   aoInserirPonto,
   desfazer,
   estaOcupado,
+  fecharLoop,
+  inverterRota,
   limparTudo,
   refazer,
+  removerUltimoPonto,
 } from './map/draw.js';
 import { inicializarPencil } from './map/pencil.js';
-import { inicializarEstudioForma } from './map/shape-studio.js';
+import { inicializarEstudioForma, selecionarForma } from './map/shape-studio.js';
 import {
   definirOpacidade,
   inicializarImagemReferencia,
@@ -37,9 +41,11 @@ import { definirFerramenta, inicializarToolbar } from './ui/toolbar.js';
 import { inicializarBusca } from './ui/search.js';
 import { inicializarExportacao } from './export/gpx.js';
 import { baixarGeoJSON, baixarTCX } from './export/formats.js';
+import { baixarPNG } from './export/png.js';
 import { extrairContornoBinario } from './core/image-tracer.js';
+import { importarFormaSvg } from './core/svg-parser.js';
 import { registrarForma } from './map/shapes.js';
-import { inscreverContadorRequisicoes } from './services/api.js';
+import { definirPerfilRotaApi, inscreverContadorRequisicoes } from './services/api.js';
 import { atualizarContadorApi } from './ui/stats.js';
 import { configurarTratamentoGlobal, mostrarToast } from './ui/toast.js';
 import { ehCampoEditavel } from './core/utils.js';
@@ -198,6 +204,23 @@ inputImagem?.addEventListener('change', () => {
   const arquivo = inputImagem.files?.[0];
   if (!arquivo) return;
 
+  if (arquivo.name.toLowerCase().endsWith('.svg') || arquivo.type === 'image/svg+xml') {
+    const leitor = new FileReader();
+    leitor.onload = () => {
+      const formaSvg = importarFormaSvg(String(leitor.result ?? ''), arquivo.name);
+      if (!formaSvg) {
+        mostrarToast('SVG inválido ou sem caminhos suportados.', { tipo: 'aviso' });
+        return;
+      }
+      registrarForma(formaSvg.id, formaSvg);
+      definirFerramenta('forma');
+      mostrarToast('SVG importado como molde!', { tipo: 'sucesso', duracao: 2500 });
+    };
+    leitor.readAsText(arquivo);
+    inputImagem.value = '';
+    return;
+  }
+
   if (urlImagemReferencia) URL.revokeObjectURL(urlImagemReferencia);
   urlImagemReferencia = URL.createObjectURL(arquivo);
 
@@ -298,6 +321,83 @@ document.getElementById('btn-exportar-geojson')?.addEventListener('click', () =>
     mostrarToast('Arquivo GeoJSON exportado!', { tipo: 'sucesso', duracao: 2000 });
   } else {
     mostrarToast('Desenhe pelo menos 2 pontos antes de exportar GeoJSON.', { tipo: 'aviso' });
+  }
+});
+
+document.getElementById('btn-exportar-png')?.addEventListener('click', () => {
+  definirMenuExportar(false);
+  if (baixarPNG(getEstado())) {
+    mostrarToast('Cartão PNG exportado!', { tipo: 'sucesso', duracao: 2000 });
+  } else {
+    mostrarToast('Desenhe pelo menos 2 pontos antes de exportar PNG.', { tipo: 'aviso' });
+  }
+});
+
+// --- Camadas de mapa e scouting (Clean/OSM/Sat + Roads + Barriers) -----------
+
+document.querySelectorAll('[data-mapa]').forEach((botao) => {
+  botao.addEventListener('click', () => {
+    const estilo = botao.dataset.mapa;
+    if (!definirEstiloMapa(estilo)) return;
+    document.querySelectorAll('[data-mapa]').forEach((outro) => {
+      const ativo = outro.dataset.mapa === estilo;
+      outro.classList.toggle('ativo', ativo);
+      outro.setAttribute('aria-pressed', String(ativo));
+    });
+  });
+});
+
+document.getElementById('btn-camada-ruas')?.addEventListener('click', async (evento) => {
+  const ativo = await alternarCamadaRuas();
+  evento.currentTarget.classList.toggle('ativo', ativo);
+  evento.currentTarget.setAttribute('aria-pressed', String(ativo));
+});
+
+document.getElementById('btn-camada-barreiras')?.addEventListener('click', async (evento) => {
+  const ativo = await alternarCamadaBarreiras();
+  evento.currentTarget.classList.toggle('ativo', ativo);
+  evento.currentTarget.setAttribute('aria-pressed', String(ativo));
+});
+
+// --- Edição avançada de rota & onboarding ------------------------------------
+
+document.getElementById('btn-inverter-rota')?.addEventListener('click', () => {
+  if (inverterRota()) mostrarToast('Sentido da rota invertido.', { tipo: 'info', duracao: 1800 });
+  else mostrarToast('Desenhe pelo menos 2 pontos para inverter.', { tipo: 'aviso' });
+});
+
+document.getElementById('btn-fechar-loop')?.addEventListener('click', async () => {
+  const modoLivre = getCampo('perfilUi') === 'free';
+  const ok = await fecharLoop(modoLivre);
+  if (ok) mostrarToast('Loop fechado!', { tipo: 'sucesso', duracao: 1800 });
+});
+
+document.getElementById('btn-remover-ultimo')?.addEventListener('click', () => {
+  if (removerUltimoPonto()) mostrarToast('Último ponto removido.', { tipo: 'info', duracao: 1500 });
+  else mostrarToast('Nenhum ponto para remover.', { tipo: 'aviso', duracao: 1500 });
+});
+
+document.getElementById('input-fidelidade')?.addEventListener('input', (evento) => {
+  const valor = Number(evento.target.value);
+  if (valor === 1) definirPerfilRotaApi('trekking');
+  else if (valor === 3) definirPerfilRotaApi('shortest');
+  else definirPerfilRotaApi(getCampo('perfilRota'));
+});
+
+document.getElementById('btn-demo-coracao')?.addEventListener('click', () => {
+  const onboarding = document.getElementById('onboarding-mini');
+  if (onboarding) onboarding.hidden = true;
+  definirFerramenta('forma');
+  selecionarForma('coracao');
+});
+
+document.getElementById('lista-cues')?.addEventListener('click', (evento) => {
+  const item = evento.target?.closest?.('.cue-item');
+  if (!item) return;
+  const lat = Number(item.dataset.lat);
+  const lng = Number(item.dataset.lng);
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    mapa.flyTo([lat, lng], Math.max(mapa.getZoom(), 16), { animate: true, duration: 0.6 });
   }
 });
 

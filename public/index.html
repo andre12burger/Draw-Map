@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=2" />
+    <link rel="stylesheet" href="css/style.css?v=3" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -135,6 +135,48 @@
           </div>
         </div>
 
+        <div class="grupo-painel onboarding-mini" id="onboarding-mini">
+          <span class="onboarding-mini__texto">New here? Try a Heart route on real streets.</span>
+          <button type="button" id="btn-demo-coracao" class="btn btn-contorno btn-mini">
+            Try Heart
+          </button>
+        </div>
+
+        <div class="grupo-painel" role="group" aria-label="Route editing">
+          <span class="grupo-painel__titulo">Edit route</span>
+          <div class="linha-acoes-tripla">
+            <button
+              type="button"
+              id="btn-inverter-rota"
+              class="btn btn-contorno btn-mini"
+              title="Reverse route direction"
+            >
+              Reverse
+            </button>
+            <button
+              type="button"
+              id="btn-fechar-loop"
+              class="btn btn-contorno btn-mini"
+              title="Connect last point back to start"
+            >
+              Close loop
+            </button>
+            <button
+              type="button"
+              id="btn-remover-ultimo"
+              class="btn btn-contorno btn-mini"
+              title="Remove last waypoint"
+            >
+              Pop last
+            </button>
+          </div>
+          <label class="campo-slider" for="input-fidelidade">
+            <span>Comfort</span>
+            <input type="range" id="input-fidelidade" min="1" max="3" step="1" value="2" />
+            <span>Match</span>
+          </label>
+        </div>
+
         <div class="grupo-painel">
           <label class="campo-nome" for="input-nome-rota">
             <span class="grupo-painel__titulo">Route name</span>
@@ -150,17 +192,17 @@
 
         <div class="grupo-painel" role="group" aria-label="Reference image">
           <div class="grupo-painel__cabecalho">
-            <span class="grupo-painel__titulo">Reference image</span>
+            <span class="grupo-painel__titulo">Reference image / SVG</span>
             <button
               type="button"
               id="btn-imagem"
               class="btn btn-contorno btn-mini"
-              title="Upload a reference image to trace"
+              title="Upload an image or .svg file to trace"
             >
               Upload
             </button>
           </div>
-          <input type="file" id="input-imagem" accept="image/*" hidden />
+          <input type="file" id="input-imagem" accept="image/*,.svg" hidden />
           <div id="controlo-opacidade" class="controlo-opacidade" hidden>
             <label for="input-opacidade">Opacity</label>
             <input type="range" id="input-opacidade" min="0" max="100" step="5" value="50" />
@@ -171,7 +213,7 @@
                 class="btn btn-contorno btn-mini"
                 title="Convert silhouette into a Shape mold"
               >
-                ✨ Trace shape
+                Trace shape
               </button>
               <button
                 type="button"
@@ -184,6 +226,13 @@
             </div>
           </div>
         </div>
+
+        <details class="ajuda-bloco">
+          <summary>Turn-by-turn cues</summary>
+          <ul id="lista-cues" class="lista-cues">
+            <li class="cue-vazio">No turns yet. Draw a route to see cues.</li>
+          </ul>
+        </details>
 
         <details class="ajuda-bloco">
           <summary>Shortcuts &amp; tips</summary>
@@ -376,6 +425,21 @@
           </div>
         </dl>
 
+        <dl class="forma-fidelidade" aria-label="Shape fidelity metrics">
+          <div>
+            <dt>Match</dt>
+            <dd id="forma-match">—</dd>
+          </div>
+          <div>
+            <dt>Avg stray</dt>
+            <dd id="forma-stray">—</dd>
+          </div>
+          <div>
+            <dt>Corners</dt>
+            <dd id="forma-corners">—</dd>
+          </div>
+        </dl>
+
         <p id="forma-status" class="forma-status" role="status" aria-live="polite">
           Move, rotate or resize: route updates when you release.
         </p>
@@ -509,6 +573,23 @@
       </div>
     </nav>
 
+    <div id="controle-camadas" class="controle-camadas" role="group" aria-label="Map layers">
+      <button type="button" class="chip-camada ativo" data-mapa="clean" aria-pressed="true">
+        Clean
+      </button>
+      <button type="button" class="chip-camada" data-mapa="osm" aria-pressed="false">OSM</button>
+      <button type="button" class="chip-camada" data-mapa="satellite" aria-pressed="false">
+        Sat
+      </button>
+      <span class="chip-divisor" aria-hidden="true"></span>
+      <button type="button" id="btn-camada-ruas" class="chip-camada" aria-pressed="false">
+        Roads
+      </button>
+      <button type="button" id="btn-camada-barreiras" class="chip-camada" aria-pressed="false">
+        Barriers
+      </button>
+    </div>
+
     <div id="menu-exportar" class="menu-exportar" role="menu" aria-label="Export formats" hidden>
       <button type="button" id="btn-exportar" class="menu-exportar__item" role="menuitem">
         <span class="menu-exportar__titulo">GPX</span>
@@ -522,11 +603,15 @@
         <span class="menu-exportar__titulo">GeoJSON</span>
         <span class="menu-exportar__desc">GIS &amp; route metrics</span>
       </button>
+      <button type="button" id="btn-exportar-png" class="menu-exportar__item" role="menuitem">
+        <span class="menu-exportar__titulo">PNG Card</span>
+        <span class="menu-exportar__desc">Shareable route image</span>
+      </button>
     </div>
 
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=2"></script>
+    <script type="module" src="js/main.js?v=3"></script>
   </body>
 </html>

@@ -17,6 +17,7 @@ const config = require('./config');
 const criarRotasHealth = require('./routes/health');
 const criarRotasGeocode = require('./routes/geocode');
 const criarRotasRota = require('./routes/route');
+const criarRotasOsm = require('./routes/osm');
 
 const DIRETORIO_PUBLICO = path.join(__dirname, '..', 'public');
 
@@ -39,8 +40,10 @@ function criarApp() {
             'blob:',
             'https://tile.openstreetmap.org',
             'https://*.tile.openstreetmap.org',
+            'https://*.basemaps.cartocdn.com',
+            'https://server.arcgisonline.com',
           ],
-          connectSrc: ["'self'"],
+          connectSrc: ["'self'", 'https://overpass-api.de'],
           fontSrc: ["'self'"],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
@@ -89,6 +92,7 @@ function criarApp() {
   app.use('/api', criarRotasHealth());
   app.use('/api', criarRotasGeocode());
   app.use('/api', criarRotasRota());
+  app.use('/api', criarRotasOsm());
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ erro: 'Endpoint não encontrado.' });
