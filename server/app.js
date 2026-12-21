@@ -74,7 +74,12 @@ function criarApp() {
       setHeaders(res, caminhoArquivo) {
         if (caminhoArquivo.includes(`${path.sep}vendor${path.sep}`)) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        } else if (caminhoArquivo.endsWith('index.html')) {
+        } else if (
+          caminhoArquivo.endsWith('.html') ||
+          caminhoArquivo.endsWith('.js') ||
+          caminhoArquivo.endsWith('.css')
+        ) {
+          // Revalida via ETag a cada carregamento para evitar JS/CSS antigos após deploy.
           res.setHeader('Cache-Control', 'no-cache');
         }
       },

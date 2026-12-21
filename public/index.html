@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/style.css?v=2" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -62,6 +62,7 @@
           class="btn-topo"
           title="Undo (Ctrl+Z)"
           aria-label="Undo"
+          disabled
         >
           ↩
         </button>
@@ -71,6 +72,7 @@
           class="btn-topo"
           title="Redo (Ctrl+Y)"
           aria-label="Redo"
+          disabled
         >
           ↪
         </button>
@@ -525,6 +527,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js"></script>
+    <script type="module" src="js/main.js?v=2"></script>
   </body>
 </html>
