@@ -56,19 +56,20 @@ describe('ui/toolbar — barra inferior (jsdom)', () => {
     vi.useRealTimers();
   });
 
-  it('inicia com Cycling + Points e sincroniza aria-pressed', () => {
-    expect(pressionado('[data-perfil="bike"]')).toBe('true');
+  it('inicia com Walking + Points e sincroniza aria-pressed', () => {
+    expect(pressionado('[data-perfil="foot"]')).toBe('true');
+    expect(pressionado('[data-perfil="bike"]')).toBe('false');
     expect(pressionado('[data-ferramenta="rua"]')).toBe('true');
     expect(pressionado('[data-ferramenta="forma"]')).toBe('false');
   });
 
-  it('Walking mantém a ferramenta e atualiza o perfil de rota', () => {
-    document.querySelector('[data-perfil="foot"]').click();
+  it('Cycling mantém a ferramenta e atualiza o perfil de rota', () => {
+    document.querySelector('[data-perfil="bike"]').click();
 
-    expect(pressionado('[data-perfil="foot"]')).toBe('true');
-    expect(pressionado('[data-perfil="bike"]')).toBe('false');
+    expect(pressionado('[data-perfil="bike"]')).toBe('true');
+    expect(pressionado('[data-perfil="foot"]')).toBe('false');
     expect(pressionado('[data-ferramenta="rua"]')).toBe('true');
-    expect(getEstado().perfilRota).toBe('foot');
+    expect(getEstado().perfilRota).toBe('bike');
   });
 
   it('Free ativa o traço livre sem seguir ruas, mantendo Points ativo', () => {
@@ -78,7 +79,7 @@ describe('ui/toolbar — barra inferior (jsdom)', () => {
     expect(pressionado('[data-ferramenta="rua"]')).toBe('true');
     expect(getEstado().ferramentaAtiva).toBe('rua');
     expect(getEstado().perfilUi).toBe('free');
-    expect(getEstado().perfilRota).toBe('bike');
+    expect(getEstado().perfilRota).toBe('foot');
   });
 
   it('Shape abre o painel dinâmico e Points volta à rota', () => {

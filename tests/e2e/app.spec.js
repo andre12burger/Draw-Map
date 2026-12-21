@@ -184,7 +184,7 @@ test('troca de ferramenta atualiza aria-pressed e cursor', async ({ page }) => {
 });
 
 test('barra inferior alterna perfis Cycling/Walking e o modo Shape', async ({ page }) => {
-  await expect(page.locator('[data-perfil="bike"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-perfil="foot"]')).toHaveAttribute('aria-pressed', 'true');
 
   await page.locator('[data-perfil="foot"]').click();
   await expect(page.locator('[data-perfil="foot"]')).toHaveAttribute('aria-pressed', 'true');

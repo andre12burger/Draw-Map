@@ -109,7 +109,7 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
     const [pontos, opcoes] = rotearPontos.mock.calls[0];
     expect(pontos.length).toBeLessThanOrEqual(25);
     expect(pontos.length).toBeGreaterThanOrEqual(6);
-    expect(opcoes.perfil).toBe('bike');
+    expect(opcoes.perfil).toBe('foot');
 
     expect(document.getElementById('btn-usar-rota').disabled).toBe(false);
     expect(document.getElementById('forma-distancia').textContent).toMatch(/km$/);

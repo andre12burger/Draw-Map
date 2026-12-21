@@ -93,7 +93,7 @@
         <div class="painel-cabecalho">
           <h2 class="painel-titulo">Route</h2>
           <div class="painel-cabecalho__acoes">
-            <span class="painel-etiqueta" id="painel-perfil-rotulo">Cycling</span>
+            <span class="painel-etiqueta" id="painel-perfil-rotulo">Walking</span>
             <button
               type="button"
               id="btn-recolher-painel"
@@ -183,33 +183,12 @@
           </div>
         </div>
 
-        <div class="grupo-painel" role="group" aria-label="Export formats">
-          <span class="grupo-painel__titulo">Other exports</span>
-          <div class="linha-acoes-compacta">
-            <button
-              type="button"
-              id="btn-exportar-tcx"
-              class="btn btn-contorno btn-mini"
-              title="Export Garmin/Komoot TCX with overlap cues"
-            >
-              🧭 TCX
-            </button>
-            <button
-              type="button"
-              id="btn-exportar-geojson"
-              class="btn btn-contorno btn-mini"
-              title="Export GeoJSON with metrics"
-            >
-              🗺️ GeoJSON
-            </button>
-          </div>
-        </div>
-
         <details class="ajuda-bloco">
           <summary>Shortcuts &amp; tips</summary>
           <ul class="ajuda">
             <li><b>Click:</b> snap to streets</li>
             <li><b>Shift + click:</b> straight free line</li>
+            <li><b>Middle-click drag:</b> pan map in any tool</li>
             <li><b>Right-click line:</b> insert waypoint</li>
             <li><b>1 / 2 / 3 / 4:</b> Points / Free / Pencil / Shape</li>
             <li><b>Space:</b> pan map in Pencil mode</li>
@@ -432,20 +411,20 @@
       <div class="barra-grupo" role="group" aria-label="Perfil de roteamento">
         <button
           type="button"
-          class="pilula perfil ativo"
+          class="pilula perfil"
           data-perfil="bike"
-          aria-pressed="true"
-          title="Perfil bicicleta"
+          aria-pressed="false"
+          title="Cycling profile"
         >
           <span class="pilula__icone" aria-hidden="true">🚴</span>
           <span class="pilula__texto">Cycling</span>
         </button>
         <button
           type="button"
-          class="pilula perfil"
+          class="pilula perfil ativo"
           data-perfil="foot"
-          aria-pressed="false"
-          title="Perfil caminhada"
+          aria-pressed="true"
+          title="Walking profile"
         >
           <span class="pilula__icone" aria-hidden="true">🥾</span>
           <span class="pilula__texto">Walking</span>
@@ -455,7 +434,7 @@
           class="pilula perfil"
           data-perfil="free"
           aria-pressed="false"
-          title="Traço livre, sem seguir ruas"
+          title="Freehand straight lines (no road snapping)"
         >
           <span class="pilula__icone" aria-hidden="true">✨</span>
           <span class="pilula__texto">Free</span>
@@ -464,13 +443,13 @@
 
       <span class="barra-divisor" aria-hidden="true"></span>
 
-      <div class="barra-grupo" role="group" aria-label="Ferramentas de desenho">
+      <div class="barra-grupo" role="group" aria-label="Drawing tools">
         <button
           type="button"
           class="pilula ferramenta ativo"
           data-ferramenta="rua"
           aria-pressed="true"
-          title="Pontos (atalho: 1)"
+          title="Points (shortcut: 1)"
         >
           <span class="pilula__icone" aria-hidden="true">📍</span>
           <span class="pilula__texto">Points</span>
@@ -480,7 +459,7 @@
           class="pilula ferramenta"
           data-ferramenta="lapis"
           aria-pressed="false"
-          title="Pencil (atalho: 3)"
+          title="Pencil (shortcut: 3)"
         >
           <span class="pilula__icone" aria-hidden="true">✏️</span>
           <span class="pilula__texto">Pencil</span>
@@ -490,7 +469,7 @@
           class="pilula ferramenta"
           data-ferramenta="forma"
           aria-pressed="false"
-          title="Shape (atalho: 4)"
+          title="Shape (shortcut: 4)"
         >
           <span class="pilula__icone" aria-hidden="true">🔷</span>
           <span class="pilula__texto">Shape</span>
@@ -499,7 +478,7 @@
           type="button"
           id="btn-limpar"
           class="pilula pilula--perigo"
-          title="Apagar tudo (Ctrl+Z desfaz)"
+          title="Clear route (Ctrl+Z to undo)"
         >
           <span class="pilula__icone" aria-hidden="true">🗑️</span>
           <span class="pilula__texto">Clear All</span>
@@ -508,20 +487,50 @@
           type="button"
           id="btn-compartilhar"
           class="pilula"
-          title="Copiar link compartilhável da rota"
+          title="Copy shareable route link"
         >
           <span class="pilula__icone" aria-hidden="true">🔗</span>
           <span class="pilula__texto">Share</span>
         </button>
-        <button
-          type="button"
-          id="btn-exportar"
-          class="pilula pilula--primario"
-          title="Baixar o traçado em .GPX"
-        >
-          <span class="pilula__icone" aria-hidden="true">📥</span>
-          <span class="pilula__texto">Export GPX</span>
-        </button>
+        <div class="export-menu-wrapper">
+          <button
+            type="button"
+            id="btn-exportar-menu"
+            class="pilula pilula--primario"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="menu-exportar"
+            title="Choose export format (GPX, TCX, GeoJSON)"
+          >
+            <span class="pilula__icone" aria-hidden="true">📥</span>
+            <span class="pilula__texto">Export ▾</span>
+          </button>
+          <div
+            id="menu-exportar"
+            class="menu-exportar"
+            role="menu"
+            aria-label="Export formats"
+            hidden
+          >
+            <button type="button" id="btn-exportar" class="menu-exportar__item" role="menuitem">
+              <span class="menu-exportar__titulo">GPX</span>
+              <span class="menu-exportar__desc">Strava, Komoot, watches</span>
+            </button>
+            <button type="button" id="btn-exportar-tcx" class="menu-exportar__item" role="menuitem">
+              <span class="menu-exportar__titulo">TCX</span>
+              <span class="menu-exportar__desc">Garmin cues &amp; overlap alerts</span>
+            </button>
+            <button
+              type="button"
+              id="btn-exportar-geojson"
+              class="menu-exportar__item"
+              role="menuitem"
+            >
+              <span class="menu-exportar__titulo">GeoJSON</span>
+              <span class="menu-exportar__desc">GIS &amp; route metrics</span>
+            </button>
+          </div>
+        </div>
       </div>
     </nav>
 

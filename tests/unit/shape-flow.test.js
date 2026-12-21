@@ -54,7 +54,7 @@ describe('fluxo Shape de ponta a ponta (jsdom)', () => {
     });
 
     expect(pedidos.length).toBeGreaterThan(0);
-    expect(pedidos[0].profile).toBe('bike');
+    expect(pedidos[0].profile).toBe('foot');
     expect(pedidos[0].points.length).toBeGreaterThanOrEqual(6);
     expect(pedidos[0].points.length).toBeLessThanOrEqual(25);
 

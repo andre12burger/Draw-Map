@@ -103,8 +103,8 @@ export function sanitizarEstado(dados) {
     segmentosRota: segmentos,
     modosTraco: modos,
     ferramentaAtiva: FERRAMENTAS.has(dados.ferramentaAtiva) ? dados.ferramentaAtiva : 'rua',
-    perfilRota: PERFIS_ROTA.has(dados.perfilRota) ? dados.perfilRota : 'bike',
-    perfilUi: PERFIS_UI.has(dados.perfilUi) ? dados.perfilUi : 'bike',
+    perfilRota: PERFIS_ROTA.has(dados.perfilRota) ? dados.perfilRota : 'foot',
+    perfilUi: PERFIS_UI.has(dados.perfilUi) ? dados.perfilUi : 'foot',
     nomeRota:
       typeof dados.nomeRota === 'string' && dados.nomeRota.trim().length > 0
         ? dados.nomeRota.trim().slice(0, 80)

@@ -226,7 +226,39 @@ document.getElementById('btn-remover-imagem')?.addEventListener('click', () => {
   mostrarToast('Imagem de referência removida.', { tipo: 'info', duracao: 1500 });
 });
 
+const btnExportarMenu = document.getElementById('btn-exportar-menu');
+const menuExportar = document.getElementById('menu-exportar');
+
+function definirMenuExportar(aberto) {
+  if (!menuExportar || !btnExportarMenu) return;
+  menuExportar.hidden = !aberto;
+  btnExportarMenu.setAttribute('aria-expanded', String(aberto));
+}
+
+btnExportarMenu?.addEventListener('click', (evento) => {
+  evento.stopPropagation();
+  definirMenuExportar(Boolean(menuExportar?.hidden));
+});
+
+document.addEventListener('click', (evento) => {
+  if (!menuExportar || menuExportar.hidden) return;
+  if (!evento.target?.closest?.('.export-menu-wrapper')) {
+    definirMenuExportar(false);
+  }
+});
+
+window.addEventListener('keydown', (evento) => {
+  if (evento.key === 'Escape' && menuExportar && !menuExportar.hidden) {
+    definirMenuExportar(false);
+  }
+});
+
+document.getElementById('btn-exportar')?.addEventListener('click', () => {
+  definirMenuExportar(false);
+});
+
 document.getElementById('btn-exportar-tcx')?.addEventListener('click', () => {
+  definirMenuExportar(false);
   if (baixarTCX(getEstado())) {
     mostrarToast('Arquivo TCX exportado!', { tipo: 'sucesso', duracao: 2000 });
   } else {
@@ -235,6 +267,7 @@ document.getElementById('btn-exportar-tcx')?.addEventListener('click', () => {
 });
 
 document.getElementById('btn-exportar-geojson')?.addEventListener('click', () => {
+  definirMenuExportar(false);
   if (baixarGeoJSON(getEstado())) {
     mostrarToast('Arquivo GeoJSON exportado!', { tipo: 'sucesso', duracao: 2000 });
   } else {
@@ -269,7 +302,8 @@ document.getElementById('btn-vetorizar-imagem')?.addEventListener('click', () =>
     }
 
     registrarForma(forma.id, forma);
-    mostrarToast('Silhueta vetorizada! Abra Shape para ajustar.', {
+    definirFerramenta('forma');
+    mostrarToast('Silhueta vetorizada! Ajuste o molde no mapa.', {
       tipo: 'sucesso',
       duracao: 2500,
     });

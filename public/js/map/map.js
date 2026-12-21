@@ -63,6 +63,43 @@ function criarMapa() {
 
   instancia.on('moveend zoomend', () => salvarView(instancia));
 
+  // Permite arrastar o mapa com o clique do scroll (botão do meio) em qualquer ferramenta.
+  const container = instancia.getContainer();
+  let panScroll = null;
+
+  container.addEventListener('mousedown', (evento) => {
+    if (evento.button !== 1) return;
+    evento.preventDefault();
+    evento.stopPropagation();
+    panScroll = { x: evento.clientX, y: evento.clientY };
+    container.classList.add('cursor-pan-scroll');
+  });
+
+  container.addEventListener('auxclick', (evento) => {
+    if (evento.button === 1) evento.preventDefault();
+  });
+
+  window.addEventListener('mousemove', (evento) => {
+    if (!panScroll) return;
+    evento.preventDefault();
+    const dx = panScroll.x - evento.clientX;
+    const dy = panScroll.y - evento.clientY;
+    panScroll = { x: evento.clientX, y: evento.clientY };
+    instancia.panBy([dx, dy], { animate: false });
+  });
+
+  window.addEventListener('mouseup', (evento) => {
+    if (!panScroll || evento.button !== 1) return;
+    panScroll = null;
+    container.classList.remove('cursor-pan-scroll');
+  });
+
+  window.addEventListener('blur', () => {
+    if (!panScroll) return;
+    panScroll = null;
+    container.classList.remove('cursor-pan-scroll');
+  });
+
   return instancia;
 }
 

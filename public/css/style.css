@@ -88,20 +88,21 @@ body {
   top: 14px;
   left: 14px;
   right: 14px;
-  z-index: 1050;
-  display: flex;
+  z-index: 1200;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: center;
+  gap: 12px;
   pointer-events: none;
 }
 
 .marca {
-  position: absolute;
-  left: 0;
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 18px;
+  padding: 8px 16px;
   border: 2px solid var(--tinta);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.96);
@@ -109,6 +110,7 @@ body {
   font-size: 15px;
   font-weight: 800;
   letter-spacing: -0.02em;
+  white-space: nowrap;
   pointer-events: auto;
 }
 
@@ -130,10 +132,11 @@ body {
    BUSCA DE ENDEREÇO
    ========================================== */
 .busca {
+  justify-self: center;
   display: flex;
   align-items: center;
   gap: 6px;
-  width: min(560px, 68vw);
+  width: min(520px, 100%);
   padding: 6px 6px 6px 18px;
   border: 2px solid var(--tinta);
   border-radius: 999px;
@@ -1237,15 +1240,6 @@ body.ocupado #map {
    RESPONSIVO
    ========================================== */
 @media (max-width: 900px) {
-  .barra-superior {
-    justify-content: flex-end;
-    padding-left: 52px;
-  }
-
-  .busca {
-    width: min(520px, 100%);
-  }
-
   .pilula__texto {
     display: none;
   }
@@ -1337,8 +1331,8 @@ body.ocupado #map {
    POLIMENTO STUDIO UI/UX
    ========================================== */
 .acoes-topo {
-  position: absolute;
-  right: 0;
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1362,6 +1356,7 @@ body.ocupado #map {
   font-weight: 700;
   box-shadow: 0 8px 20px rgba(16, 20, 24, 0.14);
   cursor: pointer;
+  pointer-events: auto;
   transition:
     background 0.15s ease,
     transform 0.12s ease;
@@ -1375,6 +1370,67 @@ body.ocupado #map {
 .btn-topo--painel[aria-expanded='true'] {
   background: var(--tinta);
   color: #fff;
+}
+
+.cursor-pan-scroll {
+  cursor: grabbing !important;
+}
+
+.export-menu-wrapper {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu-exportar {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  z-index: calc(var(--z-flutuante) + 20);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 215px;
+  padding: 6px;
+  border: 2px solid var(--tinta);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: var(--sombra-forte);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.menu-exportar__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.menu-exportar__item:hover,
+.menu-exportar__item:focus-visible {
+  background: var(--fundo-suave);
+  outline: none;
+}
+
+.menu-exportar__titulo {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--tinta);
+}
+
+.menu-exportar__desc {
+  font-size: 11px;
+  color: var(--texto-suave);
 }
 
 .painel-contexto {
@@ -1472,13 +1528,19 @@ body.ocupado #map {
   .btn-topo__texto {
     display: none;
   }
-
-  .busca {
-    width: min(44vw, 320px);
-  }
 }
 
 @media (max-width: 720px) {
+  .barra-superior {
+    gap: 6px;
+  }
+
+  .btn-topo {
+    height: 36px;
+    min-width: 36px;
+    padding: 0 8px;
+  }
+
   .painel-contexto.recolhido {
     transform: translateY(-20px);
   }

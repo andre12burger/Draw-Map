@@ -42,7 +42,7 @@ function aplicarDom(estado) {
   });
 
   const rotulo = document.getElementById('painel-perfil-rotulo');
-  if (rotulo) rotulo.textContent = ROTULOS_PERFIL[estado.perfilUi] ?? 'Cycling';
+  if (rotulo) rotulo.textContent = ROTULOS_PERFIL[estado.perfilUi] ?? 'Walking';
 
   const container = getMap().getContainer();
   container.classList.toggle('cursor-lapis', estado.ferramentaAtiva === 'lapis');
@@ -119,7 +119,7 @@ export function inicializarToolbar() {
     if (ehCampoEditavel(evento.target)) return;
 
     if (evento.key === '1') {
-      if (getCampo('perfilUi') === 'free') definirPerfil('bike');
+      if (getCampo('perfilUi') === 'free') definirPerfil('foot');
       else definirFerramenta('rua');
     }
     if (evento.key === '2') definirPerfil('free');
