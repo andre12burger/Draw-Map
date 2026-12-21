@@ -35,6 +35,9 @@ import { inicializarPreview } from './map/preview.js';
 import { definirFerramenta, inicializarToolbar } from './ui/toolbar.js';
 import { inicializarBusca } from './ui/search.js';
 import { inicializarExportacao } from './export/gpx.js';
+import { baixarGeoJSON, baixarTCX } from './export/formats.js';
+import { extrairContornoBinario } from './core/image-tracer.js';
+import { registrarForma } from './map/shapes.js';
 import { inscreverContadorRequisicoes } from './services/api.js';
 import { atualizarContadorApi } from './ui/stats.js';
 import { configurarTratamentoGlobal, mostrarToast } from './ui/toast.js';
@@ -173,6 +176,58 @@ document.getElementById('btn-remover-imagem')?.addEventListener('click', () => {
   }
   if (controloOpacidade) controloOpacidade.hidden = true;
   mostrarToast('Imagem de referência removida.', { tipo: 'info', duracao: 1500 });
+});
+
+document.getElementById('btn-exportar-tcx')?.addEventListener('click', () => {
+  if (baixarTCX(getEstado())) {
+    mostrarToast('Arquivo TCX exportado!', { tipo: 'sucesso', duracao: 2000 });
+  } else {
+    mostrarToast('Desenhe pelo menos 2 pontos antes de exportar TCX.', { tipo: 'aviso' });
+  }
+});
+
+document.getElementById('btn-exportar-geojson')?.addEventListener('click', () => {
+  if (baixarGeoJSON(getEstado())) {
+    mostrarToast('Arquivo GeoJSON exportado!', { tipo: 'sucesso', duracao: 2000 });
+  } else {
+    mostrarToast('Desenhe pelo menos 2 pontos antes de exportar GeoJSON.', { tipo: 'aviso' });
+  }
+});
+
+document.getElementById('btn-vetorizar-imagem')?.addEventListener('click', () => {
+  if (!urlImagemReferencia) {
+    mostrarToast('Carregue uma imagem primeiro.', { tipo: 'aviso' });
+    return;
+  }
+
+  const img = new Image();
+  img.onload = () => {
+    const tamanhoMax = 96;
+    const escala = Math.min(1, tamanhoMax / Math.max(img.width || 1, img.height || 1));
+    const largura = Math.max(8, Math.round((img.width || 64) * escala));
+    const altura = Math.max(8, Math.round((img.height || 64) * escala));
+    const canvas = document.createElement('canvas');
+    canvas.width = largura;
+    canvas.height = altura;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.drawImage(img, 0, 0, largura, altura);
+    const { data } = ctx.getImageData(0, 0, largura, altura);
+    const forma = extrairContornoBinario(data, largura, altura, { limiar: 180, maxPontos: 80 });
+    if (!forma) {
+      mostrarToast('Não foi possível detectar uma silhueta na imagem.', { tipo: 'aviso' });
+      return;
+    }
+
+    registrarForma(forma.id, forma);
+    mostrarToast('Silhueta vetorizada! Abra Shape para ajustar.', {
+      tipo: 'sucesso',
+      duracao: 2500,
+    });
+  };
+  img.onerror = () => mostrarToast('Erro ao ler imagem para vetorização.', { tipo: 'erro' });
+  img.src = urlImagemReferencia;
 });
 
 document.getElementById('btn-compartilhar')?.addEventListener('click', async () => {

@@ -67,6 +67,9 @@
           <span>📏 <strong>Distância:</strong> <span id="distancia-total">0.00</span> km</span>
           <span>📍 <strong>Pontos:</strong> <span id="contador-pontos">0</span></span>
           <span>🌐 <strong>Requisições:</strong> <span id="contador-api">0</span></span>
+          <span>⏱️ <strong>Tempo:</strong> <span id="tempo-estimado">—</span></span>
+          <span>↪️ <strong>Curvas:</strong> <span id="contador-curvas">0</span></span>
+          <span>🔁 <strong>Overlap:</strong> <span id="taxa-overlap">0%</span></span>
         </div>
 
         <p class="painel-dica">
@@ -84,6 +87,25 @@
           />
         </label>
 
+        <div class="ferramentas-extra" role="group" aria-label="Exportação alternativa">
+          <button
+            type="button"
+            id="btn-exportar-tcx"
+            class="btn btn-contorno btn-mini"
+            title="Exportar Garmin/Komoot TCX com avisos de sobreposição"
+          >
+            🧭 TCX
+          </button>
+          <button
+            type="button"
+            id="btn-exportar-geojson"
+            class="btn btn-contorno btn-mini"
+            title="Exportar GeoJSON com métricas"
+          >
+            🗺️ GeoJSON
+          </button>
+        </div>
+
         <details class="ajuda-bloco">
           <summary>Como desenhar</summary>
           <ul class="ajuda">
@@ -94,7 +116,7 @@
             <li>🔷 <b>Shape:</b> molde geométrico com Auto-Fit nas ruas</li>
             <li>⌨️ <b>1 / 2 / 3 / 4:</b> Points / Free / Pencil / Shape</li>
             <li>⌨️ <b>Espaço:</b> arrastar o mapa no modo Pencil</li>
-            <li>⌨️ <b>Ctrl + Z:</b> desfazer último passo</li>
+            <li>⌨️ <b>Ctrl + Z / Ctrl + Y:</b> desfazer / refazer</li>
           </ul>
         </details>
 
@@ -111,6 +133,14 @@
           <div id="controlo-opacidade" class="controlo-opacidade" hidden>
             <label for="input-opacidade">Opacidade</label>
             <input type="range" id="input-opacidade" min="0" max="100" step="5" value="50" />
+            <button
+              type="button"
+              id="btn-vetorizar-imagem"
+              class="btn btn-contorno btn-mini"
+              title="Converter silhueta da imagem em molde Shape"
+            >
+              ✨ Vetorizar
+            </button>
             <button
               type="button"
               id="btn-remover-imagem"

@@ -1,0 +1,199 @@
+/**
+ * @file core/metrics.js
+ * @description Métricas avançadas de qualidade para GPS Art / Strava Art:
+ * distância, número de curvas, sobreposição (Overlap %), tempo estimado com
+ * penalidade por curvas, ganho de elevação (D+), Match %, Stray e Corners Kept.
+ */
+
+import { haversine } from './geo.js';
+
+const VELOCIDADE_KMH = Object.freeze({
+  bike: 18,
+  bicycle: 18,
+  foot: 9,
+  running: 9,
+});
+
+const PENALIDADE_CURVA_S = 8;
+const LIMIAR_CURVA_GRAUS = 45;
+const LIMIAR_OVERLAP_M = 20;
+const LIMIAR_MATCH_M = 40;
+
+function achatarSegmentos(segmentos) {
+  const pontos = [];
+  for (const seg of Array.isArray(segmentos) ? segmentos : []) {
+    if (!Array.isArray(seg)) continue;
+    for (const pt of seg) {
+      if (!Array.isArray(pt) || pt.length < 2) continue;
+      const lat = Number(pt[0]);
+      const lng = Number(pt[1]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      const ant = pontos[pontos.length - 1];
+      if (ant && ant[0] === lat && ant[1] === lng) continue;
+      const ele = Number(pt[2]);
+      pontos.push(Number.isFinite(ele) ? [lat, lng, ele] : [lat, lng]);
+    }
+  }
+  return pontos;
+}
+
+function rumoGraus(a, b) {
+  const dLng = ((b[1] - a[1]) * Math.PI) / 180;
+  const lat1 = (a[0] * Math.PI) / 180;
+  const lat2 = (b[0] * Math.PI) / 180;
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+function diferencaAngular(a, b) {
+  const diff = Math.abs(a - b) % 360;
+  return diff > 180 ? 360 - diff : diff;
+}
+
+function chaveCelula(ponto, precisao = 0.0002) {
+  return `${Math.round(ponto[0] / precisao)}:${Math.round(ponto[1] / precisao)}`;
+}
+
+/**
+ * Calcula estatísticas completas de uma rota segmentada.
+ * @param {Array<Array<[number, number, number?]>>} segmentosRota
+ * @param {string} [perfilRota='bike']
+ * @returns {{distanciaM:number, distanciaKm:number, curvas:number, sobreposicaoPct:number, tempoEstimadoMin:number, ganhoElevacaoM:number, indicesCurvas:Array<{indice:number, lat:number, lng:number, distanciaM:number, angulo:number, repetida:boolean}>}}
+ */
+export function calcularMetricasRota(segmentosRota, perfilRota = 'bike') {
+  const pontos = achatarSegmentos(segmentosRota);
+  if (pontos.length < 2) {
+    return {
+      distanciaM: 0,
+      distanciaKm: 0,
+      curvas: 0,
+      sobreposicaoPct: 0,
+      tempoEstimadoMin: 0,
+      ganhoElevacaoM: 0,
+      indicesCurvas: [],
+    };
+  }
+
+  let distanciaM = 0;
+  let distanciaSobrepostaM = 0;
+  let ganhoElevacaoM = 0;
+  const visitadas = new Set();
+  const celulasCurva = new Set();
+  const indicesCurvas = [];
+
+  visitadas.add(chaveCelula(pontos[0]));
+
+  for (let i = 1; i < pontos.length; i += 1) {
+    const anterior = pontos[i - 1];
+    const atual = pontos[i];
+    const dist = haversine(anterior, atual);
+    distanciaM += dist;
+
+    if (anterior.length > 2 && atual.length > 2) {
+      const ganho = atual[2] - anterior[2];
+      if (ganho > 0) ganhoElevacaoM += ganho;
+    }
+
+    const chave = chaveCelula(atual, LIMIAR_OVERLAP_M / 111_320);
+    if (visitadas.has(chave)) {
+      distanciaSobrepostaM += dist;
+    } else {
+      visitadas.add(chave);
+    }
+
+    if (i < pontos.length - 1) {
+      const proximo = pontos[i + 1];
+      const d1 = haversine(anterior, atual);
+      const d2 = haversine(atual, proximo);
+      if (d1 >= 5 && d2 >= 5) {
+        const ang = diferencaAngular(rumoGraus(anterior, atual), rumoGraus(atual, proximo));
+        if (ang >= LIMIAR_CURVA_GRAUS) {
+          const chaveCurva = chaveCelula(atual, LIMIAR_OVERLAP_M / 111_320);
+          const repetida = celulasCurva.has(chaveCurva);
+          celulasCurva.add(chaveCurva);
+          indicesCurvas.push({
+            indice: i,
+            lat: atual[0],
+            lng: atual[1],
+            distanciaM,
+            angulo: Math.round(ang),
+            repetida,
+          });
+        }
+      }
+    }
+  }
+
+  const velocidadeKmh = VELOCIDADE_KMH[perfilRota] ?? VELOCIDADE_KMH.bike;
+  const distanciaKm = distanciaM / 1000;
+  const tempoBaseS = (distanciaKm / velocidadeKmh) * 3600;
+  const tempoTotalS = tempoBaseS + indicesCurvas.length * PENALIDADE_CURVA_S;
+
+  return {
+    distanciaM: Math.round(distanciaM),
+    distanciaKm,
+    curvas: indicesCurvas.length,
+    sobreposicaoPct: distanciaM > 0 ? Math.round((distanciaSobrepostaM / distanciaM) * 100) : 0,
+    tempoEstimadoMin: Math.max(1, Math.round(tempoTotalS / 60)),
+    ganhoElevacaoM: Math.round(ganhoElevacaoM),
+    indicesCurvas,
+  };
+}
+
+/**
+ * Avalia o quão fielmente a rota encaixada acompanha o molde desenhado.
+ * @param {Array<[number, number]>} molde - pares `[lat, lng]`
+ * @param {Array<[number, number]>} rota - pares `[lat, lng]`
+ * @param {number} [limiarMatchM=40]
+ * @returns {{matchPct:number, averageStrayM:number, worstStrayM:number, cornersKept:number, cornersTotal:number}}
+ */
+export function calcularFidelidadeMolde(molde, rota, limiarMatchM = LIMIAR_MATCH_M) {
+  if (!Array.isArray(molde) || molde.length < 2 || !Array.isArray(rota) || rota.length < 2) {
+    return {
+      matchPct: 0,
+      averageStrayM: 0,
+      worstStrayM: 0,
+      cornersKept: 0,
+      cornersTotal: 0,
+    };
+  }
+
+  let somaDesvio = 0;
+  let piorDesvio = 0;
+  let dentroLimiar = 0;
+
+  for (const pm of molde) {
+    let menor = Infinity;
+    for (const pr of rota) {
+      const d = haversine(pm, pr);
+      if (d < menor) menor = d;
+    }
+    somaDesvio += menor;
+    if (menor > piorDesvio) piorDesvio = menor;
+    if (menor <= limiarMatchM) dentroLimiar += 1;
+  }
+
+  // Detecta cantos angulosos do molde (>= 35°) e verifica se há pontos distintos da rota próximos
+  let cornersTotal = 0;
+  let cornersKept = 0;
+  for (let i = 1; i < molde.length - 1; i += 1) {
+    const ang = diferencaAngular(
+      rumoGraus(molde[i - 1], molde[i]),
+      rumoGraus(molde[i], molde[i + 1]),
+    );
+    if (ang >= 35) {
+      cornersTotal += 1;
+      const temProximo = rota.some((pr) => haversine(molde[i], pr) <= limiarMatchM * 1.25);
+      if (temProximo) cornersKept += 1;
+    }
+  }
+
+  return {
+    matchPct: Math.round((dentroLimiar / molde.length) * 100),
+    averageStrayM: Math.round(somaDesvio / molde.length),
+    worstStrayM: Math.round(piorDesvio),
+    cornersKept,
+    cornersTotal,
+  };
+}

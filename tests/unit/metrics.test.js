@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { calcularFidelidadeMolde, calcularMetricasRota } from '../../public/js/core/metrics.js';
+
+describe('metrics', () => {
+  it('calcula distância, curvas, sobreposição, tempo e elevação', () => {
+    const segmentos = [
+      [
+        [-32.03, -52.1, 10],
+        [-32.031, -52.1, 15],
+        [-32.031, -52.099, 20],
+        [-32.031, -52.1, 20],
+      ],
+    ];
+    const m = calcularMetricasRota(segmentos, 'bike');
+    expect(m.distanciaM).toBeGreaterThan(250);
+    expect(m.curvas).toBeGreaterThanOrEqual(1);
+    expect(m.sobreposicaoPct).toBeGreaterThan(0);
+    expect(m.tempoEstimadoMin).toBeGreaterThanOrEqual(1);
+    expect(m.ganhoElevacaoM).toBe(10);
+  });
+
+  it('calcula fidelidade (matchPct, stray e cornersKept)', () => {
+    const molde = [
+      [-32.03, -52.1],
+      [-32.031, -52.1],
+      [-32.031, -52.099],
+    ];
+    const rotaIgual = [...molde];
+    const f = calcularFidelidadeMolde(molde, rotaIgual);
+    expect(f.matchPct).toBe(100);
+    expect(f.averageStrayM).toBe(0);
+    expect(f.worstStrayM).toBe(0);
+    expect(f.cornersTotal).toBe(1);
+    expect(f.cornersKept).toBe(1);
+  });
+
+  it('retorna zeros para listas vazias', () => {
+    const m = calcularMetricasRota([]);
+    expect(m.distanciaM).toBe(0);
+    expect(m.curvas).toBe(0);
+    const f = calcularFidelidadeMolde([], []);
+    expect(f.matchPct).toBe(0);
+  });
+});
