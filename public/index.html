@@ -492,47 +492,35 @@
           <span class="pilula__icone" aria-hidden="true">🔗</span>
           <span class="pilula__texto">Share</span>
         </button>
-        <div class="export-menu-wrapper">
-          <button
-            type="button"
-            id="btn-exportar-menu"
-            class="pilula pilula--primario"
-            aria-haspopup="menu"
-            aria-expanded="false"
-            aria-controls="menu-exportar"
-            title="Choose export format (GPX, TCX, GeoJSON)"
-          >
-            <span class="pilula__icone" aria-hidden="true">📥</span>
-            <span class="pilula__texto">Export ▾</span>
-          </button>
-          <div
-            id="menu-exportar"
-            class="menu-exportar"
-            role="menu"
-            aria-label="Export formats"
-            hidden
-          >
-            <button type="button" id="btn-exportar" class="menu-exportar__item" role="menuitem">
-              <span class="menu-exportar__titulo">GPX</span>
-              <span class="menu-exportar__desc">Strava, Komoot, watches</span>
-            </button>
-            <button type="button" id="btn-exportar-tcx" class="menu-exportar__item" role="menuitem">
-              <span class="menu-exportar__titulo">TCX</span>
-              <span class="menu-exportar__desc">Garmin cues &amp; overlap alerts</span>
-            </button>
-            <button
-              type="button"
-              id="btn-exportar-geojson"
-              class="menu-exportar__item"
-              role="menuitem"
-            >
-              <span class="menu-exportar__titulo">GeoJSON</span>
-              <span class="menu-exportar__desc">GIS &amp; route metrics</span>
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          id="btn-exportar-menu"
+          class="pilula pilula--primario"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="menu-exportar"
+          title="Choose export format (GPX, TCX, GeoJSON)"
+        >
+          <span class="pilula__icone" aria-hidden="true">📥</span>
+          <span class="pilula__texto">Export ▾</span>
+        </button>
       </div>
     </nav>
+
+    <div id="menu-exportar" class="menu-exportar" role="menu" aria-label="Export formats" hidden>
+      <button type="button" id="btn-exportar" class="menu-exportar__item" role="menuitem">
+        <span class="menu-exportar__titulo">GPX</span>
+        <span class="menu-exportar__desc">Strava, Komoot, watches</span>
+      </button>
+      <button type="button" id="btn-exportar-tcx" class="menu-exportar__item" role="menuitem">
+        <span class="menu-exportar__titulo">TCX</span>
+        <span class="menu-exportar__desc">Garmin cues &amp; overlap alerts</span>
+      </button>
+      <button type="button" id="btn-exportar-geojson" class="menu-exportar__item" role="menuitem">
+        <span class="menu-exportar__titulo">GeoJSON</span>
+        <span class="menu-exportar__desc">GIS &amp; route metrics</span>
+      </button>
+    </div>
 
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>

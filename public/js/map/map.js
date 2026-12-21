@@ -67,17 +67,25 @@ function criarMapa() {
   const container = instancia.getContainer();
   let panScroll = null;
 
-  container.addEventListener('mousedown', (evento) => {
-    if (evento.button !== 1) return;
-    evento.preventDefault();
-    evento.stopPropagation();
-    panScroll = { x: evento.clientX, y: evento.clientY };
-    container.classList.add('cursor-pan-scroll');
-  });
+  container.addEventListener(
+    'mousedown',
+    (evento) => {
+      if (evento.button !== 1) return;
+      evento.preventDefault();
+      evento.stopPropagation();
+      panScroll = { x: evento.clientX, y: evento.clientY };
+      container.classList.add('cursor-pan-scroll');
+    },
+    { capture: true },
+  );
 
-  container.addEventListener('auxclick', (evento) => {
-    if (evento.button === 1) evento.preventDefault();
-  });
+  container.addEventListener(
+    'auxclick',
+    (evento) => {
+      if (evento.button === 1) evento.preventDefault();
+    },
+    { capture: true },
+  );
 
   window.addEventListener('mousemove', (evento) => {
     if (!panScroll) return;

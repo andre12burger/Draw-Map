@@ -11,6 +11,7 @@ import {
   inicializarEstado,
   inscrever,
 } from './core/state.js';
+import { tamanho as tamanhoUndo, tamanhoRedo } from './core/history.js';
 import { gerarLinkCompartilhavel, lerRotaDaUrl } from './core/share.js';
 import { getMap } from './map/map.js';
 import { atualizarEstilos, configurarHandlers, redesenhar } from './map/render.js';
@@ -53,8 +54,19 @@ configurarHandlers({
   inserirPonto: aoInserirPonto,
 });
 
+const btnDesfazerTopo = document.getElementById('btn-desfazer');
+const btnRefazerTopo = document.getElementById('btn-refazer');
+
+function atualizarBotoesHistorico() {
+  if (btnDesfazerTopo) btnDesfazerTopo.disabled = tamanhoUndo() === 0;
+  if (btnRefazerTopo) btnRefazerTopo.disabled = tamanhoRedo() === 0;
+}
+
 // O observer redesenha sempre que o estado muda (clique, drag, undo, clear).
-inscrever((estado) => redesenhar(estado));
+inscrever((estado) => {
+  redesenhar(estado);
+  atualizarBotoesHistorico();
+});
 
 mapa.on('zoomend', atualizarEstilos);
 
@@ -229,8 +241,16 @@ document.getElementById('btn-remover-imagem')?.addEventListener('click', () => {
 const btnExportarMenu = document.getElementById('btn-exportar-menu');
 const menuExportar = document.getElementById('menu-exportar');
 
+function posicionarMenuExportar() {
+  if (!menuExportar || !btnExportarMenu) return;
+  const rect = btnExportarMenu.getBoundingClientRect();
+  menuExportar.style.bottom = `${Math.max(12, window.innerHeight - rect.top + 10)}px`;
+  menuExportar.style.right = `${Math.max(12, window.innerWidth - rect.right)}px`;
+}
+
 function definirMenuExportar(aberto) {
   if (!menuExportar || !btnExportarMenu) return;
+  if (aberto) posicionarMenuExportar();
   menuExportar.hidden = !aberto;
   btnExportarMenu.setAttribute('aria-expanded', String(aberto));
 }
@@ -240,9 +260,15 @@ btnExportarMenu?.addEventListener('click', (evento) => {
   definirMenuExportar(Boolean(menuExportar?.hidden));
 });
 
+window.addEventListener('resize', () => {
+  if (menuExportar && !menuExportar.hidden) posicionarMenuExportar();
+});
+
 document.addEventListener('click', (evento) => {
   if (!menuExportar || menuExportar.hidden) return;
-  if (!evento.target?.closest?.('.export-menu-wrapper')) {
+  const clicouMenu = menuExportar.contains(evento.target);
+  const clicouBotao = btnExportarMenu?.contains(evento.target);
+  if (!clicouMenu && !clicouBotao) {
     definirMenuExportar(false);
   }
 });
