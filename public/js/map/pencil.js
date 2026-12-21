@@ -18,6 +18,7 @@ import { getCampo } from '../core/state.js';
 import { getMap, obterEstilosDinamicos } from './map.js';
 import { adicionarPonto, estaOcupado, processarLoteLapis } from './draw.js';
 import { reconstruirAlcas, resample, simplifyTrace } from '../core/geo.js';
+import { rotearPontos } from '../services/api.js';
 import { ehCampoEditavel } from '../core/utils.js';
 import { mostrarToast } from '../ui/toast.js';
 
@@ -31,6 +32,8 @@ export const CONFIG_LAPIS = Object.freeze({
   maxAlcas: 120,
   espacamentoMinimoAlcasMetros: 8,
   toleranciaAlcasMetros: 12,
+  previewAtrasoMs: 280,
+  previewMaxWaypoints: 20,
 });
 
 const raf =
@@ -43,6 +46,10 @@ let desenhando = false;
 let arrastou = false;
 let pontosDecalque = [];
 let polylineDecalque = null;
+let polylinePreview = null;
+let timerPreview = null;
+let controladorPreview = null;
+let versaoPreview = 0;
 let espacoPressionado = false;
 let quadroAgendado = null;
 let ultimoFimGestoS = 0;
@@ -84,6 +91,104 @@ function sincronizarArrasto() {
   alternar(mapa.keyboard, desenhoAtivo);
 }
 
+function cancelarPreview() {
+  versaoPreview += 1;
+  if (timerPreview !== null) {
+    clearTimeout(timerPreview);
+    timerPreview = null;
+  }
+  if (controladorPreview) {
+    controladorPreview.abort();
+    controladorPreview = null;
+  }
+  if (polylinePreview) {
+    getMap().removeLayer(polylinePreview);
+    polylinePreview = null;
+  }
+}
+
+/**
+ * Reduz o traço bruto em até `maxPontos` waypoints igualmente espaçados
+ * para o preview em tempo real na API `/api/route-points` (limite de 25).
+ * @param {Array<{lat:number,lng:number}|L.LatLng|number[]>} pontosBrutos
+ * @param {number} [maxPontos=CONFIG_LAPIS.previewMaxWaypoints]
+ * @returns {Array<{lat:number,lng:number}>}
+ */
+export function amostrarPreviewLapis(pontosBrutos, maxPontos = CONFIG_LAPIS.previewMaxWaypoints) {
+  if (!Array.isArray(pontosBrutos) || pontosBrutos.length < 2) return [];
+
+  const normalizados = pontosBrutos
+    .map((ponto) => {
+      if (Array.isArray(ponto)) return { lat: Number(ponto[0]), lng: Number(ponto[1]) };
+      return { lat: Number(ponto?.lat), lng: Number(ponto?.lng) };
+    })
+    .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+
+  if (normalizados.length < 2) return [];
+  const limite = Math.max(2, Math.min(25, Math.trunc(maxPontos)));
+  if (normalizados.length <= limite) return normalizados;
+
+  const amostrados = [];
+  const passo = (normalizados.length - 1) / (limite - 1);
+  for (let i = 0; i < limite; i += 1) {
+    const idx = i === limite - 1 ? normalizados.length - 1 : Math.round(i * passo);
+    amostrados.push(normalizados[idx]);
+  }
+  return amostrados;
+}
+
+function agendarPreview() {
+  if (getCampo('perfilUi') === 'free') return;
+  if (!arrastou || pontosDecalque.length < 3) return;
+  if (timerPreview !== null) return;
+
+  timerPreview = setTimeout(async () => {
+    timerPreview = null;
+    if (!desenhando || !arrastou || getCampo('perfilUi') === 'free') return;
+
+    const waypoints = amostrarPreviewLapis(pontosDecalque);
+    if (waypoints.length < 2) return;
+
+    if (controladorPreview) controladorPreview.abort();
+    const controlador = new AbortController();
+    controladorPreview = controlador;
+    const versaoAtual = ++versaoPreview;
+
+    try {
+      const perfil = getCampo('perfilRota') === 'foot' ? 'foot' : 'bike';
+      const resultado = await rotearPontos(waypoints, {
+        perfil,
+        timeout: 6000,
+        sinal: controlador.signal,
+      });
+
+      if (versaoAtual !== versaoPreview || !desenhando) return;
+      const coords = Array.isArray(resultado?.coordinates) ? resultado.coordinates : [];
+      if (coords.length < 2) return;
+
+      const mapa = getMap();
+      const { pesoLinha } = obterEstilosDinamicos();
+
+      if (!polylinePreview) {
+        polylinePreview = L.polyline(coords, {
+          color: '#e53935',
+          weight: pesoLinha + 1,
+          opacity: 0.65,
+          className: 'lapis-preview-rua',
+          interactive: false,
+        }).addTo(mapa);
+        if (polylineDecalque?.bringToFront) polylineDecalque.bringToFront();
+      } else {
+        polylinePreview.setLatLngs(coords);
+      }
+    } catch {
+      // Prévia silenciosa: abortos ou falhas temporárias não atrapalham o desenho.
+    } finally {
+      if (controladorPreview === controlador) controladorPreview = null;
+    }
+  }, CONFIG_LAPIS.previewAtrasoMs);
+}
+
 function removerPolyline() {
   if (quadroAgendado !== null) {
     if (typeof globalThis.cancelAnimationFrame === 'function') {
@@ -91,6 +196,8 @@ function removerPolyline() {
     }
     quadroAgendado = null;
   }
+
+  cancelarPreview();
 
   if (polylineDecalque) {
     getMap().removeLayer(polylineDecalque);
@@ -147,6 +254,7 @@ function registarPonto(latlng) {
 
   pontosDecalque.push(latlng);
   agendarAtualizacao();
+  agendarPreview();
 }
 
 function iniciarDesenho(latlng) {

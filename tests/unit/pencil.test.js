@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONFIG_LAPIS,
+  amostrarPreviewLapis,
   prepararAlcas,
   prepararPontosEstrategicos,
 } from '../../public/js/map/pencil.js';
@@ -121,5 +122,27 @@ describe('map/pencil — reconstrução de alças (ek)', () => {
     for (let i = 1; i < bindings.length; i += 1) {
       expect(bindings[i]).toBeGreaterThan(bindings[i - 1]);
     }
+  });
+});
+
+describe('map/pencil — preview incremental em tempo real', () => {
+  it('amostra no máximo 20 waypoints preservando início e fim', () => {
+    const pontos = linhaOndulada(120);
+    const amostrados = amostrarPreviewLapis(pontos, 20);
+
+    expect(amostrados).toHaveLength(20);
+    expect(amostrados[0]).toEqual(pontos[0]);
+    expect(amostrados[19]).toEqual(pontos[pontos.length - 1]);
+  });
+
+  it('devolve todos os pontos quando abaixo do limite e vazio para entrada inválida', () => {
+    const poucos = [
+      { lat: -32.03, lng: -52.1 },
+      { lat: -32.031, lng: -52.101 },
+      { lat: -32.032, lng: -52.102 },
+    ];
+    expect(amostrarPreviewLapis(poucos, 20)).toEqual(poucos);
+    expect(amostrarPreviewLapis([])).toEqual([]);
+    expect(amostrarPreviewLapis([{ lat: 1, lng: 2 }])).toEqual([]);
   });
 });
