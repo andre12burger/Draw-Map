@@ -36,6 +36,20 @@ describe('GPX', () => {
     expect(gpx.match(/<trkpt /g)).toHaveLength(3);
   });
 
+  it('define <type> de acordo com perfilRota', () => {
+    const gpxBike = gerarGPX(
+      { ...estadoBase, perfilRota: 'bike' },
+      { geradoEm: '2026-01-01T00:00:00.000Z' },
+    );
+    const gpxFoot = gerarGPX(
+      { ...estadoBase, perfilRota: 'foot' },
+      { geradoEm: '2026-01-01T00:00:00.000Z' },
+    );
+
+    expect(gpxBike).toContain('<type>cycling</type>');
+    expect(gpxFoot).toContain('<type>running</type>');
+  });
+
   it('remove pontos duplicados consecutivos', () => {
     const estado = {
       segmentosRota: [

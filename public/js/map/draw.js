@@ -6,7 +6,7 @@
  * try/catch/finally.
  */
 
-import { commitEstado, desfazerUltimo, getEstado } from '../core/state.js';
+import { commitEstado, desfazerUltimo, getEstado, refazerUltimo } from '../core/state.js';
 import { buscarRota, buscarRotaLote, obterPontoRua } from '../services/api.js';
 import { calcularDistanciaTotal, distanciaMetros } from './distance.js';
 import { redesenhar } from './render.js';
@@ -490,4 +490,12 @@ export function limparTudo() {
 export function desfazer() {
   if (ocupado) return null;
   return desfazerUltimo();
+}
+
+/**
+ * @returns {Object|null} estado refeito ou null.
+ */
+export function refazer() {
+  if (ocupado) return null;
+  return refazerUltimo();
 }

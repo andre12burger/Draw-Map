@@ -36,12 +36,16 @@ import {
 } from '../ui/shape-panel.js';
 import { importarRota } from './draw.js';
 import { getMap } from './map.js';
+import { criarFormaTexto } from '../core/text-shape.js';
 import {
   SHAPE_DEFAULT_SIZE_M,
   SHAPE_MIN_SIZE_M,
   atualizarForma,
+  carregarCatalogoFormas,
   criarForma,
   getForma,
+  obterDefinicaoForma,
+  registrarForma,
   removerForma,
 } from './shapes.js';
 
@@ -537,11 +541,70 @@ export function removerFormaAtual() {
 }
 
 /**
+ * Aplica um texto curto em traço único (estilo Hershey) como molde ativo.
+ * @param {string} texto
+ */
+export function aplicarTextoComoForma(texto) {
+  const formaTexto = criarFormaTexto(texto);
+  if (!formaTexto) {
+    mostrarToast('Digite letras ou números válidos (A–Z, 0–9).', { tipo: 'aviso' });
+    return false;
+  }
+
+  registrarForma(formaTexto.id, formaTexto);
+  const atual = formaId ? getForma(formaId) : null;
+  const centro = atual?.center ?? getMap().getCenter();
+  const tamanho = atual?.size ?? SHAPE_DEFAULT_SIZE_M;
+  const rotacao = atual?.rotation ?? 0;
+
+  cancelarCalculo();
+  if (formaId) removerForma(formaId);
+
+  formaNome = formaTexto.id;
+  destacarFormaSelecionada('');
+  criarFormaNoMapa({ centro, tamanho, rotacao });
+  agendarAjuste(120);
+  mostrarToast(`Texto "${formaTexto.name}" aplicado como molde.`, {
+    tipo: 'sucesso',
+    duracao: 2200,
+  });
+  return true;
+}
+
+/**
+ * Espelha horizontalmente o molde ativo.
+ */
+export function espelharFormaAtual() {
+  const atual = formaId ? getForma(formaId) : null;
+  const definicao = atual?.shape ?? obterDefinicaoForma(formaNome);
+  if (!atual || !definicao || !Array.isArray(definicao.points)) return false;
+
+  const espelhada = {
+    ...definicao,
+    id: `${definicao.id}-flip`,
+    points: definicao.points.map(([x, y]) => [Math.round((1 - x) * 1000) / 1000, y]),
+  };
+
+  registrarForma(espelhada.id, espelhada);
+  const { center, size, rotation } = atual;
+
+  cancelarCalculo();
+  removerForma(formaId);
+  formaNome = espelhada.id;
+  criarFormaNoMapa({ centro: center, tamanho: size, rotacao: rotation });
+  agendarAjuste(120);
+  mostrarToast('Forma espelhada horizontalmente.', { tipo: 'info', duracao: 1800 });
+  return true;
+}
+
+/**
  * Liga o painel e as ações do estúdio de formas.
  * @param {{aoSairDoModo?:()=>void}} [opcoes]
  */
 export function inicializarEstudioForma({ aoSairDoModo: aoSair } = {}) {
   if (typeof aoSair === 'function') aoSairDoModo = aoSair;
+
+  void carregarCatalogoFormas();
 
   inicializarPainelForma({
     onSelecionarForma: selecionarForma,
@@ -550,6 +613,8 @@ export function inicializarEstudioForma({ aoSairDoModo: aoSair } = {}) {
     onUsarRota: () => void usarRotaAtual(),
     onRemover: removerFormaAtual,
     onFechar: removerFormaAtual,
+    onAplicarTexto: aplicarTextoComoForma,
+    onEspelhar: espelharFormaAtual,
   });
 
   definirAlvoKm(obterAlvoKm());

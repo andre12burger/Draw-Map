@@ -3,8 +3,10 @@ import {
   definirLimite,
   desfazer,
   limpar,
+  refazer,
   registrar,
   tamanho,
+  tamanhoRedo,
 } from '../../public/js/core/history.js';
 
 describe('history', () => {
@@ -38,5 +40,23 @@ describe('history', () => {
 
   it('retorna null quando vazio', () => {
     expect(desfazer()).toBeNull();
+    expect(refazer()).toBeNull();
+  });
+
+  it('permite refazer após desfazer e limpa redo em nova mutação', () => {
+    registrar({ valor: 1 });
+    const desfeito = desfazer({ valor: 2 });
+    expect(desfeito.valor).toBe(1);
+    expect(tamanhoRedo()).toBe(1);
+
+    const refeito = refazer({ valor: 1 });
+    expect(refeito.valor).toBe(2);
+    expect(tamanhoRedo()).toBe(0);
+
+    desfazer({ valor: 2 });
+    expect(tamanhoRedo()).toBe(1);
+    registrar({ valor: 3 });
+    expect(tamanhoRedo()).toBe(0);
+    expect(refazer({ valor: 3 })).toBeNull();
   });
 });

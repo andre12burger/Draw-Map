@@ -142,25 +142,48 @@ function criarRotasRota() {
       }
 
       const inicioExecucao = Date.now();
+      const CONCORRENCIA_PERNAS = 4;
 
       try {
-        const pernas = [];
+        const totalPernas = pontos.length - 1;
+        const pernas = new Array(totalPernas);
+        let proximoIndice = 0;
 
-        for (let i = 1; i < pontos.length; i += 1) {
-          const restante = TIMEOUT_TOTAL_MS - (Date.now() - inicioExecucao);
-          if (restante <= 0) {
-            throw new ErroUpstream('O roteamento excedeu o tempo limite total.', { status: 504 });
-          }
+        async function executarWorker() {
+          while (proximoIndice < totalPernas) {
+            const indice = proximoIndice;
+            proximoIndice += 1;
 
-          pernas.push(
-            await rotearPerna(
-              pontos[i - 1],
-              pontos[i],
+            const restante = TIMEOUT_TOTAL_MS - (Date.now() - inicioExecucao);
+            if (restante <= 0) {
+              throw new ErroUpstream('O roteamento excedeu o tempo limite total.', { status: 504 });
+            }
+
+            const inicioPerna = pontos[indice];
+            const fimPerna = pontos[indice + 1];
+            const chavePerna = `perna|${chaveCachePontos(perfil, [inicioPerna, fimPerna])}`;
+            const pernaCache = cachePontos.get(chavePerna);
+
+            if (pernaCache) {
+              pernas[indice] = pernaCache;
+              continue;
+            }
+
+            const resultado = await rotearPerna(
+              inicioPerna,
+              fimPerna,
               perfil,
               Math.min(TIMEOUT_PERNA_MS, restante),
-            ),
-          );
+            );
+            cachePontos.set(chavePerna, resultado);
+            pernas[indice] = resultado;
+          }
         }
+
+        const workers = Array.from({ length: Math.min(CONCORRENCIA_PERNAS, totalPernas) }, () =>
+          executarWorker(),
+        );
+        await Promise.all(workers);
 
         const ultima = pernas[pernas.length - 1];
         const resposta = {

@@ -4,7 +4,14 @@
  * ferramentas de UI e atalhos globais na ordem correta.
  */
 
-import { getCampo, inicializarEstado, inscrever } from './core/state.js';
+import {
+  atualizarEstado,
+  getCampo,
+  getEstado,
+  inicializarEstado,
+  inscrever,
+} from './core/state.js';
+import { gerarLinkCompartilhavel, lerRotaDaUrl } from './core/share.js';
 import { getMap } from './map/map.js';
 import { atualizarEstilos, configurarHandlers, redesenhar } from './map/render.js';
 import {
@@ -14,6 +21,7 @@ import {
   desfazer,
   estaOcupado,
   limparTudo,
+  refazer,
 } from './map/draw.js';
 import { inicializarPencil } from './map/pencil.js';
 import { inicializarEstudioForma } from './map/shape-studio.js';
@@ -73,14 +81,27 @@ document.getElementById('btn-limpar')?.addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', (evento) => {
-  const ctrlZ = (evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === 'z';
-  if (!ctrlZ) return;
+  const tecla = evento.key.toLowerCase();
+  const modificador = evento.ctrlKey || evento.metaKey;
+  const ctrlZ = modificador && !evento.shiftKey && tecla === 'z';
+  const ctrlRedo = modificador && (tecla === 'y' || (evento.shiftKey && tecla === 'z'));
+  if (!ctrlZ && !ctrlRedo) return;
   if (ehCampoEditavel(evento.target)) return;
 
   evento.preventDefault();
 
   if (estaOcupado()) {
-    mostrarToast('Aguarde o cálculo atual antes de desfazer.', { tipo: 'aviso' });
+    mostrarToast('Aguarde o cálculo atual antes de desfazer/refazer.', { tipo: 'aviso' });
+    return;
+  }
+
+  if (ctrlRedo) {
+    const refeito = refazer();
+    if (refeito) {
+      mostrarToast('Passo refeito.', { tipo: 'sucesso', duracao: 2000 });
+    } else {
+      mostrarToast('Nada para refazer.', { tipo: 'aviso', duracao: 2000 });
+    }
     return;
   }
 
@@ -154,8 +175,49 @@ document.getElementById('btn-remover-imagem')?.addEventListener('click', () => {
   mostrarToast('Imagem de referência removida.', { tipo: 'info', duracao: 1500 });
 });
 
+document.getElementById('btn-compartilhar')?.addEventListener('click', async () => {
+  const link = gerarLinkCompartilhavel(getEstado());
+  if (!link) {
+    mostrarToast('Desenhe pelo menos 2 pontos para compartilhar.', {
+      tipo: 'aviso',
+      duracao: 2500,
+    });
+    return;
+  }
+
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(link);
+      mostrarToast('Link da rota copiado para a área de transferência!', {
+        tipo: 'sucesso',
+        duracao: 2500,
+      });
+    } else {
+      window.location.hash = link.split('#')[1] ?? '';
+      mostrarToast('Link atualizado na barra de endereços.', { tipo: 'info', duracao: 2500 });
+    }
+  } catch {
+    window.location.hash = link.split('#')[1] ?? '';
+    mostrarToast('Link atualizado na barra de endereços.', { tipo: 'info', duracao: 2500 });
+  }
+});
+
 inscreverContadorRequisicoes(atualizarContadorApi);
 
-if (estadoInicial.coordenadasNiveis.length > 0) {
+const rotaCompartilhada = lerRotaDaUrl();
+if (rotaCompartilhada) {
+  atualizarEstado({
+    nomeRota: rotaCompartilhada.nomeRota,
+    perfilRota: rotaCompartilhada.perfilRota,
+    perfilUi: rotaCompartilhada.perfilRota,
+    coordenadasNiveis: rotaCompartilhada.coordenadasNiveis,
+    segmentosRota: rotaCompartilhada.segmentosRota,
+    modosTraco: rotaCompartilhada.modosTraco,
+    contadorPontos: rotaCompartilhada.coordenadasNiveis.length,
+  });
+  const primeiro = rotaCompartilhada.coordenadasNiveis[0];
+  if (primeiro) mapa.setView([primeiro.lat, primeiro.lng], 14);
+  mostrarToast('Rota compartilhada carregada!', { tipo: 'sucesso', duracao: 3000 });
+} else if (estadoInicial.coordenadasNiveis.length > 0) {
   mostrarToast('Progresso anterior restaurado.', { tipo: 'info', duracao: 2500 });
 }

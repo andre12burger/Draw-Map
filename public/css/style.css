@@ -991,3 +991,28 @@ body.ocupado #map {
     transition-duration: 0.01ms !important;
   }
 }
+
+.campo-texto-forma {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.campo-texto-forma input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  border-radius: 10px;
+  font-size: 0.85rem;
+  background: rgba(255, 255, 255, 0.9);
+  color: inherit;
+}
+
+.forma-opcao path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
