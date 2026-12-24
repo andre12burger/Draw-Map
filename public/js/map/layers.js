@@ -46,6 +46,28 @@ export function obterRuasLocais() {
 }
 
 /**
+ * Carrega os trechos de rua do viewport atual em memória (sem ativar o overlay
+ * visual), usado pelo botão "Align grid" e auto-alinhamento de formas.
+ * @returns {Promise<Array<{coords:Array<[number, number]>}>>}
+ */
+export async function carregarRuasSilencioso() {
+  if (segmentosGrafoLocal.length > 0) return segmentosGrafoLocal;
+  const bbox = bboxAtual();
+  if (bbox.north - bbox.south > 0.25 || bbox.east - bbox.west > 0.25) return [];
+
+  try {
+    const resp = await fetch(`/api/roads?${queryBbox(bbox)}`);
+    if (!resp.ok) return [];
+    const dados = await resp.json();
+    const lista = Array.isArray(dados?.roads) ? dados.roads : [];
+    if (lista.length > 0) segmentosGrafoLocal = lista;
+    return lista;
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Alterna a camada de barreiras (rios, ferrovias, rodovias).
  * @returns {Promise<boolean>} estado ativo após alternar
  */

@@ -13,9 +13,16 @@ vi.mock('../../public/js/ui/toast.js', () => ({
   mostrarToast: vi.fn(),
 }));
 
+const mockRuasLocais = vi.fn(() => []);
+vi.mock('../../public/js/map/layers.js', () => ({
+  obterRuasLocais: () => mockRuasLocais(),
+  carregarRuasSilencioso: vi.fn(async () => mockRuasLocais()),
+}));
+
 import {
   abrirEstudioForma,
   ajustarForma,
+  alinharFormaAGrade,
   aplicarTextoComoForma,
   atualizarAlvo,
   calcularWaypointsDaForma,
@@ -73,6 +80,8 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
     vi.useFakeTimers();
     resetarEstado();
     limparFormas();
+    mockRuasLocais.mockReset();
+    mockRuasLocais.mockReturnValue([]);
     rotearPontos.mockReset();
     rotearPontos.mockImplementation(async (pontos) => rotaDosWaypoints(pontos));
     inicializarEstudioForma();
@@ -215,5 +224,30 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
     const waypoints = calcularWaypointsDaForma(forma);
     expect(waypoints.length).toBeGreaterThan(25);
     expect(waypoints.length).toBeLessThanOrEqual(60);
+  });
+
+  it('alinha automaticamente na criação e via alinharFormaAGrade à grade viária (~26°–27°)', async () => {
+    const lat0 = -32.0413;
+    const lng0 = -52.1145;
+    const rad = (26.5 * Math.PI) / 180;
+    const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+    mockRuasLocais.mockReturnValue([
+      {
+        coords: [
+          [lat0, lng0],
+          [lat0 + (Math.sin(rad) * 250) / 111320, lng0 + (Math.cos(rad) * 250) / kx],
+        ],
+      },
+    ]);
+
+    abrirEstudioForma();
+    const criada = getForma('forma-ativa');
+    expect(criada.rotation).toBeGreaterThanOrEqual(25);
+    expect(criada.rotation).toBeLessThanOrEqual(28);
+
+    const angulo = await alinharFormaAGrade();
+    expect(angulo).toBeGreaterThanOrEqual(25);
+    expect(angulo).toBeLessThanOrEqual(28);
+    expect(getForma('forma-ativa').rotation).toBe(angulo);
   });
 });

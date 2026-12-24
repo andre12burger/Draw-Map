@@ -45,6 +45,7 @@ const handlers = {
   onSelecionarForma: () => {},
   onAlvoChange: () => {},
   onMelhorLocal: () => {},
+  onAlinharGrade: () => {},
   onUsarRota: () => {},
   onRemover: () => {},
   onFechar: () => {},
@@ -75,6 +76,7 @@ export function formatarKm(km) {
  * @param {(nome:string)=>void} [novos.onSelecionarForma]
  * @param {(alvoKm:number)=>void} [novos.onAlvoChange]
  * @param {()=>void} [novos.onMelhorLocal]
+ * @param {()=>void} [novos.onAlinharGrade]
  * @param {()=>void} [novos.onUsarRota]
  * @param {()=>void} [novos.onRemover]
  * @param {()=>void} [novos.onFechar]
@@ -105,6 +107,7 @@ export function inicializarPainelForma(novos = {}) {
   });
 
   elemento('btn-melhor-local')?.addEventListener('click', () => handlers.onMelhorLocal());
+  elemento('btn-alinhar-grade')?.addEventListener('click', () => handlers.onAlinharGrade());
   elemento('btn-usar-rota')?.addEventListener('click', () => handlers.onUsarRota());
   elemento('btn-remover-forma')?.addEventListener('click', () => handlers.onRemover());
   elemento('btn-fechar-forma')?.addEventListener('click', () => handlers.onFechar());
@@ -292,5 +295,11 @@ export function atualizarPainelForma({
   if (botaoMelhor) {
     botaoMelhor.disabled = ocupado;
     botaoMelhor.setAttribute('aria-busy', String(ocupado));
+  }
+
+  const botaoAlinhar = elemento('btn-alinhar-grade');
+  if (botaoAlinhar) {
+    botaoAlinhar.disabled = ocupado;
+    botaoAlinhar.setAttribute('aria-busy', String(ocupado));
   }
 }

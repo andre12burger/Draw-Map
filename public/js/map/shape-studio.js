@@ -40,7 +40,7 @@ import {
 } from '../ui/shape-panel.js';
 import { importarRota } from './draw.js';
 import { getMap } from './map.js';
-import { obterRuasLocais } from './layers.js';
+import { carregarRuasSilencioso, obterRuasLocais } from './layers.js';
 import { criarFormaTexto } from '../core/text-shape.js';
 import {
   SHAPE_DEFAULT_SIZE_M,
@@ -373,13 +373,21 @@ function finalizarTransformacao() {
 function criarFormaNoMapa({ centro, tamanho, rotacao = 0 } = {}) {
   const mapa = getMap();
   const base = centro ?? mapa.getCenter();
+  let rotacaoInicial = rotacao;
+  if (rotacaoInicial === 0) {
+    const ruas = obterRuasLocais();
+    if (ruas.length > 0) {
+      const ang = detectarAnguloMalha(ruas.map((item) => item?.coords).filter(Array.isArray));
+      if (ang !== null) rotacaoInicial = ang;
+    }
+  }
 
   const forma = criarForma({
     id: ID_FORMA,
     shape: formaNome,
     center: { lat: Number(base.lat), lng: Number(base.lng) },
     size: tamanho ?? SHAPE_DEFAULT_SIZE_M,
-    rotation: rotacao,
+    rotation: rotacaoInicial,
     interativa: true,
     callbacks: {
       onTransformStart: iniciarTransformacao,
@@ -704,6 +712,48 @@ export function espelharFormaAtual() {
 }
 
 /**
+ * Alinha o molde ativo ao ângulo dominante da malha viária local em 1 clique.
+ * Usa as ruas já carregadas, busca `/api/roads` silenciosamente se preciso,
+ * ou infere o ângulo diretamente do traçado roteado atual.
+ * @returns {Promise<number|null>} ângulo aplicado em graus, ou null se indisponível.
+ */
+export async function alinharFormaAGrade() {
+  const atual = formaId ? getForma(formaId) : null;
+  if (!atual) return null;
+  if (estadoCalculo === 'calculando' || estadoCalculo === 'ajustando') return null;
+
+  let angulo = null;
+  const ruas = obterRuasLocais();
+  if (ruas.length > 0) {
+    angulo = detectarAnguloMalha(ruas.map((item) => item?.coords).filter(Array.isArray));
+  }
+
+  if (angulo === null && Array.isArray(rota) && rota.length >= 2) {
+    angulo = detectarAnguloMalha([rota]);
+  }
+
+  if (angulo === null) {
+    const carregadas = await carregarRuasSilencioso();
+    if (carregadas.length > 0) {
+      angulo = detectarAnguloMalha(carregadas.map((item) => item?.coords).filter(Array.isArray));
+    }
+  }
+
+  if (angulo === null) {
+    mostrarToast('Could not detect street grid angle here.', { tipo: 'aviso', duracao: 2200 });
+    return null;
+  }
+
+  atualizarForma(formaId, { rotation: angulo });
+  estadoCalculo = 'calculando';
+  mensagem = `Aligned to street grid (${angulo}°). Recalculating…`;
+  publicar();
+  mostrarToast(`Aligned to street grid (${angulo}°).`, { tipo: 'sucesso', duracao: 2000 });
+  void ajustarForma();
+  return angulo;
+}
+
+/**
  * Liga o painel e as ações do estúdio de formas.
  * @param {{aoSairDoModo?:()=>void}} [opcoes]
  */
@@ -716,6 +766,7 @@ export function inicializarEstudioForma({ aoSairDoModo: aoSair } = {}) {
     onSelecionarForma: selecionarForma,
     onAlvoChange: atualizarAlvo,
     onMelhorLocal: () => void procurarMelhorEncaixe(),
+    onAlinharGrade: () => void alinharFormaAGrade(),
     onUsarRota: () => void usarRotaAtual(),
     onRemover: removerFormaAtual,
     onFechar: removerFormaAtual,
