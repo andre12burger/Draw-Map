@@ -6,7 +6,7 @@
 
 import { atualizarEstado, getCampo } from '../core/state.js';
 
-const CENTRO_PADRAO = { lat: -32.0332, lng: -52.0986, zoom: 14 };
+const CENTRO_PADRAO = { lat: -32.0413, lng: -52.1145, zoom: 14 };
 const ZOOM_NATIVO_MAXIMO = 19;
 const ATRASO_SALVAR_VIEW = 250;
 

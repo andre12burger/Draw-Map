@@ -15,6 +15,7 @@
  */
 
 import {
+  detectarAnguloMalha,
   douglasPeucker,
   fidelityMetrics,
   haversine,
@@ -39,6 +40,7 @@ import {
 } from '../ui/shape-panel.js';
 import { importarRota } from './draw.js';
 import { getMap } from './map.js';
+import { obterRuasLocais } from './layers.js';
 import { criarFormaTexto } from '../core/text-shape.js';
 import {
   SHAPE_DEFAULT_SIZE_M,
@@ -326,7 +328,7 @@ export async function ajustarForma() {
 
   rota = resultado;
   estadoCalculo = 'pronto';
-  mensagem = 'Route fitted to the streets. Use “Use this route” to keep it.';
+  mensagem = 'Route fitted to the streets. Click “Use route” to keep it.';
   desenharRota();
   publicar();
   return resultado;
@@ -521,6 +523,7 @@ export async function procurarMelhorEncaixe() {
 
   clearTimeout(temporizador);
   temporizador = null;
+  const rotaAnterior = Array.isArray(rota) ? rota : null;
   limparCamadaRota();
   rota = null;
 
@@ -531,10 +534,28 @@ export async function procurarMelhorEncaixe() {
   mensagem = 'Looking for a better fit…';
   publicar();
 
+  const ruasLocais = obterRuasLocais();
+  const fontesAngulo =
+    ruasLocais.length > 0
+      ? ruasLocais.map((item) => item?.coords).filter(Array.isArray)
+      : Array.isArray(rotaAnterior) && rotaAnterior.length >= 2
+        ? [rotaAnterior]
+        : [];
+  const anguloMalha = detectarAnguloMalha(fontesAngulo);
+
   const candidatos = [
     { rotation: base.rotation, center: base.center },
-    { rotation: base.rotation + 15, center: base.center },
-    { rotation: base.rotation - 15, center: deslocarCentro(base.center, base.size * 0.15, 45) },
+    ...(anguloMalha !== null
+      ? [
+          { rotation: anguloMalha, center: base.center },
+          { rotation: anguloMalha, center: deslocarCentro(base.center, base.size * 0.1, 45) },
+        ]
+      : [
+          { rotation: base.rotation + 12, center: base.center },
+          { rotation: base.rotation - 12, center: base.center },
+        ]),
+    { rotation: base.rotation + 20, center: deslocarCentro(base.center, base.size * 0.12, 225) },
+    { rotation: base.rotation - 20, center: deslocarCentro(base.center, base.size * 0.12, 135) },
   ];
 
   let melhor = null;

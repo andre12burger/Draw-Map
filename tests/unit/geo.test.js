@@ -231,4 +231,21 @@ describe('server/lib/geo — bounds e utilitários', () => {
     expect(bbox.largura).toBe(4);
     expect(bbox.altura).toBe(2);
   });
+
+  it('detectarAnguloMalha identifica o ângulo dominante da malha viária (ex.: ~26.5° em Rio Grande)', async () => {
+    const { detectarAnguloMalha } = await import('../../public/js/core/geo.js');
+    const lat0 = -32.0413;
+    const lng0 = -52.1145;
+    const rad = (26.5 * Math.PI) / 180;
+    const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+    const seg = [
+      [lat0, lng0],
+      [lat0 + (Math.sin(rad) * 200) / 111320, lng0 + (Math.cos(rad) * 200) / kx],
+    ];
+    const angulo = detectarAnguloMalha([seg]);
+    expect(angulo).not.toBeNull();
+    expect(angulo).toBeGreaterThanOrEqual(25);
+    expect(angulo).toBeLessThanOrEqual(28);
+    expect(detectarAnguloMalha([])).toBeNull();
+  });
 });

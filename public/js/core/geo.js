@@ -761,3 +761,54 @@ export function reconstruirAlcas(
     bindings: finais.map((indice) => origens[indice] ?? indice),
   };
 }
+
+/**
+ * Detecta o ângulo dominante da malha viária (mod 90°), dobrado para `[-45°, +45°]`,
+ * ponderado pelo comprimento dos segmentos. Funciona em qualquer cidade
+ * (ex.: Rio Grande ≈ +26.5°, Manhattan ≈ +29°, grade norte-sul ≈ 0°).
+ * @param {Array<Array<[number, number]>>} polilinhas - lista de caminhos `[lat, lng]`.
+ * @param {{minSegmentoM?:number}} [opcoes]
+ * @returns {number|null} ângulo em graus no intervalo `[-45, 45]`, ou `null` sem dados suficientes.
+ */
+export function detectarAnguloMalha(polilinhas, { minSegmentoM = 15 } = {}) {
+  if (!Array.isArray(polilinhas) || polilinhas.length === 0) return null;
+
+  const pesos = new Float64Array(90);
+  let totalPeso = 0;
+
+  for (const linha of polilinhas) {
+    if (!Array.isArray(linha) || linha.length < 2) continue;
+    for (let i = 1; i < linha.length; i += 1) {
+      const a = linha[i - 1];
+      const b = linha[i];
+      if (!pontoValido(a) || !pontoValido(b)) continue;
+
+      const latRef = paraRadiano((Number(a[0]) + Number(b[0])) / 2);
+      const dx = (Number(b[1]) - Number(a[1])) * METROS_POR_GRAU_LAT * Math.cos(latRef);
+      const dy = (Number(b[0]) - Number(a[0])) * METROS_POR_GRAU_LAT;
+      const dist = Math.hypot(dx, dy);
+      if (dist < minSegmentoM) continue;
+
+      let ang = paraGraus(Math.atan2(dy, dx)) % 90;
+      if (ang < 0) ang += 90;
+      const bin = Math.round(ang) % 90;
+      pesos[bin] += dist;
+      totalPeso += dist;
+    }
+  }
+
+  if (totalPeso < minSegmentoM * 3) return null;
+
+  // Janela circular de ±1° para estabilizar em torno do pico real.
+  let melhorBin = 0;
+  let melhorSoma = -1;
+  for (let i = 0; i < 90; i += 1) {
+    const soma = pesos[(i + 89) % 90] + pesos[i] + pesos[(i + 1) % 90];
+    if (soma > melhorSoma) {
+      melhorSoma = soma;
+      melhorBin = i;
+    }
+  }
+
+  return melhorBin > 45 ? melhorBin - 90 : melhorBin;
+}

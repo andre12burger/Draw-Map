@@ -357,7 +357,8 @@ export function criarFormaTexto(texto) {
   const pontosBrutos = [];
   let offsetX = 0;
 
-  for (const char of limpo) {
+  for (let idx = 0; idx < limpo.length; idx += 1) {
+    const char = limpo[idx];
     if (char === ' ') {
       offsetX += 0.65;
       continue;
@@ -366,9 +367,25 @@ export function criarFormaTexto(texto) {
     const glifo = GLIFOS[char];
     if (!glifo) continue;
 
+    // Conecta letras vizinhas pela linha de base inferior (y = 1), evitando
+    // saltos diagonais no meio da palavra (como nos GPX reais de GPS Art).
+    const primeiro = glifo[0];
+    if (pontosBrutos.length > 0) {
+      const anterior = pontosBrutos[pontosBrutos.length - 1];
+      if (Math.abs(anterior[1] - 1) > 0.05) {
+        pontosBrutos.push([anterior[0], 1]);
+      }
+      pontosBrutos.push([offsetX + primeiro[0] * larguraGlifo, 1]);
+    }
+
     for (const [gx, gy] of glifo) {
       pontosBrutos.push([offsetX + gx * larguraGlifo, gy]);
     }
+    const ultimo = glifo[glifo.length - 1];
+    if (idx < limpo.length - 1 && Math.abs(ultimo[1] - 1) > 0.05) {
+      pontosBrutos.push([offsetX + ultimo[0] * larguraGlifo, 1]);
+    }
+
     offsetX += larguraGlifo + espaco;
   }
 
