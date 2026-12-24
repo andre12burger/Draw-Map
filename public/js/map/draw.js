@@ -287,28 +287,33 @@ export async function aoArrastarPonto(indice, latlng) {
  */
 function projetarIndices(pontos, rota) {
   const indices = [0];
-  const janela = 800;
+  const maxIdx = rota.length - 1;
+  const passoMedio = Math.max(40, Math.ceil((rota.length / Math.max(1, pontos.length - 1)) * 3));
+  const janela = Math.min(800, Math.max(120, passoMedio));
   let indiceAtual = 0;
 
   for (let i = 1; i < pontos.length - 1; i += 1) {
     const alvo = pontos[i];
     let melhorIndice = indiceAtual;
     let melhorDistancia = Infinity;
-    const limite = Math.min(indiceAtual + janela, rota.length);
+    const limite = Math.min(indiceAtual + janela, maxIdx);
 
-    for (let j = indiceAtual; j < limite; j += 1) {
+    for (let j = indiceAtual + 1; j < limite; j += 1) {
       const distancia = distanciaMetros([alvo.lat, alvo.lng], [rota[j][0], rota[j][1]]);
       if (distancia < melhorDistancia) {
         melhorDistancia = distancia;
         melhorIndice = j;
+        if (distancia < 10) break;
       }
     }
 
-    indices.push(melhorIndice);
-    indiceAtual = melhorIndice;
+    if (melhorIndice > indiceAtual) {
+      indices.push(melhorIndice);
+      indiceAtual = melhorIndice;
+    }
   }
 
-  indices.push(rota.length - 1);
+  indices.push(maxIdx);
   return indices;
 }
 

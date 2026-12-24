@@ -15,15 +15,17 @@
  */
 
 import {
+  douglasPeucker,
   fidelityMetrics,
   haversine,
   removerDuplicados,
+  resample,
   sampleShapeWaypoints,
   totalLength,
 } from '../core/geo.js';
 import { getCampo } from '../core/state.js';
 import { calcularFidelidadeMolde } from '../core/metrics.js';
-import { rotearPontos } from '../services/api.js';
+import { buscarRotaLote, rotearPontos } from '../services/api.js';
 import { mostrarToast } from '../ui/toast.js';
 import {
   atualizarPainelForma,
@@ -109,9 +111,14 @@ export function perimetroDaForma(forma) {
   return totalLength(formaFechada(forma) ? [...pares, pares[0]] : pares);
 }
 
+const N_MAX_COMPLEXO = 60;
+
 /**
- * Amostra os waypoints que serão enviados ao motor de rotas.
- * O número de pontos cresce com o perímetro, limitado a 25 (limite da API).
+ * Amostra os waypoints preservando **vértices e cantos reais** do molde
+ * (pontas de estrela, curvas de coração, quinas de letras) em vez de espaçar
+ * pontos às cegas e "cortar" as pontas.
+ * - Formas simples: até 25 waypoints (rápido via `/api/route-points`).
+ * - Textos e formas complexas: até 60 waypoints (roteados em lote via `buscarRotaLote`).
  * Formas fechadas devolvem o primeiro ponto também no fim para fechar o laço.
  * @param {Object|null} forma
  * @returns {Array<[number, number]>}
@@ -121,6 +128,8 @@ export function calcularWaypointsDaForma(forma) {
   if (pares.length < 2) return [];
 
   const fechada = formaFechada(forma);
+  const ehTexto = String(forma?.shape?.id ?? '').startsWith('texto-');
+  const maxPontos = ehTexto || pares.length > 22 ? N_MAX_COMPLEXO : N_MAX;
   let abertos = removerDuplicados(pares, 0.5);
 
   if (fechada && abertos.length > 3) {
@@ -131,16 +140,43 @@ export function calcularWaypointsDaForma(forma) {
 
   if (abertos.length < 2) return [];
 
-  const perimetro = totalLength(fechada ? [...abertos, abertos[0]] : abertos);
-  const quantidade = limitar(Math.round(perimetro / PASSO_ALVO_M), N_MIN, N_MAX);
-  const amostras = sampleShapeWaypoints(
-    abertos,
-    fechada ? Math.max(2, quantidade - 1) : quantidade,
-  );
+  const anel = fechada ? [...abertos, [abertos[0][0], abertos[0][1]]] : abertos;
+  const perimetro = totalLength(anel);
+  const orcamento = fechada ? maxPontos - 1 : maxPontos;
 
-  if (amostras.length < 2) return [];
+  let base = abertos;
+  if (base.length > orcamento) {
+    // Reduz suavemente mantendo os cantos mais salientes.
+    const simpl = douglasPeucker(anel, Math.max(8, perimetro / (orcamento * 8)));
+    base = fechada ? simpl.slice(0, -1) : simpl;
+    if (base.length > orcamento) {
+      base = sampleShapeWaypoints(abertos, Math.max(2, orcamento));
+    }
+  }
 
-  const waypoints = fechada ? [...amostras, [amostras[0][0], amostras[0][1]]] : amostras;
+  // Se ainda há folga de waypoints, subdivide apenas arestas longas (> passo alvo)
+  // para impedir que o roteador corte diagonalmente pelos lados da forma.
+  const traco = fechada ? [...base, [base[0][0], base[0][1]]] : base;
+  let waypoints = traco;
+
+  if (!ehTexto && traco.length < maxPontos && perimetro > 0) {
+    const passo = Math.max(PASSO_ALVO_M, perimetro / Math.max(N_MIN, maxPontos - 1));
+    const subdividido = resample(traco, passo);
+    if (subdividido.length <= maxPontos) {
+      waypoints = subdividido;
+    } else if (subdividido.length > maxPontos) {
+      // Mantém os vértices originais garantidos (sem nunca perder as pontas).
+      waypoints = traco;
+    }
+  }
+
+  if (fechada && waypoints.length >= 2) {
+    const primeiro = waypoints[0];
+    const ultimo = waypoints[waypoints.length - 1];
+    if (haversine(primeiro, ultimo) > 1) {
+      waypoints = [...waypoints, [primeiro[0], primeiro[1]]];
+    }
+  }
 
   return removerDuplicados(waypoints, 0.5);
 }
@@ -234,10 +270,12 @@ function agendarAjuste(atraso = ATRASO_AJUSTE_MS) {
 async function rotearWaypoints(waypoints, sinal) {
   if (!Array.isArray(waypoints) || waypoints.length < 3) return null;
 
-  return rotearPontos(
-    waypoints.map(([lat, lng]) => ({ lat, lng })),
-    { perfil: perfilAtual(), sinal },
-  );
+  const lista = waypoints.map(([lat, lng]) => ({ lat, lng }));
+  if (lista.length > N_MAX) {
+    return buscarRotaLote(lista);
+  }
+
+  return rotearPontos(lista, { perfil: perfilAtual(), sinal });
 }
 
 /**
@@ -594,7 +632,14 @@ export function aplicarTextoComoForma(texto) {
   registrarForma(formaTexto.id, formaTexto);
   const atual = formaId ? getForma(formaId) : null;
   const centro = atual?.center ?? getMap().getCenter();
-  const tamanho = atual?.size ?? SHAPE_DEFAULT_SIZE_M;
+  const baseTamanho = atual?.size ?? SHAPE_DEFAULT_SIZE_M;
+  const aspecto = Math.max(1, Number(formaTexto.aspectRatio) || 1);
+  // Evita que palavras longas fiquem com 8+ km de largura atravessando rios/rodovias.
+  const tamanho = limitar(
+    Math.round(Math.min(baseTamanho, 2200 / aspecto)),
+    SHAPE_MIN_SIZE_M,
+    2000,
+  );
   const rotacao = atual?.rotation ?? 0;
 
   cancelarCalculo();

@@ -16,6 +16,7 @@ vi.mock('../../public/js/ui/toast.js', () => ({
 import {
   abrirEstudioForma,
   ajustarForma,
+  aplicarTextoComoForma,
   atualizarAlvo,
   calcularWaypointsDaForma,
   fecharEstudioForma,
@@ -203,5 +204,16 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
     expect(getForma('forma-ativa')).toBeNull();
     expect(painelForma().hidden).toBe(true);
     expect(document.getElementById('painel-rota').hidden).toBe(false);
+  });
+
+  it('preserva mais de 25 vértices em texto multi-letra para não deformar as letras', () => {
+    abrirEstudioForma();
+    const ok = aplicarTextoComoForma('2026');
+    expect(ok).toBe(true);
+
+    const forma = getForma('forma-ativa');
+    const waypoints = calcularWaypointsDaForma(forma);
+    expect(waypoints.length).toBeGreaterThan(25);
+    expect(waypoints.length).toBeLessThanOrEqual(60);
   });
 });

@@ -386,7 +386,7 @@ export function criarFormaTexto(texto) {
     type: 'polyline',
     closed: false,
     tension: 0.2,
-    aspectRatio: Math.max(1, Math.min(8, larguraTotal / 1.15)),
+    aspectRatio: Math.max(1, Math.min(6, larguraTotal / 1.05)),
     points: pontos,
   };
 }

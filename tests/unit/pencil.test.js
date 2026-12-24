@@ -15,12 +15,13 @@ function linhaOndulada(quantidade = 300) {
 }
 
 describe('map/pencil — simplificação métrica', () => {
-  it('reduz o traço e respeita o passo máximo de densificação', () => {
+  it('mantém apenas âncoras geométricas reais sem encher retas de pontos a cada 40 m', () => {
     const pontos = linhaOndulada();
     const estrategicos = prepararPontosEstrategicos(pontos);
 
     expect(estrategicos.length).toBeGreaterThanOrEqual(2);
-    expect(estrategicos.length).toBeLessThan(pontos.length);
+    // ~500 m praticamente reta deve gerar pouquíssimos pontos (idealmente 2–4), nunca 12+
+    expect(estrategicos.length).toBeLessThanOrEqual(4);
     expect(estrategicos.length).toBeLessThanOrEqual(CONFIG_LAPIS.maxPontosEstrategicos);
 
     for (let i = 1; i < estrategicos.length; i += 1) {

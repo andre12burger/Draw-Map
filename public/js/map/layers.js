@@ -152,12 +152,13 @@ export async function alternarCamadaRuas() {
 /**
  * Projeta um ponto `[lat, lng]` no vértice de rua mais próximo no grafo local
  * em memória (usado para snap instantâneo no modo Pencil sem latência HTTP).
+ * Raio curto (~24 m) evita saltos para ruas paralelas em outro quarteirão.
  * @param {number} lat
  * @param {number} lng
- * @param {number} [raioGraus=0.0012]
+ * @param {number} [raioGraus=0.00022]
  * @returns {[number, number]|null}
  */
-export function snapGrafoLocal(lat, lng, raioGraus = 0.0012) {
+export function snapGrafoLocal(lat, lng, raioGraus = 0.00022) {
   if (!segmentosGrafoLocal.length) return null;
   let melhor = null;
   let melhorD2 = raioGraus * raioGraus;

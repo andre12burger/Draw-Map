@@ -17,7 +17,7 @@
 import { getCampo } from '../core/state.js';
 import { getMap, obterEstilosDinamicos } from './map.js';
 import { adicionarPonto, estaOcupado, processarLoteLapis } from './draw.js';
-import { reconstruirAlcas, resample, simplifyTrace } from '../core/geo.js';
+import { douglasPeucker, haversine, reconstruirAlcas, resample, totalLength } from '../core/geo.js';
 import { rotearPontos } from '../services/api.js';
 import { ehCampoEditavel } from '../core/utils.js';
 import { mostrarToast } from '../ui/toast.js';
@@ -25,11 +25,14 @@ import { snapGrafoLocal } from './layers.js';
 
 /** Limiares do gesto (exportados para testes). */
 export const CONFIG_LAPIS = Object.freeze({
-  distanciaMinimaPixels: 2,
-  distanciaArrastoPixels: 1,
-  intervaloGestoMs: 500,
-  passoMaximoMetros: 40,
-  maxPontosEstrategicos: 400,
+  distanciaMinimaPixels: 5,
+  distanciaArrastoPixels: 4,
+  intervaloGestoMs: 250,
+  passoMaximoMetros: 650,
+  toleranciaMinMetros: 12,
+  toleranciaMaxMetros: 45,
+  espacamentoMinimoPontosMetros: 25,
+  maxPontosEstrategicos: 120,
   maxAlcas: 120,
   espacamentoMinimoAlcasMetros: 8,
   toleranciaAlcasMetros: 12,
@@ -310,15 +313,21 @@ function iniciarDesenho(latlng) {
 }
 
 /**
- * Simplifica o traço em metros (DP adaptativo) e densifica para o roteador não
- * "cortar caminho" entre vértices distantes.
+ * Simplifica o traço em metros mantendo **apenas âncoras geométricas reais**:
+ * início, fim, vértices significativos (Douglas-Peucker adaptativo) e esquinas
+ * acentuadas. Não cria dezenas de pontos artificiais em linhas retas; só
+ * subdivide trechos muito longos (> 650 m) para o roteador não cortar caminho.
  * @param {Array<{lat:number,lng:number}|L.LatLng|number[]>} pontosBrutos
- * @param {{toleranciaMetros?:number, passoMaximoMetros?:number}} [opcoes]
+ * @param {{toleranciaMetros?:number, passoMaximoMetros?:number, espacamentoMinimoMetros?:number}} [opcoes]
  * @returns {Array<{lat:number,lng:number}>}
  */
 export function prepararPontosEstrategicos(
   pontosBrutos,
-  { toleranciaMetros, passoMaximoMetros = CONFIG_LAPIS.passoMaximoMetros } = {},
+  {
+    toleranciaMetros,
+    passoMaximoMetros = CONFIG_LAPIS.passoMaximoMetros,
+    espacamentoMinimoMetros = CONFIG_LAPIS.espacamentoMinimoPontosMetros,
+  } = {},
 ) {
   if (!Array.isArray(pontosBrutos) || pontosBrutos.length < 2) return [];
 
@@ -331,11 +340,42 @@ export function prepararPontosEstrategicos(
 
   if (pontos.length < 2) return [];
 
-  const simplificados = simplifyTrace(pontos, toleranciaMetros);
-  const { handles } = reconstruirAlcas(simplificados);
-  const base = handles.length >= 2 ? handles : simplificados;
+  const comprimento = totalLength(pontos);
+  const tolerancia =
+    Number.isFinite(toleranciaMetros) && toleranciaMetros > 0
+      ? toleranciaMetros
+      : Math.max(
+          CONFIG_LAPIS.toleranciaMinMetros,
+          Math.min(CONFIG_LAPIS.toleranciaMaxMetros, comprimento / 220),
+        );
 
-  return resample(base, passoMaximoMetros).map(([lat, lng]) => ({ lat, lng }));
+  const dp = douglasPeucker(pontos, tolerancia);
+  const { handles } = reconstruirAlcas(pontos, {
+    maxHandles: CONFIG_LAPIS.maxPontosEstrategicos,
+    minSpacingMeters: Math.max(0, espacamentoMinimoMetros),
+    toleranceMeters: tolerancia,
+  });
+
+  // Prefere o conjunto mais enxuto que preserve as esquinas reais (>= 2 pontos).
+  const base = handles.length >= 2 && handles.length <= dp.length + 6 ? handles : dp;
+
+  // Filtra pontos redundantes próximos mantendo início e fim.
+  const limpos = [base[0]];
+  for (let i = 1; i < base.length - 1; i += 1) {
+    if (haversine(limpos[limpos.length - 1], base[i]) >= espacamentoMinimoMetros) {
+      limpos.push(base[i]);
+    }
+  }
+  const ultimo = base[base.length - 1];
+  if (haversine(limpos[limpos.length - 1], ultimo) >= 2 || limpos.length === 1) {
+    limpos.push(ultimo);
+  } else {
+    limpos[limpos.length - 1] = ultimo;
+  }
+
+  // Subdivide apenas arestas muito longas (evita atalhos do roteador em rios/avenidas longas).
+  const finais = passoMaximoMetros > 0 ? resample(limpos, passoMaximoMetros) : limpos;
+  return finais.map(([lat, lng]) => ({ lat, lng }));
 }
 
 /**

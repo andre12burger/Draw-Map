@@ -5,28 +5,54 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Planeje rotas de GPS Art (Strava Art) que seguem ruas reais e exporte o traçado em GPX."
+      content="Plan GPS Art (Strava Art) routes snapped to real streets and export as GPX, TCX, GeoJSON, or PNG."
     />
-    <title>Strava Art Generator</title>
+    <title>Draw Map — Cartographic Route Art Studio</title>
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=4" />
+    <link rel="stylesheet" href="css/style.css?v=5" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
   <body>
-    <div id="map" role="region" aria-label="Mapa para desenhar a rota"></div>
+    <div id="map" role="region" aria-label="Interactive map canvas"></div>
 
     <header id="barra-superior" class="barra-superior">
-      <div class="marca" aria-label="Strava Art Generator">
-        <span class="marca__icone" aria-hidden="true">✏️</span>
+      <div class="marca" aria-label="Draw Map">
+        <svg
+          class="icone icone--marca"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="6" cy="18" r="2.5"></circle>
+          <circle cx="18" cy="6" r="2.5"></circle>
+          <path d="M8.5 18H11a3 3 0 0 0 3-3V9a3 3 0 0 1 1.5-2.6"></path>
+        </svg>
         <span class="marca__texto">Draw Map</span>
       </div>
 
       <form id="form-busca" class="busca" role="search">
         <div class="busca__campo">
           <label class="sr-only" for="input-endereco">Search location</label>
+          <svg
+            class="icone busca__icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="m20 20-3.5-3.5"></path>
+          </svg>
           <input
             type="search"
             id="input-endereco"
@@ -48,64 +74,60 @@
         <button
           type="submit"
           id="btn-buscar-endereco"
-          class="btn-icone"
+          class="busca__submit"
           aria-label="Search address"
+          title="Search"
         >
-          🔍
+          Go
         </button>
       </form>
 
-      <div class="acoes-topo" role="group" aria-label="Quick actions">
-        <button
-          type="button"
-          id="btn-desfazer"
-          class="btn-topo"
-          title="Undo (Ctrl+Z)"
-          aria-label="Undo"
-          disabled
-        >
-          ↩
+      <div id="controle-camadas" class="controle-camadas" role="group" aria-label="Map layers">
+        <button type="button" class="chip-camada ativo" data-mapa="clean" aria-pressed="true">
+          Clean
         </button>
-        <button
-          type="button"
-          id="btn-refazer"
-          class="btn-topo"
-          title="Redo (Ctrl+Y)"
-          aria-label="Redo"
-          disabled
-        >
-          ↪
+        <button type="button" class="chip-camada" data-mapa="osm" aria-pressed="false">OSM</button>
+        <button type="button" class="chip-camada" data-mapa="satellite" aria-pressed="false">
+          Sat
         </button>
-        <button
-          type="button"
-          id="btn-toggle-painel"
-          class="btn-topo btn-topo--painel"
-          aria-expanded="true"
-          aria-controls="painel-contexto"
-          title="Show/hide inspector panel"
-        >
-          <span aria-hidden="true">☰</span>
-          <span class="btn-topo__texto">Inspector</span>
+        <span class="chip-divisor" aria-hidden="true"></span>
+        <button type="button" id="btn-camada-ruas" class="chip-camada" aria-pressed="false">
+          Roads
+        </button>
+        <button type="button" id="btn-camada-barreiras" class="chip-camada" aria-pressed="false">
+          Barriers
         </button>
       </div>
     </header>
 
-    <aside id="painel-contexto" class="painel-contexto" aria-label="Inspector panel">
-      <section id="painel-rota" class="painel-secao" aria-label="Route inspector">
+    <aside id="painel-contexto" class="painel-contexto" aria-label="Route and shape studio panel">
+      <button
+        type="button"
+        id="btn-toggle-painel"
+        class="painel-aba"
+        aria-expanded="true"
+        aria-controls="painel-contexto"
+        title="Collapse or expand panel"
+        aria-label="Collapse or expand panel"
+      >
+        <svg
+          class="icone painel-aba__icone"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m15 18-6-6 6-6"></path>
+        </svg>
+      </button>
+
+      <section id="painel-rota" class="painel-secao" aria-label="Route details">
         <div class="painel-cabecalho">
           <h2 class="painel-titulo">Route</h2>
-          <div class="painel-cabecalho__acoes">
-            <span class="painel-etiqueta" id="painel-perfil-rotulo">Walking</span>
-            <button
-              type="button"
-              id="btn-recolher-painel"
-              class="btn-fantasma"
-              title="Collapse panel"
-              aria-label="Collapse panel"
-            >
-              ✕
-            </button>
-          </div>
+          <span class="painel-etiqueta" id="painel-perfil-rotulo">Walking</span>
         </div>
 
         <div class="kpis-rota estatisticas" aria-label="Route statistics">
@@ -135,15 +157,15 @@
           </div>
         </div>
 
-        <div class="grupo-painel onboarding-mini" id="onboarding-mini">
-          <span class="onboarding-mini__texto">New here? Try a Heart route on real streets.</span>
+        <div class="onboarding-mini" id="onboarding-mini">
+          <span class="onboarding-mini__texto">New here? Test a Heart on real streets.</span>
           <button type="button" id="btn-demo-coracao" class="btn btn-contorno btn-mini">
             Try Heart
           </button>
         </div>
 
-        <div class="grupo-painel" role="group" aria-label="Route editing">
-          <span class="grupo-painel__titulo">Edit route</span>
+        <div class="painel-bloco" role="group" aria-label="Route editing">
+          <span class="painel-bloco__titulo">Edit route</span>
           <div class="linha-acoes-tripla">
             <button
               type="button"
@@ -167,7 +189,7 @@
               class="btn btn-contorno btn-mini"
               title="Remove last waypoint"
             >
-              Pop last
+              Remove last
             </button>
           </div>
           <label class="campo-slider" for="input-fidelidade">
@@ -177,9 +199,9 @@
           </label>
         </div>
 
-        <div class="grupo-painel">
+        <div class="painel-bloco">
           <label class="campo-nome" for="input-nome-rota">
-            <span class="grupo-painel__titulo">Route name</span>
+            <span class="painel-bloco__titulo">Route name</span>
             <input
               type="text"
               id="input-nome-rota"
@@ -190,9 +212,9 @@
           </label>
         </div>
 
-        <div class="grupo-painel" role="group" aria-label="Reference image">
-          <div class="grupo-painel__cabecalho">
-            <span class="grupo-painel__titulo">Reference image / SVG</span>
+        <div class="painel-bloco" role="group" aria-label="Reference image">
+          <div class="painel-bloco__cabecalho">
+            <span class="painel-bloco__titulo">Reference / SVG</span>
             <button
               type="button"
               id="btn-imagem"
@@ -218,7 +240,7 @@
               <button
                 type="button"
                 id="btn-remover-imagem"
-                class="btn btn-perigo btn-mini"
+                class="btn btn-perigo-sutil btn-mini"
                 title="Remove reference image"
               >
                 Remove
@@ -227,22 +249,22 @@
           </div>
         </div>
 
-        <details class="ajuda-bloco">
+        <details class="painel-acordeao">
           <summary>Turn-by-turn cues</summary>
           <ul id="lista-cues" class="lista-cues">
             <li class="cue-vazio">No turns yet. Draw a route to see cues.</li>
           </ul>
         </details>
 
-        <details class="ajuda-bloco">
-          <summary>Shortcuts &amp; tips</summary>
+        <details class="painel-acordeao">
+          <summary>Shortcuts</summary>
           <ul class="ajuda">
             <li><b>Click:</b> snap to streets</li>
             <li><b>Shift + click:</b> straight free line</li>
-            <li><b>Middle-click drag:</b> pan map in any tool</li>
+            <li><b>Middle-click drag:</b> pan in any tool</li>
             <li><b>Right-click line:</b> insert waypoint</li>
             <li><b>1 / 2 / 3 / 4:</b> Points / Free / Pencil / Shape</li>
-            <li><b>Space:</b> pan map in Pencil mode</li>
+            <li><b>Space:</b> pan in Pencil mode</li>
             <li><b>Ctrl + Z / Y:</b> undo / redo</li>
           </ul>
         </details>
@@ -263,11 +285,23 @@
             title="Exit Shape mode"
             aria-label="Exit Shape mode"
           >
-            ✕
+            <svg
+              class="icone"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18"></path>
+              <path d="m6 6 12 12"></path>
+            </svg>
           </button>
         </div>
 
-        <div class="forma-opcoes" role="group" aria-label="Escolher forma geométrica">
+        <div class="forma-opcoes" role="group" aria-label="Choose geometric shape">
           <button
             type="button"
             class="forma-opcao"
@@ -444,15 +478,13 @@
           Move, rotate or resize: route updates when you release.
         </p>
 
-        <button type="button" id="btn-melhor-local" class="btn btn-perigo">
+        <button type="button" id="btn-melhor-local" class="btn btn-contorno btn-bloco">
           <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="16"
-            height="16"
+            class="icone"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            stroke-width="2"
+            stroke-width="1.75"
             stroke-linecap="round"
             stroke-linejoin="round"
             aria-hidden="true"
@@ -463,18 +495,88 @@
           </svg>
           Find a better spot
         </button>
+
         <div class="linha-acoes-compacta">
-          <button type="button" id="btn-espelhar-forma" class="btn btn-contorno">⇄ Flip</button>
-          <button type="button" id="btn-usar-rota" class="btn btn-contorno" disabled>
-            Use this route
+          <button type="button" id="btn-espelhar-forma" class="btn btn-contorno">
+            <svg
+              class="icone"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3"></path>
+              <path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"></path>
+              <path d="M12 20v2"></path>
+              <path d="M12 14v2"></path>
+              <path d="M12 8v2"></path>
+              <path d="M12 2v2"></path>
+            </svg>
+            Flip
+          </button>
+          <button type="button" id="btn-usar-rota" class="btn btn-primario" disabled>
+            Use route
           </button>
         </div>
+
         <button type="button" id="btn-remover-forma" class="btn btn-texto">Remove shape</button>
       </section>
     </aside>
 
-    <nav id="barra-inferior" class="barra-inferior" aria-label="Perfis de roteamento e ferramentas">
-      <div class="barra-grupo" role="group" aria-label="Perfil de roteamento">
+    <nav id="barra-inferior" class="barra-inferior" aria-label="Drawing tools and routing profile">
+      <div class="barra-grupo" role="group" aria-label="History">
+        <button
+          type="button"
+          id="btn-desfazer"
+          class="pilula pilula--icone"
+          title="Undo (Ctrl+Z)"
+          aria-label="Undo"
+          disabled
+        >
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 7v6h6"></path>
+            <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path>
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="btn-refazer"
+          class="pilula pilula--icone"
+          title="Redo (Ctrl+Y)"
+          aria-label="Redo"
+          disabled
+        >
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 7v6h-6"></path>
+            <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"></path>
+          </svg>
+        </button>
+      </div>
+
+      <span class="barra-divisor" aria-hidden="true"></span>
+
+      <div class="barra-grupo" role="group" aria-label="Routing profile">
         <button
           type="button"
           class="pilula perfil"
@@ -482,7 +584,21 @@
           aria-pressed="false"
           title="Cycling profile"
         >
-          <span class="pilula__icone" aria-hidden="true">🚴</span>
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="18.5" cy="17.5" r="3.5"></circle>
+            <circle cx="5.5" cy="17.5" r="3.5"></circle>
+            <circle cx="15" cy="5" r="1"></circle>
+            <path d="M12 17.5V14l-3-3 4-3 2 3h2"></path>
+          </svg>
           <span class="pilula__texto">Cycling</span>
         </button>
         <button
@@ -492,7 +608,20 @@
           aria-pressed="true"
           title="Walking profile"
         >
-          <span class="pilula__icone" aria-hidden="true">🥾</span>
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="13" cy="4" r="1.5"></circle>
+            <path d="m7 21 3-6 2-3-2-3 4-2 3 4 2 1"></path>
+            <path d="m14 14 2 7"></path>
+          </svg>
           <span class="pilula__texto">Walking</span>
         </button>
         <button
@@ -502,7 +631,20 @@
           aria-pressed="false"
           title="Freehand straight lines (no road snapping)"
         >
-          <span class="pilula__icone" aria-hidden="true">✨</span>
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 19 19 5"></path>
+            <circle cx="5" cy="19" r="2"></circle>
+            <circle cx="19" cy="5" r="2"></circle>
+          </svg>
           <span class="pilula__texto">Free</span>
         </button>
       </div>
@@ -517,7 +659,19 @@
           aria-pressed="true"
           title="Points (shortcut: 1)"
         >
-          <span class="pilula__icone" aria-hidden="true">📍</span>
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0Z"></path>
+            <circle cx="12" cy="10" r="3"></circle>
+          </svg>
           <span class="pilula__texto">Points</span>
         </button>
         <button
@@ -527,7 +681,19 @@
           aria-pressed="false"
           title="Pencil (shortcut: 3)"
         >
-          <span class="pilula__icone" aria-hidden="true">✏️</span>
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path>
+            <path d="m15 5 4 4"></path>
+          </svg>
           <span class="pilula__texto">Pencil</span>
         </button>
         <button
@@ -537,26 +703,67 @@
           aria-pressed="false"
           title="Shape (shortcut: 4)"
         >
-          <span class="pilula__icone" aria-hidden="true">🔷</span>
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 2 22 12 12 22 2 12Z"></path>
+          </svg>
           <span class="pilula__texto">Shape</span>
         </button>
+      </div>
+
+      <span class="barra-divisor" aria-hidden="true"></span>
+
+      <div class="barra-grupo" role="group" aria-label="Actions">
         <button
           type="button"
           id="btn-limpar"
-          class="pilula pilula--perigo"
+          class="pilula pilula--icone pilula--perigo"
           title="Clear route (Ctrl+Z to undo)"
+          aria-label="Clear route"
         >
-          <span class="pilula__icone" aria-hidden="true">🗑️</span>
-          <span class="pilula__texto">Clear All</span>
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 6h18"></path>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path>
+            <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+          </svg>
         </button>
         <button
           type="button"
           id="btn-compartilhar"
-          class="pilula"
+          class="pilula pilula--icone"
           title="Copy shareable route link"
+          aria-label="Share route"
         >
-          <span class="pilula__icone" aria-hidden="true">🔗</span>
-          <span class="pilula__texto">Share</span>
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+          </svg>
         </button>
         <button
           type="button"
@@ -565,30 +772,38 @@
           aria-haspopup="menu"
           aria-expanded="false"
           aria-controls="menu-exportar"
-          title="Choose export format (GPX, TCX, GeoJSON)"
+          title="Choose export format (GPX, TCX, GeoJSON, PNG)"
         >
-          <span class="pilula__icone" aria-hidden="true">📥</span>
-          <span class="pilula__texto">Export ▾</span>
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" x2="12" y1="15" y2="3"></line>
+          </svg>
+          <span class="pilula__texto">Export</span>
+          <svg
+            class="icone icone--chevron"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m18 15-6-6-6 6"></path>
+          </svg>
         </button>
       </div>
     </nav>
-
-    <div id="controle-camadas" class="controle-camadas" role="group" aria-label="Map layers">
-      <button type="button" class="chip-camada ativo" data-mapa="clean" aria-pressed="true">
-        Clean
-      </button>
-      <button type="button" class="chip-camada" data-mapa="osm" aria-pressed="false">OSM</button>
-      <button type="button" class="chip-camada" data-mapa="satellite" aria-pressed="false">
-        Sat
-      </button>
-      <span class="chip-divisor" aria-hidden="true"></span>
-      <button type="button" id="btn-camada-ruas" class="chip-camada" aria-pressed="false">
-        Roads
-      </button>
-      <button type="button" id="btn-camada-barreiras" class="chip-camada" aria-pressed="false">
-        Barriers
-      </button>
-    </div>
 
     <div id="menu-exportar" class="menu-exportar" role="menu" aria-label="Export formats" hidden>
       <button type="button" id="btn-exportar" class="menu-exportar__item" role="menuitem">
@@ -612,6 +827,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=4"></script>
+    <script type="module" src="js/main.js?v=5"></script>
   </body>
 </html>
