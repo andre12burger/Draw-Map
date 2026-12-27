@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=9" />
+    <link rel="stylesheet" href="css/style.css?v=10" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -157,6 +157,28 @@
           </div>
         </div>
 
+        <div
+          id="banner-rota-fantasma"
+          class="banner-fantasma"
+          role="status"
+          aria-live="polite"
+          hidden
+        >
+          <div class="banner-fantasma__info">
+            <span class="banner-fantasma__rotulo">Est. on streets</span>
+            <strong class="banner-fantasma__valor" id="distancia-real">—</strong>
+          </div>
+          <button
+            type="button"
+            id="btn-toggle-fantasma"
+            class="btn btn-contorno btn-mini"
+            aria-pressed="true"
+            title="Show or hide the faint street-routed preview under straight lines"
+          >
+            Hide
+          </button>
+        </div>
+
         <div class="onboarding-mini" id="onboarding-mini">
           <span class="onboarding-mini__texto">New here? Test a Heart on real streets.</span>
           <button type="button" id="btn-demo-coracao" class="btn btn-contorno btn-mini">
@@ -197,6 +219,26 @@
             <input type="range" id="input-fidelidade" min="1" max="3" step="1" value="2" />
             <span>Match</span>
           </label>
+        </div>
+
+        <div class="painel-bloco" role="group" aria-label="Import route">
+          <div class="painel-bloco__cabecalho">
+            <span class="painel-bloco__titulo">Import route</span>
+            <button
+              type="button"
+              id="btn-importar-rota"
+              class="btn btn-contorno btn-mini"
+              title="Import an existing .gpx, .tcx, or .geojson route"
+            >
+              Import
+            </button>
+          </div>
+          <input
+            type="file"
+            id="input-importar-rota"
+            accept=".gpx,.tcx,.geojson,.json,application/gpx+xml,application/geo+json,application/json,application/xml"
+            hidden
+          />
         </div>
 
         <div class="painel-bloco" role="group" aria-label="Reference image">
@@ -893,6 +935,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=10"></script>
+    <script type="module" src="js/main.js?v=11"></script>
   </body>
 </html>

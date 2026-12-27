@@ -6,6 +6,7 @@
 
 import {
   atualizarEstado,
+  commitEstado,
   getCampo,
   getEstado,
   inicializarEstado,
@@ -13,8 +14,14 @@ import {
 } from './core/state.js';
 import { tamanho as tamanhoUndo, tamanhoRedo } from './core/history.js';
 import { calcularMetricasRota } from './core/metrics.js';
+import { importarArquivoRota } from './core/route-import.js';
 import { gerarLinkCompartilhavel, lerRotaDaUrl } from './core/share.js';
 import { definirEstiloMapa, getMap } from './map/map.js';
+import {
+  agendarRotaFantasma,
+  alternarVisibilidadeFantasma,
+  configurarCallbackFantasma,
+} from './map/ghost-route.js';
 import { alternarCamadaBarreiras, alternarCamadaRuas } from './map/layers.js';
 import { atualizarEstilos, configurarHandlers, redesenhar } from './map/render.js';
 import {
@@ -50,7 +57,7 @@ import { baixarPNG } from './export/png.js';
 import { extrairContornoBinario } from './core/image-tracer.js';
 import { importarFormaSvg } from './core/svg-parser.js';
 import { definirPerfilRotaApi, inscreverContadorRequisicoes } from './services/api.js';
-import { atualizarContadorApi } from './ui/stats.js';
+import { atualizarBannerFantasma, atualizarContadorApi } from './ui/stats.js';
 import { configurarTratamentoGlobal, mostrarToast } from './ui/toast.js';
 import { ehCampoEditavel } from './core/utils.js';
 
@@ -72,10 +79,13 @@ function atualizarBotoesHistorico() {
   if (btnRefazerTopo) btnRefazerTopo.disabled = tamanhoRedo() === 0;
 }
 
+configurarCallbackFantasma(atualizarBannerFantasma);
+
 // O observer redesenha sempre que o estado muda (clique, drag, undo, clear).
 inscrever((estado) => {
   redesenhar(estado);
   atualizarBotoesHistorico();
+  agendarRotaFantasma(estado);
 });
 
 mapa.on('zoomend', atualizarEstilos);
@@ -203,6 +213,64 @@ inicializarPencil();
 inicializarPreview();
 inicializarExportacao();
 inicializarImagemReferencia();
+
+// --- Importar rota (.gpx / .tcx / .geojson) ----------------------------------
+
+const btnImportarRota = document.getElementById('btn-importar-rota');
+const inputImportarRota = document.getElementById('input-importar-rota');
+const btnToggleFantasma = document.getElementById('btn-toggle-fantasma');
+
+btnToggleFantasma?.addEventListener('click', () => {
+  const visivel = alternarVisibilidadeFantasma();
+  btnToggleFantasma.textContent = visivel ? 'Hide' : 'Show';
+  btnToggleFantasma.setAttribute('aria-pressed', String(visivel));
+  agendarRotaFantasma(getEstado(), { imediato: true });
+});
+
+btnImportarRota?.addEventListener('click', () => inputImportarRota?.click());
+
+inputImportarRota?.addEventListener('change', () => {
+  const arquivo = inputImportarRota.files?.[0];
+  if (!arquivo) return;
+
+  const leitor = new FileReader();
+  leitor.onload = () => {
+    const importada = importarArquivoRota(String(leitor.result ?? ''), arquivo.name);
+    if (!importada) {
+      mostrarToast('Arquivo de rota inválido ou sem pontos suficientes.', { tipo: 'erro' });
+      return;
+    }
+
+    commitEstado({
+      nomeRota: importada.nomeRota,
+      perfilRota: importada.perfilRota,
+      perfilUi: importada.retaDetectada ? 'free' : importada.perfilRota,
+      coordenadasNiveis: importada.coordenadasNiveis,
+      segmentosRota: importada.segmentosRota,
+      modosTraco: importada.modosTraco,
+      distanciaTotal: importada.distanciaTotal,
+      contadorPontos: importada.contadorPontos,
+    });
+
+    if (inputNomeRota) inputNomeRota.value = importada.nomeRota;
+
+    const bounds = L.latLngBounds(importada.coordenadasNiveis.map((p) => [p.lat, p.lng]));
+    if (bounds.isValid()) mapa.fitBounds(bounds, { padding: [48, 48] });
+
+    if (importada.retaDetectada) {
+      agendarRotaFantasma(getEstado(), { imediato: true });
+      mostrarToast(
+        'Rota importada! Trechos retos detectados — estimando distância real nas ruas.',
+        { tipo: 'info', duracao: 3500 },
+      );
+    } else {
+      mostrarToast(`Rota "${importada.nomeRota}" importada!`, { tipo: 'sucesso', duracao: 2500 });
+    }
+  };
+  leitor.onerror = () => mostrarToast('Erro ao ler arquivo de rota.', { tipo: 'erro' });
+  leitor.readAsText(arquivo);
+  inputImportarRota.value = '';
+});
 
 // --- Imagem de referência ----------------------------------------------------
 

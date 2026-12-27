@@ -84,6 +84,42 @@ export function atualizarContadorApi(total) {
 }
 
 /**
+ * Atualiza a faixa compacta com a distância e o tempo reais estimados pelas
+ * ruas para rotas que contenham trechos `Free` (linha reta).
+ * @param {{temTrechosLivres:boolean, calculando:boolean, falhou:boolean, distanciaRealKm:number|null, tempoRealMin:number|null}} metricas
+ */
+export function atualizarBannerFantasma(metricas) {
+  const banner = elemento('banner-rota-fantasma');
+  const valor = elemento('distancia-real');
+  const tempo = elemento('tempo-estimado');
+  if (!banner || !valor) return;
+
+  if (!metricas?.temTrechosLivres) {
+    banner.hidden = true;
+    return;
+  }
+
+  banner.hidden = false;
+
+  if (metricas.calculando) {
+    valor.textContent = 'Calculating…';
+    return;
+  }
+
+  if (metricas.distanciaRealKm !== null && Number.isFinite(metricas.distanciaRealKm)) {
+    const sufixo = metricas.falhou ? ' (partial)' : '';
+    const minTexto = metricas.tempoRealMin ? ` · ~${metricas.tempoRealMin} min` : '';
+    valor.textContent = `~${formatarNumero(metricas.distanciaRealKm)} km${minTexto}${sufixo}`;
+    if (tempo && metricas.tempoRealMin) {
+      tempo.textContent = `~${metricas.tempoRealMin} min`;
+    }
+    return;
+  }
+
+  valor.textContent = 'Unavailable';
+}
+
+/**
  * Mensagem de status acessível (aria-live) e indicador de ocupado.
  * @param {string} texto
  * @param {{ocupado?:boolean}} [opcoes]

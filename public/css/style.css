@@ -512,6 +512,44 @@ input {
   white-space: nowrap;
 }
 
+.banner-fantasma {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--fit-soft);
+  border: 1px solid rgba(15, 118, 110, 0.22);
+}
+
+.banner-fantasma[hidden] {
+  display: none;
+}
+
+.banner-fantasma__info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.banner-fantasma__rotulo {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fit);
+}
+
+.banner-fantasma__valor {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* Onboarding Banner */
 .onboarding-mini {
   display: flex;

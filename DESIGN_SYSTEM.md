@@ -104,6 +104,8 @@ Somente múltiplos de `4px`: `4`, `8`, `12`, `16`, `20`, `24`.
    - Usar verbos diretos e curtos: `Route`, `Shapes`, `Remove last`, `Reverse`, `Close loop`, `Export`, `Try Heart`.
    - **Modal `Share & Export`:** concentra o campo `Route name`, resumo rápido da rota (distância, tempo, curvas, overlap), link compartilhável e os formatos (`GPX`, `TCX`, `GeoJSON`, `PNG Card`) — liberando espaço vertical na sidebar principal (padrão RouteDoodle / Ride with GPS).
    - **Guia ao vivo em `Points`:** exibir linha tracejada provisória entre o último ponto e o cursor, além de marcador otimista imediato enquanto a rota é calculada em fila.
+   - **Rota fantasma para trechos `Free` (distância real nas ruas):** quando houver segmentos em linha reta (`modo === 'livre'`) ou rota importada com arestas longas cruzando quarteirões, desenhar por baixo o caminho provável pelas ruas em baixa opacidade (`#0f766e` / `--fit`, `opacity: 0.28`, `weight: 3.5`, `interactive: false`) e exibir uma faixa compacta `#banner-rota-fantasma` logo abaixo dos KPIs com a distância e tempo reais estimados (sem alterar o número reto de `#distancia-total`).
+   - **Importação de rota (`Import`):** ação compacta na sidebar para carregar `.gpx`, `.tcx` ou `.geojson` 100% client-side, preservando a geometria original e detectando automaticamente arestas retas longas para ativar a rota fantasma.
 4. **Ícones:**
    - Todos os ícones em `public/index.html` e componentes dinâmicos usam `class="icone"` (`16×16px` padrão, `stroke="currentColor"`, `stroke-width="1.75"`, `aria-hidden="true"`).
    - Botões somente com ícone **sempre** têm `aria-label` e `title` claros.
