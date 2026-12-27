@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=10" />
+    <link rel="stylesheet" href="css/style.css?v=11" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -188,7 +188,7 @@
 
         <div class="painel-bloco" role="group" aria-label="Route editing">
           <span class="painel-bloco__titulo">Edit route</span>
-          <div class="linha-acoes-tripla">
+          <div class="linha-acoes-dupla">
             <button
               type="button"
               id="btn-inverter-rota"
@@ -196,6 +196,14 @@
               title="Reverse route direction"
             >
               Reverse
+            </button>
+            <button
+              type="button"
+              id="btn-ida-volta"
+              class="btn btn-contorno btn-mini"
+              title="Append return leg back to start (Out and Back)"
+            >
+              Out &amp; back
             </button>
             <button
               type="button"
@@ -682,7 +690,7 @@
           class="pilula perfil"
           data-perfil="free"
           aria-pressed="false"
-          title="Freehand straight lines (no road snapping)"
+          title="Freehand straight lines (estimates real street distance)"
         >
           <svg
             class="icone"
@@ -699,6 +707,28 @@
             <circle cx="19" cy="5" r="2"></circle>
           </svg>
           <span class="pilula__texto">Free</span>
+        </button>
+        <button
+          type="button"
+          class="pilula perfil"
+          data-perfil="pause"
+          aria-pressed="false"
+          title="Pause watch (straight jump excluded from active distance)"
+        >
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+            <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+          </svg>
+          <span class="pilula__texto">Pause</span>
         </button>
       </div>
 
@@ -932,9 +962,10 @@
       </div>
     </div>
 
+    <div id="menu-contexto-mapa" class="menu-contexto" role="menu" hidden></div>
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=11"></script>
+    <script type="module" src="js/main.js?v=12"></script>
   </body>
 </html>

@@ -96,7 +96,7 @@ Somente múltiplos de `4px`: `4`, `8`, `12`, `16`, `20`, `24`.
    - Único ponto central de ferramentas de desenho.
    - Ordem lógica (da esquerda para a direita):
      1. Histórico: `Undo` | `Redo`
-     2. Perfil de roteamento: `Walking` | `Cycling` | `Free`
+     2. Perfil de roteamento: `Walking` | `Cycling` | `Free` | `Pause`
      3. Ferramenta: `Points` | `Pencil` | `Shape`
      4. Ações finais: `Clear` | `Share` | `Export ▾`
 3. **Nomenclatura clara:**
@@ -105,6 +105,8 @@ Somente múltiplos de `4px`: `4`, `8`, `12`, `16`, `20`, `24`.
    - **Modal `Share & Export`:** concentra o campo `Route name`, resumo rápido da rota (distância, tempo, curvas, overlap), link compartilhável e os formatos (`GPX`, `TCX`, `GeoJSON`, `PNG Card`) — liberando espaço vertical na sidebar principal (padrão RouteDoodle / Ride with GPS).
    - **Guia ao vivo em `Points`:** exibir linha tracejada provisória entre o último ponto e o cursor, além de marcador otimista imediato enquanto a rota é calculada em fila.
    - **Rota fantasma para trechos `Free` (distância real nas ruas):** quando houver segmentos em linha reta (`modo === 'livre'`) ou rota importada com arestas longas cruzando quarteirões, desenhar por baixo o caminho provável pelas ruas em baixa opacidade (`#0f766e` / `--fit`, `opacity: 0.28`, `weight: 3.5`, `interactive: false`) e exibir uma faixa compacta `#banner-rota-fantasma` logo abaixo dos KPIs com a distância e tempo reais estimados (sem alterar o número reto de `#distancia-total`).
+   - **Modo `Pause` (`pausa`):** linha pontilhada neutra (`--ink-muted`, `dashArray: '3, 7'`) que **não** soma na distância, tempo, curvas ou overlap (pausar o relógio entre blocos) e gera novo `<trkseg>` no GPX 1.1.
+   - **Menu contextual (`Right-click`) e rubber-band na linha:** botão direito em marcador oferece `Remove point`, `Make start here` e ciclo de modo (`Street` / `Free` / `Pause`); botão direito no mapa oferece `Add point`, `Add straight`, `Copy lat, lng` e `Open in OpenStreetMap`; arrastar a alça flutuante sobre qualquer trecho da linha insere e re-roteia um ponto no soltar.
    - **Importação de rota (`Import`):** ação compacta na sidebar para carregar `.gpx`, `.tcx` ou `.geojson` 100% client-side, preservando a geometria original e detectando automaticamente arestas retas longas para ativar a rota fantasma.
 4. **Ícones:**
    - Todos os ícones em `public/index.html` e componentes dinâmicos usam `class="icone"` (`16×16px` padrão, `stroke="currentColor"`, `stroke-width="1.75"`, `aria-hidden="true"`).

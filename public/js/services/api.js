@@ -332,12 +332,31 @@ export async function buscarRotaLote(pontos) {
 }
 
 /**
- * Projeta um ponto na via mais próxima usando uma rota fictícia de ~11 m.
+ * Projeta um ponto na via mais próxima via `/api/snap` (OSRM nearest, ~250 ms).
+ * Se indisponível, cai para rota fictícia de ~11 m via `buscarRota`.
  * @param {{lat:number,lng:number}} latlng
  * @returns {Promise<{lat:number,lng:number}|null>}
  */
 export async function obterPontoRua(latlng) {
   if (!validarLatLng(latlng)) return null;
+
+  const parametros = new URLSearchParams({
+    lat: String(latlng.lat),
+    lng: String(latlng.lng),
+    profile: perfilAtivo,
+  });
+
+  try {
+    const resposta = await requisitar(`/api/snap?${parametros.toString()}`, { timeout: 4_500 });
+    if (resposta.ok) {
+      const dados = await resposta.json();
+      const lat = Number(dados?.lat);
+      const lng = Number(dados?.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+    }
+  } catch {
+    // Fallback silencioso para rota fictícia curta.
+  }
 
   const destino = { lat: latlng.lat + 0.0001, lng: latlng.lng + 0.0001 };
   const trecho = await buscarRota(latlng, destino, { modoLivre: false });
@@ -347,8 +366,8 @@ export async function obterPontoRua(latlng) {
 }
 
 /**
- * Snap silencioso para o cursor fantasma: não entra no contador, tem timeout
- * curto e pode ser cancelado quando o mouse se move novamente.
+ * Snap silencioso para o cursor fantasma: usa `/api/snap`, não entra no
+ * contador, tem timeout curto e aceita cancelamento ao mover o mouse.
  * @param {{lat:number,lng:number}} latlng
  * @param {{sinal?:AbortSignal|null}} [opcoes]
  * @returns {Promise<{lat:number,lng:number}|null>}
@@ -356,21 +375,24 @@ export async function obterPontoRua(latlng) {
 export async function obterSnap(latlng, { sinal = null } = {}) {
   if (!validarLatLng(latlng)) return null;
 
-  const destino = { lat: latlng.lat + 0.0001, lng: latlng.lng + 0.0001 };
   const parametros = new URLSearchParams({
-    lonlats: `${latlng.lng},${latlng.lat}|${destino.lng},${destino.lat}`,
+    lat: String(latlng.lat),
+    lng: String(latlng.lng),
     profile: perfilAtivo,
   });
 
   try {
-    const resposta = await requisitar(`/api/rota?${parametros.toString()}`, {
-      timeout: 5_000,
+    const resposta = await requisitar(`/api/snap?${parametros.toString()}`, {
+      timeout: 4_000,
       contar: false,
       sinal,
     });
     if (!resposta.ok) return null;
 
     const dados = await resposta.json();
+    if (Number.isFinite(Number(dados?.lat)) && Number.isFinite(Number(dados?.lng))) {
+      return { lat: Number(dados.lat), lng: Number(dados.lng) };
+    }
     const coordenadas = dados?.features?.[0]?.geometry?.coordinates;
     if (!Array.isArray(coordenadas) || coordenadas.length === 0) return null;
 

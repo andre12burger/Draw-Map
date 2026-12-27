@@ -456,6 +456,69 @@ function criarRotasRota() {
   );
 
   router.get(
+    '/snap',
+    asyncHandler(async (req, res) => {
+      const lat = Number(req.query.lat);
+      const lng = Number(req.query.lng);
+      if (
+        req.query.lat === undefined ||
+        req.query.lng === undefined ||
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180
+      ) {
+        return res.status(400).json({ erro: 'Parâmetros "lat" e "lng" válidos são obrigatórios.' });
+      }
+
+      const perfil = normalizarPerfil(req.query.profile);
+      const modoOsrm = perfil === 'fastbike' || perfil === 'trekking' ? 'bike' : 'foot';
+      const chave = `snap:${modoOsrm}:${lat.toFixed(5)},${lng.toFixed(5)}`;
+      const emCache = cache.get(chave);
+      if (emCache) {
+        return res
+          .set('X-Cache', 'HIT')
+          .set('X-Routing-Provider', 'osrm-nearest')
+          .set('Cache-Control', 'public, max-age=3600')
+          .json(emCache.dados);
+      }
+
+      if (!config.osrmFallbackUrl) {
+        return res.status(503).json({ erro: 'Serviço de snap indisponível.' });
+      }
+
+      const baseLimpa = config.osrmFallbackUrl.replace(/\/+$/, '');
+      const url = new URL(`${baseLimpa}/routed-${modoOsrm}/nearest/v1/${modoOsrm}/${lng},${lat}`);
+      url.searchParams.set('number', '1');
+      const signal = criarSinalCliente(res);
+
+      try {
+        const dados = await buscarJson(url, { timeoutMs: 4_000, signal });
+        const loc = dados?.waypoints?.[0]?.location;
+        if (dados?.code !== 'Ok' || !Array.isArray(loc) || loc.length < 2) {
+          throw new ErroUpstream('Nenhum ponto de via próximo encontrado.', { status: 422 });
+        }
+        const ponto = {
+          lat: Number(loc[1]),
+          lng: Number(loc[0]),
+          distance_m: Math.round(Number(dados.waypoints[0].distance) || 0),
+        };
+        cache.set(chave, { dados: ponto, provider: 'osrm-nearest' });
+        return res
+          .set('X-Cache', 'MISS')
+          .set('X-Routing-Provider', 'osrm-nearest')
+          .set('Cache-Control', 'public, max-age=3600')
+          .json(ponto);
+      } catch (erro) {
+        if (erro instanceof ErroUpstream && erro.cancelado) return;
+        return responderErroUpstream(res, erro, 'snap OSRM');
+      }
+    }),
+  );
+
+  router.get(
     '/rota',
     asyncHandler(async (req, res) => {
       const validacao = validarLonLats(req.query.lonlats);

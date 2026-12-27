@@ -21,8 +21,13 @@ import {
 } from '../map/shape-studio.js';
 
 const FERRAMENTAS = new Set(['rua', 'livre', 'lapis', 'forma']);
-const PERFIS = new Set(['bike', 'foot', 'free']);
-const ROTULOS_PERFIL = Object.freeze({ bike: 'Cycling', foot: 'Walking', free: 'Free' });
+const PERFIS = new Set(['bike', 'foot', 'free', 'pause']);
+const ROTULOS_PERFIL = Object.freeze({
+  bike: 'Cycling',
+  foot: 'Walking',
+  free: 'Free',
+  pause: 'Pause',
+});
 
 let inicializado = false;
 
@@ -121,8 +126,11 @@ export function inicializarToolbar() {
     if (ehCampoEditavel(evento.target)) return;
 
     if (evento.key === '1') {
-      if (getCampo('perfilUi') === 'free') definirPerfil('foot');
-      else definirFerramenta('rua');
+      if (getCampo('perfilUi') === 'free' || getCampo('perfilUi') === 'pause') {
+        definirPerfil('foot');
+      } else {
+        definirFerramenta('rua');
+      }
     }
     if (evento.key === '2') definirPerfil('free');
     if (evento.key === '3') definirFerramenta('lapis');

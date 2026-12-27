@@ -19,9 +19,12 @@ const LIMIAR_CURVA_GRAUS = 45;
 const LIMIAR_OVERLAP_M = 20;
 const LIMIAR_MATCH_M = 40;
 
-function achatarSegmentos(segmentos) {
+function achatarSegmentos(segmentos, modosTraco = []) {
   const pontos = [];
-  for (const seg of Array.isArray(segmentos) ? segmentos : []) {
+  const arr = Array.isArray(segmentos) ? segmentos : [];
+  for (let s = 0; s < arr.length; s += 1) {
+    if (modosTraco[s] === 'pausa') continue;
+    const seg = arr[s];
     if (!Array.isArray(seg)) continue;
     for (const pt of seg) {
       if (!Array.isArray(pt) || pt.length < 2) continue;
@@ -61,8 +64,8 @@ function chaveCelula(ponto, precisao = 0.0002) {
  * @param {string} [perfilRota='bike']
  * @returns {{distanciaM:number, distanciaKm:number, curvas:number, sobreposicaoPct:number, tempoEstimadoMin:number, ganhoElevacaoM:number, indicesCurvas:Array<{indice:number, lat:number, lng:number, distanciaM:number, angulo:number, repetida:boolean}>}}
  */
-export function calcularMetricasRota(segmentosRota, perfilRota = 'bike') {
-  const pontos = achatarSegmentos(segmentosRota);
+export function calcularMetricasRota(segmentosRota, perfilRota = 'bike', modosTraco = []) {
+  const pontos = achatarSegmentos(segmentosRota, modosTraco);
   if (pontos.length < 2) {
     return {
       distanciaM: 0,

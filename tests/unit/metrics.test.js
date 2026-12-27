@@ -41,4 +41,22 @@ describe('metrics', () => {
     const f = calcularFidelidadeMolde([], []);
     expect(f.matchPct).toBe(0);
   });
+
+  it('exclui segmentos em pausa das métricas da rota', () => {
+    const segmentos = [
+      [
+        [-32.03, -52.1, 10],
+        [-32.031, -52.1, 15],
+      ],
+      [
+        [-32.031, -52.1, 15],
+        [-32.04, -52.1, 50],
+      ],
+    ];
+    const comPausa = calcularMetricasRota(segmentos, 'foot', ['rua', 'pausa']);
+    const semPausa = calcularMetricasRota([segmentos[0]], 'foot', ['rua']);
+
+    expect(comPausa.distanciaM).toBe(semPausa.distanciaM);
+    expect(comPausa.ganhoElevacaoM).toBe(5);
+  });
 });

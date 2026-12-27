@@ -218,6 +218,32 @@ describe('worker/index (Cloudflare Workers)', () => {
     expect(notFound.status).toBe(404);
   });
 
+  it('responde GET /api/snap via OSRM nearest e faz cache HIT na segunda chamada', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            code: 'Ok',
+            waypoints: [{ location: [-52.1231, -32.0452], distance: 12.4 }],
+          }),
+          { status: 200 },
+        ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const url = 'https://draw-map.example/api/snap?lat=-32.045&lng=-52.123&profile=hiking-beta';
+    const r1 = await worker.fetch(new Request(url));
+    expect(r1.status).toBe(200);
+    expect(r1.headers.get('x-routing-provider')).toBe('osrm-nearest');
+    expect(r1.headers.get('x-cache')).toBe('MISS');
+    expect(await r1.json()).toEqual({ lat: -32.0452, lng: -52.1231, distance_m: 12 });
+
+    const r2 = await worker.fetch(new Request(url));
+    expect(r2.status).toBe(200);
+    expect(r2.headers.get('x-cache')).toBe('HIT');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('delega caminhos estáticos para env.ASSETS', async () => {
     const assetsFetch = vi.fn(async () => new Response('ok-asset', { status: 200 }));
     const res = await worker.fetch(new Request('https://draw-map.example/'), {

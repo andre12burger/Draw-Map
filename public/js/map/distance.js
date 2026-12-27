@@ -45,15 +45,18 @@ export function distanciaMetros(a, b) {
 }
 
 /**
- * Soma a distância de todos os segmentos.
+ * Soma a distância de todos os segmentos ativos (ignora trechos em `pausa`).
  * @param {Array<Array<[number, number]>>} segmentosRota
+ * @param {Array<string>} [modosTraco=[]]
  * @returns {number} distância em metros
  */
-export function calcularDistanciaTotal(segmentosRota) {
+export function calcularDistanciaTotal(segmentosRota, modosTraco = []) {
   if (!Array.isArray(segmentosRota)) return 0;
 
   let total = 0;
-  for (const segmento of segmentosRota) {
+  for (let s = 0; s < segmentosRota.length; s += 1) {
+    if (modosTraco[s] === 'pausa') continue;
+    const segmento = segmentosRota[s];
     if (!Array.isArray(segmento)) continue;
     for (let i = 1; i < segmento.length; i += 1) {
       total += distanciaMetros(segmento[i - 1], segmento[i]);
@@ -71,7 +74,7 @@ export function calcularDistanciaTotal(segmentosRota) {
  */
 export function calcularMarcadoresKm(
   segmentosRota,
-  { intervaloMetros = 1000, maxMarcadores = 500 } = {},
+  { intervaloMetros = 1000, maxMarcadores = 500, modosTraco = [] } = {},
 ) {
   if (!Array.isArray(segmentosRota) || intervaloMetros <= 0) return [];
 
@@ -79,7 +82,9 @@ export function calcularMarcadoresKm(
   let acumulado = 0;
   let proximoKm = 1;
 
-  for (const segmento of segmentosRota) {
+  for (let s = 0; s < segmentosRota.length; s += 1) {
+    if (modosTraco[s] === 'pausa') continue;
+    const segmento = segmentosRota[s];
     if (!Array.isArray(segmento)) continue;
 
     for (let i = 1; i < segmento.length; i += 1) {

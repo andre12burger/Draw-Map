@@ -73,4 +73,19 @@ describe('distance', () => {
     expect(metricas.marcadores.map((m) => m.km)).toEqual([1, 2]);
     expect(pontoPorMetros(1_000)[1]).toBeGreaterThan(0);
   });
+
+  it('ignora segmentos em pausa na distância e nos marcadores de km', () => {
+    const segmentos = [
+      segmentoDeMetros(1_200, 0),
+      segmentoDeMetros(2_500, 0.02),
+      segmentoDeMetros(1_100, 0.05),
+    ];
+    const modos = ['rua', 'pausa', 'rua'];
+    const total = calcularDistanciaTotal(segmentos, modos);
+    const marcadores = calcularMarcadoresKm(segmentos, { modosTraco: modos });
+
+    expect(total).toBeGreaterThan(2_200);
+    expect(total).toBeLessThan(2_400);
+    expect(marcadores.map((m) => m.km)).toEqual([1, 2]);
+  });
 });

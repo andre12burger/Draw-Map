@@ -25,15 +25,19 @@ import {
 import { alternarCamadaBarreiras, alternarCamadaRuas } from './map/layers.js';
 import { atualizarEstilos, configurarHandlers, redesenhar } from './map/render.js';
 import {
+  alternarModoSegmento,
   aoArrastarPonto,
   aoInserirPonto,
+  definirInicio,
   desfazer,
   enfileirarPonto,
   estaOcupado,
   fecharLoop,
+  idaEVolta,
   inverterRota,
   limparTudo,
   refazer,
+  removerPonto,
   removerUltimoPonto,
 } from './map/draw.js';
 import { inicializarPencil } from './map/pencil.js';
@@ -66,9 +70,134 @@ configurarTratamentoGlobal();
 const estadoInicial = inicializarEstado();
 const mapa = getMap();
 
+const menuContexto = document.getElementById('menu-contexto-mapa');
+
+function fecharMenuContexto() {
+  if (!menuContexto) return;
+  menuContexto.hidden = true;
+  menuContexto.replaceChildren();
+}
+
+function abrirMenuContexto(clientX, clientY, itens) {
+  if (!menuContexto || !Array.isArray(itens) || itens.length === 0) return;
+
+  const frag = document.createDocumentFragment();
+  for (const item of itens) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = item.perigo
+      ? 'menu-contexto__item menu-contexto__item--perigo'
+      : 'menu-contexto__item';
+    btn.setAttribute('role', 'menuitem');
+    btn.textContent = item.rotulo;
+    btn.addEventListener('click', () => {
+      fecharMenuContexto();
+      void item.acao();
+    });
+    frag.appendChild(btn);
+  }
+  menuContexto.replaceChildren(frag);
+  menuContexto.hidden = false;
+
+  const largura = 210;
+  const altura = itens.length * 36 + 12;
+  menuContexto.style.left = `${Math.max(8, Math.min(window.innerWidth - largura, clientX))}px`;
+  menuContexto.style.top = `${Math.max(8, Math.min(window.innerHeight - altura, clientY))}px`;
+}
+
+document.addEventListener('click', (evento) => {
+  if (menuContexto && !menuContexto.hidden && !menuContexto.contains(evento.target)) {
+    fecharMenuContexto();
+  }
+});
+
+window.addEventListener('keydown', (evento) => {
+  if (evento.key === 'Escape') fecharMenuContexto();
+});
+
+mapa.on('movestart', fecharMenuContexto);
+
+mapa.on('contextmenu', (evento) => {
+  const latlng = { lat: evento.latlng.lat, lng: evento.latlng.lng };
+  const x = evento.originalEvent?.clientX ?? 20;
+  const y = evento.originalEvent?.clientY ?? 20;
+  const coordsTexto = `${latlng.lat.toFixed(6)}, ${latlng.lng.toFixed(6)}`;
+
+  abrirMenuContexto(x, y, [
+    {
+      rotulo: 'Add point here',
+      acao: () => enfileirarPonto(latlng, false, { modoTraco: 'rua' }),
+    },
+    {
+      rotulo: 'Add straight point (Free)',
+      acao: () => enfileirarPonto(latlng, true, { modoTraco: 'livre' }),
+    },
+    {
+      rotulo: 'Add pause jump',
+      acao: () => enfileirarPonto(latlng, true, { modoTraco: 'pausa' }),
+    },
+    {
+      rotulo: `Copy ${coordsTexto}`,
+      acao: async () => {
+        try {
+          await navigator.clipboard?.writeText(coordsTexto);
+          mostrarToast(`Copied ${coordsTexto}`, { tipo: 'sucesso', duracao: 1800 });
+        } catch {
+          mostrarToast(coordsTexto, { tipo: 'info', duracao: 3000 });
+        }
+      },
+    },
+    {
+      rotulo: 'Open in OpenStreetMap',
+      acao: () => {
+        window.open(
+          `https://www.openstreetmap.org/#map=17/${latlng.lat.toFixed(6)}/${latlng.lng.toFixed(6)}`,
+          '_blank',
+          'noopener,noreferrer',
+        );
+      },
+    },
+  ]);
+});
+
 configurarHandlers({
   arrastarPonto: aoArrastarPonto,
   inserirPonto: aoInserirPonto,
+  menuMarcador: (indice, originalEvent) => {
+    const estado = getEstado();
+    const modoAtual = estado.modosTraco[indice] || 'rua';
+    const proximoModo =
+      modoAtual === 'rua'
+        ? 'Free (straight)'
+        : modoAtual === 'livre'
+          ? 'Pause (excluded)'
+          : 'Street';
+    const itens = [];
+
+    if (indice > 0) {
+      itens.push({
+        rotulo: `Switch leg to ${proximoModo}`,
+        acao: () => alternarModoSegmento(indice),
+      });
+    }
+    if (indice > 0 && indice < estado.coordenadasNiveis.length - 1) {
+      itens.push({
+        rotulo: 'Make start here',
+        acao: () => {
+          if (definirInicio(indice)) {
+            mostrarToast('Start point updated.', { tipo: 'sucesso', duracao: 1800 });
+          }
+        },
+      });
+    }
+    itens.push({
+      rotulo: 'Remove point',
+      perigo: true,
+      acao: () => removerPonto(indice),
+    });
+
+    abrirMenuContexto(originalEvent?.clientX ?? 20, originalEvent?.clientY ?? 20, itens);
+  },
 });
 
 const btnDesfazerTopo = document.getElementById('btn-desfazer');
@@ -91,15 +220,19 @@ inscrever((estado) => {
 mapa.on('zoomend', atualizarEstilos);
 
 mapa.on('click', async (evento) => {
+  fecharMenuContexto();
   const ferramenta = getCampo('ferramentaAtiva');
   if (ferramenta === 'lapis' || ferramenta === 'forma') return;
 
-  const modoLivre =
-    Boolean(evento.originalEvent?.shiftKey) ||
-    ferramenta === 'livre' ||
-    getCampo('perfilUi') === 'free';
+  const perfilUi = getCampo('perfilUi');
+  const modoTraco =
+    perfilUi === 'pause'
+      ? 'pausa'
+      : Boolean(evento.originalEvent?.shiftKey) || ferramenta === 'livre' || perfilUi === 'free'
+        ? 'livre'
+        : 'rua';
 
-  await enfileirarPonto(evento.latlng, modoLivre);
+  await enfileirarPonto(evento.latlng, modoTraco !== 'rua', { modoTraco });
 });
 
 document.getElementById('btn-limpar')?.addEventListener('click', () => {
@@ -352,7 +485,7 @@ function atualizarResumoExport() {
   const estado = getEstado();
   if (inputNomeRota && estado.nomeRota) inputNomeRota.value = estado.nomeRota;
   if (!exportResumo) return;
-  const m = calcularMetricasRota(estado.segmentosRota, estado.perfilRota);
+  const m = calcularMetricasRota(estado.segmentosRota, estado.perfilRota, estado.modosTraco);
   if (m.distanciaM <= 0) {
     exportResumo.textContent = 'Draw at least 2 points to export or share your route.';
     return;
@@ -478,9 +611,16 @@ document.getElementById('btn-inverter-rota')?.addEventListener('click', () => {
   else mostrarToast('Desenhe pelo menos 2 pontos para inverter.', { tipo: 'aviso' });
 });
 
+document.getElementById('btn-ida-volta')?.addEventListener('click', () => {
+  if (idaEVolta())
+    mostrarToast('Retorno adicionado (Out & back)!', { tipo: 'sucesso', duracao: 2000 });
+  else mostrarToast('Desenhe pelo menos 2 pontos para criar ida e volta.', { tipo: 'aviso' });
+});
+
 document.getElementById('btn-fechar-loop')?.addEventListener('click', async () => {
-  const modoLivre = getCampo('perfilUi') === 'free';
-  const ok = await fecharLoop(modoLivre);
+  const perfilUi = getCampo('perfilUi');
+  const modoTraco = perfilUi === 'pause' ? 'pausa' : perfilUi === 'free' ? 'livre' : 'rua';
+  const ok = await fecharLoop(modoTraco !== 'rua', { modoTraco });
   if (ok) mostrarToast('Loop fechado!', { tipo: 'sucesso', duracao: 1800 });
 });
 

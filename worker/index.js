@@ -742,6 +742,71 @@ async function lerJsonLimitado(request) {
   }
 }
 
+async function handleSnap(url, request, cfg) {
+  const latRaw = url.searchParams.get('lat');
+  const lngRaw = url.searchParams.get('lng');
+  const lat = Number(latRaw);
+  const lng = Number(lngRaw);
+  if (
+    latRaw === null ||
+    lngRaw === null ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    return respostaJson({ erro: 'Parâmetros "lat" e "lng" válidos são obrigatórios.' }, 400);
+  }
+
+  const perfil = normalizarPerfil(url.searchParams.get('profile'));
+  const modoOsrm = perfil === 'fastbike' || perfil === 'trekking' ? 'bike' : 'foot';
+  const chave = `snap:${modoOsrm}:${lat.toFixed(5)},${lng.toFixed(5)}`;
+  const emCache = cacheRota.get(chave);
+  if (emCache) {
+    return respostaJson(emCache.dados, 200, {
+      'X-Cache': 'HIT',
+      'X-Routing-Provider': 'osrm-nearest',
+      'Cache-Control': 'public, max-age=3600',
+    });
+  }
+
+  if (!cfg.osrmFallbackUrl) {
+    return respostaJson({ erro: 'Serviço de snap indisponível.' }, 503);
+  }
+
+  const baseLimpa = cfg.osrmFallbackUrl.replace(/\/+$/, '');
+  const destino = new URL(`${baseLimpa}/routed-${modoOsrm}/nearest/v1/${modoOsrm}/${lng},${lat}`);
+  destino.searchParams.set('number', '1');
+
+  try {
+    const dados = await buscarJson(destino, {
+      timeoutMs: 4_000,
+      signal: request.signal,
+      userAgent: cfg.userAgent,
+    });
+    const loc = dados?.waypoints?.[0]?.location;
+    if (dados?.code !== 'Ok' || !Array.isArray(loc) || loc.length < 2) {
+      throw new ErroUpstream('Nenhum ponto de via próximo encontrado.', { status: 422 });
+    }
+    const ponto = {
+      lat: Number(loc[1]),
+      lng: Number(loc[0]),
+      distance_m: Math.round(Number(dados.waypoints[0].distance) || 0),
+    };
+    cacheRota.set(chave, { dados: ponto, provider: 'osrm-nearest' });
+    return respostaJson(ponto, 200, {
+      'X-Cache': 'MISS',
+      'X-Routing-Provider': 'osrm-nearest',
+      'Cache-Control': 'public, max-age=3600',
+    });
+  } catch (erro) {
+    if (erro instanceof ErroUpstream && erro.cancelado) return new Response(null, { status: 499 });
+    return respostaErroUpstream(erro, 'snap OSRM');
+  }
+}
+
 async function handleRota(url, request, cfg) {
   const validacao = validarLonLats(url.searchParams.get('lonlats'));
   if (!validacao.valido) return respostaJson({ erro: validacao.erro }, 400);
@@ -1012,6 +1077,9 @@ export default {
         ambiente: cfg.ambiente,
         uptimeSegundos: 0,
       });
+    }
+    if (request.method === 'GET' && url.pathname === '/api/snap') {
+      return handleSnap(url, request, cfg);
     }
     if (request.method === 'GET' && url.pathname === '/api/rota') {
       return handleRota(url, request, cfg);

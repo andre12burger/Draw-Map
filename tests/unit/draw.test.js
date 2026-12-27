@@ -16,14 +16,18 @@ vi.mock('../../public/js/ui/toast.js', () => ({
 
 import {
   adicionarPonto,
+  alternarModoSegmento,
   aoArrastarPonto,
   aoInserirPonto,
+  definirInicio,
   desfazer,
   enfileirarPonto,
   estaOcupado,
+  idaEVolta,
   importarRota,
   limparTudo,
   processarLoteLapis,
+  removerPonto,
 } from '../../public/js/map/draw.js';
 import { buscarRota, buscarRotaLote, obterPontoRua } from '../../public/js/services/api.js';
 import { redesenhar } from '../../public/js/map/render.js';
@@ -297,5 +301,73 @@ describe('draw — arrasto, lote e limpeza', () => {
     expect(await importarRota([[p1.lat, p1.lng]])).toBe(false);
     expect(await importarRota(null)).toBe(false);
     expect(getEstado().coordenadasNiveis).toHaveLength(0);
+  });
+
+  it('exclui segmentos em pausa da distância total', async () => {
+    await adicionarPonto(p1, false);
+    buscarRota.mockResolvedValueOnce(rota(p1, p2));
+    const ok = await adicionarPonto(p2, true, { modoTraco: 'pausa' });
+
+    expect(ok).toBe(true);
+    const estado = getEstado();
+    expect(estado.modosTraco).toEqual(['rua', 'pausa']);
+    expect(estado.distanciaTotal).toBe(0);
+  });
+
+  it('duplica trajeto em sentido inverso com idaEVolta', () => {
+    estadoComDoisPontos();
+    const distIda = getEstado().distanciaTotal;
+    expect(idaEVolta()).toBe(true);
+
+    const estado = getEstado();
+    expect(estado.coordenadasNiveis).toEqual([p1, p2, p1]);
+    expect(estado.segmentosRota).toHaveLength(3);
+    expect(estado.modosTraco).toEqual(['rua', 'rua', 'rua']);
+    expect(estado.distanciaTotal).toBeGreaterThan(distIda);
+  });
+
+  it('remove ponto intermediário religando vizinhos', async () => {
+    const p3 = { lat: -32.05, lng: -52.25 };
+    commitEstado({
+      coordenadasNiveis: [p1, p2, p3],
+      segmentosRota: [[[p1.lat, p1.lng]], rota(p1, p2), rota(p2, p3)],
+      modosTraco: ['rua', 'rua', 'rua'],
+      distanciaTotal: 0,
+      contadorPontos: 3,
+    });
+    buscarRota.mockResolvedValueOnce(rota(p1, p3));
+
+    const ok = await removerPonto(1);
+    expect(ok).toBe(true);
+    expect(getEstado().coordenadasNiveis).toEqual([p1, p3]);
+    expect(getEstado().segmentosRota).toHaveLength(2);
+    expect(buscarRota).toHaveBeenCalledWith(p1, p3, { modoLivre: false });
+  });
+
+  it('redefine início em loop fechado e alterna modo do trecho rua -> livre -> pausa -> rua', async () => {
+    commitEstado({
+      coordenadasNiveis: [p1, p2, p1],
+      segmentosRota: [[[p1.lat, p1.lng]], rota(p1, p2), rota(p2, p1)],
+      modosTraco: ['rua', 'rua', 'livre'],
+      distanciaTotal: 0,
+      contadorPontos: 3,
+    });
+
+    expect(definirInicio(1)).toBe(true);
+    expect(getEstado().coordenadasNiveis).toEqual([p2, p1, p2]);
+    expect(getEstado().modosTraco).toEqual(['rua', 'livre', 'rua']);
+
+    buscarRota.mockResolvedValueOnce(rota(p2, p1));
+    expect(await alternarModoSegmento(1)).toBe(true);
+    expect(getEstado().modosTraco[1]).toBe('pausa');
+    expect(getEstado().distanciaTotal).toBeGreaterThan(0);
+
+    buscarRota.mockResolvedValueOnce(rota(p2, p1));
+    expect(await alternarModoSegmento(1)).toBe(true);
+    expect(getEstado().modosTraco[1]).toBe('rua');
+
+    buscarRota.mockResolvedValueOnce(rota(p2, p1));
+    expect(await alternarModoSegmento(1)).toBe(true);
+    expect(getEstado().modosTraco[1]).toBe('livre');
   });
 });

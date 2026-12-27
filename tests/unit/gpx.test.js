@@ -99,4 +99,30 @@ describe('GPX', () => {
   it('escapa os cinco caracteres XML', () => {
     expect(escaparXml(`&<>"'`)).toBe('&amp;&lt;&gt;&quot;&apos;');
   });
+
+  it('separa trechos em múltiplos <trkseg> quando há pausa', () => {
+    const gpx = gerarGPX(
+      {
+        modosTraco: ['rua', 'pausa', 'rua'],
+        segmentosRota: [
+          [
+            [-32.03, -52.1],
+            [-32.031, -52.101],
+          ],
+          [
+            [-32.031, -52.101],
+            [-32.04, -52.12],
+          ],
+          [
+            [-32.04, -52.12],
+            [-32.041, -52.121],
+          ],
+        ],
+      },
+      { geradoEm: '2026-01-01T00:00:00.000Z' },
+    );
+
+    expect(gpx.match(/<trkseg>/g)).toHaveLength(2);
+    expect(gpx.match(/<trkpt /g)).toHaveLength(4);
+  });
 });

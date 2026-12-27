@@ -47,9 +47,19 @@ function nomeNormalizado(nome) {
  */
 export function gerarGPX(estado, { nome, geradoEm = new Date().toISOString() } = {}) {
   const segmentos = Array.isArray(estado?.segmentosRota) ? estado.segmentosRota : [];
-  const pontos = [];
+  const modos = Array.isArray(estado?.modosTraco) ? estado.modosTraco : [];
+  const blocos = [];
+  let blocoAtual = [];
+  let totalPontos = 0;
 
-  for (const segmento of segmentos) {
+  for (let s = 0; s < segmentos.length; s += 1) {
+    if (modos[s] === 'pausa') {
+      if (blocoAtual.length >= 2) blocos.push(blocoAtual);
+      blocoAtual = [];
+      continue;
+    }
+
+    const segmento = segmentos[s];
     if (!Array.isArray(segmento)) continue;
     for (const ponto of segmento) {
       if (!Array.isArray(ponto) || ponto.length < 2) continue;
@@ -57,15 +67,16 @@ export function gerarGPX(estado, { nome, geradoEm = new Date().toISOString() } =
       const lng = Number(ponto[1]);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
 
-      const anterior = pontos[pontos.length - 1];
+      const anterior = blocoAtual[blocoAtual.length - 1];
       if (anterior && anterior[0] === lat && anterior[1] === lng) continue;
 
       const ele = Number(ponto[2]);
-      pontos.push(Number.isFinite(ele) ? [lat, lng, ele] : [lat, lng]);
+      blocoAtual.push(Number.isFinite(ele) ? [lat, lng, ele] : [lat, lng]);
+      totalPontos += 1;
     }
   }
-
-  if (pontos.length < 2) return null;
+  if (blocoAtual.length >= 2) blocos.push(blocoAtual);
+  if (totalPontos < 2 || blocos.length === 0) return null;
 
   const titulo = escaparXml(nomeNormalizado(nome ?? estado?.nomeRota));
   const horario = Number.isNaN(Date.parse(geradoEm))
@@ -89,17 +100,20 @@ export function gerarGPX(estado, { nome, geradoEm = new Date().toISOString() } =
     '  <trk>',
     `    <name>${titulo}</name>`,
     `    <type>${tipoAtividade}</type>`,
-    '    <trkseg>',
   ];
 
-  for (const ponto of pontos) {
-    const eleTag = ponto.length > 2 ? `<ele>${Number(ponto[2]).toFixed(1)}</ele>` : '';
-    linhas.push(
-      `      <trkpt lat="${formatarCoordenada(ponto[0])}" lon="${formatarCoordenada(ponto[1])}">${eleTag}</trkpt>`,
-    );
+  for (const pontos of blocos) {
+    linhas.push('    <trkseg>');
+    for (const ponto of pontos) {
+      const eleTag = ponto.length > 2 ? `<ele>${Number(ponto[2]).toFixed(1)}</ele>` : '';
+      linhas.push(
+        `      <trkpt lat="${formatarCoordenada(ponto[0])}" lon="${formatarCoordenada(ponto[1])}">${eleTag}</trkpt>`,
+      );
+    }
+    linhas.push('    </trkseg>');
   }
 
-  linhas.push('    </trkseg>', '  </trk>', '</gpx>');
+  linhas.push('  </trk>', '</gpx>');
   return `${linhas.join('\n')}\n`;
 }
 

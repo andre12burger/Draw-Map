@@ -146,7 +146,12 @@ function distanciaTrechosRua(estado) {
   let somaM = 0;
 
   for (let i = 1; i < segmentos.length; i += 1) {
-    if (modos[i] !== 'livre' && Array.isArray(segmentos[i]) && segmentos[i].length >= 2) {
+    if (
+      modos[i] !== 'livre' &&
+      modos[i] !== 'pausa' &&
+      Array.isArray(segmentos[i]) &&
+      segmentos[i].length >= 2
+    ) {
       somaM += totalLength(segmentos[i]);
     }
   }

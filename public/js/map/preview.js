@@ -81,7 +81,7 @@ export function obterSnapRecente(latlng) {
   return null;
 }
 
-function atualizarGuia(destino, livre) {
+function atualizarGuia(destino, livre, pausa = false) {
   const mapa = getMap();
   const coordenadas = getCampo('coordenadasNiveis');
   if (!Array.isArray(coordenadas) || coordenadas.length === 0) {
@@ -95,10 +95,10 @@ function atualizarGuia(destino, livre) {
     [destino.lat, destino.lng],
   ];
   const estilo = {
-    color: livre ? '#121716' : '#d9382e',
+    color: pausa ? '#6c7774' : livre ? '#121716' : '#d9382e',
     weight: 2.5,
     opacity: 0.55,
-    dashArray: '6, 6',
+    dashArray: pausa ? '3, 7' : '6, 6',
     interactive: false,
     className: 'linha-guia-previa',
   };
@@ -107,7 +107,7 @@ function atualizarGuia(destino, livre) {
     linhaGuia = L.polyline(pontos, estilo).addTo(mapa);
   } else {
     linhaGuia.setLatLngs(pontos);
-    linhaGuia.setStyle({ color: estilo.color });
+    linhaGuia.setStyle({ color: estilo.color, dashArray: estilo.dashArray });
   }
 }
 
@@ -151,17 +151,20 @@ export function inicializarPreview() {
       return;
     }
 
+    const perfilUi = getCampo('perfilUi');
+    const pausa = perfilUi === 'pause';
     const livre =
+      pausa ||
       Boolean(evento.originalEvent?.shiftKey) ||
       ferramenta === 'livre' ||
-      getCampo('perfilUi') === 'free';
+      perfilUi === 'free';
     const { tamanhoMarcador } = obterEstilosDinamicos();
     const posicao = { lat: evento.latlng.lat, lng: evento.latlng.lng };
 
     if (livre) {
       cancelarPendente();
       garantirMarcador(posicao, true, tamanhoMarcador);
-      atualizarGuia(posicao, true);
+      atualizarGuia(posicao, true, pausa);
       return;
     }
 

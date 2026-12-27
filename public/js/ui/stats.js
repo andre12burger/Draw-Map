@@ -18,6 +18,7 @@ export function atualizarEstatisticas({
   contadorPontos,
   segmentosRota = [],
   perfilRota = 'bike',
+  modosTraco = [],
 }) {
   const distancia = elemento('distancia-total');
   const pontos = elemento('contador-pontos');
@@ -31,7 +32,7 @@ export function atualizarEstatisticas({
   const listaCues = elemento('lista-cues');
 
   if (tempo || curvas || overlap || listaCues) {
-    const m = calcularMetricasRota(segmentosRota, perfilRota);
+    const m = calcularMetricasRota(segmentosRota, perfilRota, modosTraco);
     if (tempo) tempo.textContent = m.tempoEstimadoMin > 0 ? `~${m.tempoEstimadoMin} min` : '—';
     if (curvas) curvas.textContent = String(m.curvas);
     if (overlap) overlap.textContent = `${m.sobreposicaoPct}%`;

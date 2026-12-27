@@ -9,9 +9,9 @@ export const VERSAO_ESTADO = 2;
 export const NOME_ROTA_PADRAO = 'Strava Art Route';
 
 const FERRAMENTAS = new Set(['rua', 'livre', 'lapis']);
-const MODOS_TRACO = new Set(['rua', 'livre']);
+const MODOS_TRACO = new Set(['rua', 'livre', 'pausa']);
 const PERFIS_ROTA = new Set(['bike', 'foot']);
-const PERFIS_UI = new Set(['bike', 'foot', 'free']);
+const PERFIS_UI = new Set(['bike', 'foot', 'free', 'pause']);
 
 function numeroValido(valor, minimo, maximo) {
   return Number.isFinite(valor) && valor >= minimo && valor <= maximo;

@@ -10,8 +10,11 @@ import { escaparXml, formatarCoordenada } from './gpx.js';
 
 function achatarPontos(estado) {
   const segmentos = Array.isArray(estado?.segmentosRota) ? estado.segmentosRota : [];
+  const modos = Array.isArray(estado?.modosTraco) ? estado.modosTraco : [];
   const pontos = [];
-  for (const seg of segmentos) {
+  for (let s = 0; s < segmentos.length; s += 1) {
+    if (modos[s] === 'pausa') continue;
+    const seg = segmentos[s];
     if (!Array.isArray(seg)) continue;
     for (const pt of seg) {
       if (!Array.isArray(pt) || pt.length < 2) continue;
@@ -47,7 +50,11 @@ export function gerarTCX(estado, { nome, geradoEm = new Date().toISOString() } =
   const pontos = achatarPontos(estado);
   if (pontos.length < 2) return null;
 
-  const metricas = calcularMetricasRota(estado?.segmentosRota, estado?.perfilRota);
+  const metricas = calcularMetricasRota(
+    estado?.segmentosRota,
+    estado?.perfilRota,
+    estado?.modosTraco,
+  );
   const titulo = escaparXml(String(nome ?? estado?.nomeRota ?? 'Strava Art Route').slice(0, 80));
   const esporte =
     estado?.perfilRota === 'bike' || estado?.perfilRota === 'bicycle' ? 'Biking' : 'Running';
@@ -121,7 +128,11 @@ export function gerarGeoJSON(estado, { nome } = {}) {
   const pontos = achatarPontos(estado);
   if (pontos.length < 2) return null;
 
-  const metricas = calcularMetricasRota(estado?.segmentosRota, estado?.perfilRota);
+  const metricas = calcularMetricasRota(
+    estado?.segmentosRota,
+    estado?.perfilRota,
+    estado?.modosTraco,
+  );
   const collection = {
     type: 'FeatureCollection',
     features: [

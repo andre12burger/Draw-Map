@@ -80,6 +80,17 @@ describe('services/api', () => {
     expect(getTotalRequisicoes()).toBe(antes);
   });
 
+  it('snap lê payload { lat, lng } de /api/snap', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(respostaJson({ lat: -32.031, lng: -52.101, distance_m: 8 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const snap = await obterSnap({ lat: -32.03, lng: -52.1 });
+    expect(snap).toEqual({ lat: -32.031, lng: -52.101 });
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/snap?');
+  });
+
   it('ignora entradas inválidas', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);

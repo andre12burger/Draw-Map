@@ -16,16 +16,95 @@ let ultimoEstado = null;
 
 let aoArrastarPonto = () => {};
 let aoInserirPonto = () => {};
+let aoMenuMarcador = () => {};
+let alcaLinha = null;
+let linhaRubber = null;
+let indiceAlcaAtual = null;
 
 /**
- * @param {{arrastarPonto:Function, inserirPonto:Function}} handlers
+ * @param {{arrastarPonto:Function, inserirPonto:Function, menuMarcador?:Function}} handlers
  */
-export function configurarHandlers({ arrastarPonto, inserirPonto }) {
+export function configurarHandlers({ arrastarPonto, inserirPonto, menuMarcador }) {
   aoArrastarPonto = arrastarPonto;
   aoInserirPonto = inserirPonto;
+  if (typeof menuMarcador === 'function') aoMenuMarcador = menuMarcador;
+}
+
+function limparRubber() {
+  const mapa = getMap();
+  if (linhaRubber) {
+    mapa.removeLayer(linhaRubber);
+    linhaRubber = null;
+  }
+}
+
+function removerAlcaLinha() {
+  limparRubber();
+  if (alcaLinha) {
+    getMap().removeLayer(alcaLinha);
+    alcaLinha = null;
+  }
+  indiceAlcaAtual = null;
+}
+
+function mostrarAlcaLinha(latlng, indice) {
+  const mapa = getMap();
+  indiceAlcaAtual = indice;
+
+  if (!alcaLinha) {
+    alcaLinha = L.marker(latlng, {
+      draggable: true,
+      icon: L.divIcon({
+        className: 'alca-linha',
+        iconSize: [14, 14],
+        iconAnchor: [7, 7],
+      }),
+      zIndexOffset: 200,
+    }).addTo(mapa);
+
+    alcaLinha.on('dragstart', () => {
+      mapa.dragging.disable();
+    });
+
+    alcaLinha.on('drag', () => {
+      const idx = indiceAlcaAtual;
+      const coords = ultimoEstado?.coordenadasNiveis;
+      if (!coords || idx === null || idx < 1 || idx >= coords.length) return;
+      const pos = alcaLinha.getLatLng();
+      const pontos = [
+        [coords[idx - 1].lat, coords[idx - 1].lng],
+        [pos.lat, pos.lng],
+        [coords[idx].lat, coords[idx].lng],
+      ];
+      if (!linhaRubber) {
+        linhaRubber = L.polyline(pontos, {
+          color: '#d9382e',
+          weight: 2.5,
+          opacity: 0.7,
+          dashArray: '5, 5',
+          interactive: false,
+        }).addTo(mapa);
+      } else {
+        linhaRubber.setLatLngs(pontos);
+      }
+    });
+
+    alcaLinha.on('dragend', () => {
+      mapa.dragging.enable();
+      const idx = indiceAlcaAtual;
+      const pos = alcaLinha?.getLatLng();
+      limparRubber();
+      if (pos && idx !== null) {
+        aoInserirPonto(idx, { lat: pos.lat, lng: pos.lng });
+      }
+    });
+  } else {
+    alcaLinha.setLatLng(latlng);
+  }
 }
 
 function classePonto(modo) {
+  if (modo === 'pausa') return 'marcador-custom marcador-pausa';
   return modo === 'livre' ? 'marcador-custom marcador-livre' : 'marcador-custom';
 }
 
@@ -47,6 +126,14 @@ function criarIconeKm(numero, tamanho, tamanhoFonte) {
 }
 
 function estiloLinha(modo, pesoLinha) {
+  if (modo === 'pausa') {
+    return {
+      color: '#6c7774',
+      weight: Math.max(2, pesoLinha - 1),
+      opacity: 0.65,
+      dashArray: '3, 7',
+    };
+  }
   const estilo = { color: '#e53935', weight: pesoLinha, opacity: 0.85 };
   if (modo === 'livre') {
     estilo.dashArray = `${pesoLinha * 2}, ${pesoLinha * 2}`;
@@ -69,11 +156,20 @@ function criarMarcador(coordenada, modo, indice, tamanho) {
     aoArrastarPonto(indice, { lat: posicao.lat, lng: posicao.lng });
   });
 
+  marcador.on('contextmenu', (evento) => {
+    L.DomEvent.stopPropagation(evento);
+    aoMenuMarcador(indice, evento.originalEvent, coordenada);
+  });
+
   return marcador;
 }
 
 function criarLinha(segmento, modo, indice, pesoLinha) {
   const linha = L.polyline(segmento, estiloLinha(modo, pesoLinha)).addTo(getMap());
+
+  linha.on('mousemove', (evento) => {
+    mostrarAlcaLinha(evento.latlng, indice);
+  });
 
   linha.on('contextmenu', (evento) => {
     L.DomEvent.stopPropagation(evento);
@@ -85,6 +181,7 @@ function criarLinha(segmento, modo, indice, pesoLinha) {
 
 function removerCamadas() {
   const mapa = getMap();
+  removerAlcaLinha();
   camadasMarcadores.forEach((marcador) => marcador && mapa.removeLayer(marcador));
   camadasLinhas.forEach((linha) => linha && mapa.removeLayer(linha));
   marcadoresKm.forEach((marcador) => mapa.removeLayer(marcador));
@@ -116,12 +213,12 @@ function ehAppendPuro(anterior, atual) {
   return true;
 }
 
-function atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm) {
+function atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm, modosTraco = []) {
   const mapa = getMap();
   marcadoresKm.forEach((marcador) => mapa.removeLayer(marcador));
   marcadoresKm = [];
 
-  for (const marcador of calcularMarcadoresKm(segmentos)) {
+  for (const marcador of calcularMarcadoresKm(segmentos, { modosTraco })) {
     const icone = criarIconeKm(marcador.km, tamanhoMarcador, tamanhoFonteKm);
     const camada = L.marker([marcador.lat, marcador.lng], {
       icon: icone,
@@ -158,7 +255,7 @@ export function redesenhar(estado) {
     } else {
       camadasLinhas[indice] = null;
     }
-    atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm);
+    atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm, modos);
     ultimoEstado = estado;
     atualizarEstatisticas(estado);
     return;
@@ -182,7 +279,7 @@ export function redesenhar(estado) {
     camadasLinhas[indice] = criarLinha(segmento, modos[indice] || 'rua', indice, pesoLinha);
   });
 
-  atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm);
+  atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm, modos);
   atualizarEstatisticas(estado);
 }
 
@@ -197,10 +294,7 @@ export function atualizarEstilos() {
 
   camadasLinhas.forEach((linha, indice) => {
     if (!linha) return;
-    linha.setStyle({
-      weight: pesoLinha,
-      dashArray: modos[indice] === 'livre' ? `${pesoLinha * 2}, ${pesoLinha * 2}` : null,
-    });
+    linha.setStyle(estiloLinha(modos[indice] || 'rua', pesoLinha));
   });
 
   camadasMarcadores.forEach((marcador, indice) => {

@@ -123,7 +123,7 @@ function normalizarLatLng(latlng) {
 }
 
 function comMetricas(estado) {
-  estado.distanciaTotal = calcularDistanciaTotal(estado.segmentosRota) / 1000;
+  estado.distanciaTotal = calcularDistanciaTotal(estado.segmentosRota, estado.modosTraco) / 1000;
   estado.contadorPontos = estado.coordenadasNiveis.length;
   return estado;
 }
@@ -136,12 +136,23 @@ function aplicar(estado) {
  * Adiciona um ponto ao final da rota.
  * @param {{lat:number,lng:number}} latlng
  * @param {boolean} [modoLivre=false]
+ * @param {{modoTraco?:'rua'|'livre'|'pausa'|null}} [opcoes]
  * @returns {Promise<boolean>}
  */
-export async function adicionarPonto(latlng, modoLivre = false) {
+export async function adicionarPonto(latlng, modoLivre = false, opcoes = {}) {
   const clicado = normalizarLatLng(latlng);
   if (!clicado) return false;
-  if (!iniciar(modoLivre ? 'Adicionando ponto livre...' : 'Calculando rota...')) {
+  const modo = opcoes?.modoTraco ?? (modoLivre ? 'livre' : 'rua');
+  const semRoteamento = modo !== 'rua';
+  if (
+    !iniciar(
+      modo === 'pausa'
+        ? 'Adicionando pausa...'
+        : semRoteamento
+          ? 'Adicionando ponto livre...'
+          : 'Calculando rota...',
+    )
+  ) {
     return false;
   }
 
@@ -152,7 +163,7 @@ export async function adicionarPonto(latlng, modoLivre = false) {
     if (coordenadas.length === 0) {
       let inicial = clicado;
 
-      if (!modoLivre) {
+      if (!semRoteamento) {
         const snap = await resolverSnap(clicado);
         if (!snap) {
           mostrarToast('Não foi possível encaixar o ponto em uma via próxima.', {
@@ -165,13 +176,13 @@ export async function adicionarPonto(latlng, modoLivre = false) {
 
       coordenadas.push(inicial);
       estado.segmentosRota.push([[inicial.lat, inicial.lng]]);
-      estado.modosTraco.push(modoLivre ? 'livre' : 'rua');
+      estado.modosTraco.push(modo);
       aplicar(estado);
       return true;
     }
 
     const anterior = coordenadas[coordenadas.length - 1];
-    const trecho = await buscarRota(anterior, clicado, { modoLivre });
+    const trecho = await buscarRota(anterior, clicado, { modoLivre: semRoteamento });
 
     if (!trecho) {
       mostrarToast('Não foi possível calcular o trecho. Tente novamente.', {
@@ -181,7 +192,7 @@ export async function adicionarPonto(latlng, modoLivre = false) {
     }
 
     let destino = clicado;
-    if (!modoLivre) {
+    if (!semRoteamento) {
       const ultimo = trecho[trecho.length - 1];
       destino = { lat: ultimo[0], lng: ultimo[1] };
       trecho[0] = [anterior.lat, anterior.lng];
@@ -189,7 +200,7 @@ export async function adicionarPonto(latlng, modoLivre = false) {
 
     coordenadas.push(destino);
     estado.segmentosRota.push(trecho);
-    estado.modosTraco.push(modoLivre ? 'livre' : 'rua');
+    estado.modosTraco.push(modo);
     aplicar(estado);
     return true;
   } catch (erro) {
@@ -223,12 +234,13 @@ export async function aoInserirPonto(indice, latlng) {
       return false;
     }
 
-    const modo = modos[indice] === 'livre' ? 'livre' : 'rua';
+    const modo = modos[indice] === 'pausa' ? 'pausa' : modos[indice] === 'livre' ? 'livre' : 'rua';
+    const semRoteamento = modo !== 'rua';
     const anterior = coordenadas[indice - 1];
     const proximo = coordenadas[indice];
 
     const trechoAnterior = await buscarRota(anterior, clicado, {
-      modoLivre: modo === 'livre',
+      modoLivre: semRoteamento,
     });
     if (!trechoAnterior) {
       mostrarToast('Não foi possível calcular o trecho anterior.', { tipo: 'erro' });
@@ -236,20 +248,20 @@ export async function aoInserirPonto(indice, latlng) {
     }
 
     let novoPonto = clicado;
-    if (modo === 'rua') {
+    if (!semRoteamento) {
       const ultimo = trechoAnterior[trechoAnterior.length - 1];
       novoPonto = { lat: ultimo[0], lng: ultimo[1] };
       trechoAnterior[0] = [anterior.lat, anterior.lng];
     }
 
     const trechoProximo = await buscarRota(novoPonto, proximo, {
-      modoLivre: modo === 'livre',
+      modoLivre: semRoteamento,
     });
     if (!trechoProximo) {
       mostrarToast('Não foi possível recalcular o trecho seguinte.', { tipo: 'erro' });
       return false;
     }
-    if (modo === 'rua') {
+    if (!semRoteamento) {
       trechoProximo[0] = [novoPonto.lat, novoPonto.lng];
     }
 
@@ -289,7 +301,7 @@ export async function aoArrastarPonto(indice, latlng) {
       return false;
     }
 
-    const modo = modos[indice] === 'livre' ? 'livre' : 'rua';
+    const modo = modos[indice] === 'pausa' ? 'pausa' : modos[indice] === 'livre' ? 'livre' : 'rua';
     let novaPosicao = alvo;
 
     if (modo === 'rua') {
@@ -305,7 +317,7 @@ export async function aoArrastarPonto(indice, latlng) {
     let trechoAnterior = null;
     if (indice > 0) {
       trechoAnterior = await buscarRota(coordenadas[indice - 1], novaPosicao, {
-        modoLivre: modo === 'livre',
+        modoLivre: modo !== 'rua',
       });
       if (!trechoAnterior) {
         mostrarToast('Não foi possível recalcular o trecho anterior.', { tipo: 'erro' });
@@ -319,9 +331,10 @@ export async function aoArrastarPonto(indice, latlng) {
 
     let trechoProximo = null;
     if (indice < coordenadas.length - 1) {
-      const modoProximo = modos[indice + 1] === 'livre' ? 'livre' : 'rua';
+      const modoProximo =
+        modos[indice + 1] === 'pausa' ? 'pausa' : modos[indice + 1] === 'livre' ? 'livre' : 'rua';
       trechoProximo = await buscarRota(novaPosicao, coordenadas[indice + 1], {
-        modoLivre: modoProximo === 'livre',
+        modoLivre: modoProximo !== 'rua',
       });
       if (!trechoProximo) {
         mostrarToast('Não foi possível recalcular o trecho seguinte.', { tipo: 'erro' });
@@ -553,12 +566,13 @@ export async function importarRota(pontos) {
  * @param {boolean} [modoLivre=false]
  * @returns {Promise<boolean>}
  */
-export async function enfileirarPonto(latlng, modoLivre = false) {
+export async function enfileirarPonto(latlng, modoLivre = false, opcoes = {}) {
   const clicado = normalizarLatLng(latlng);
   if (!clicado) return false;
 
-  const { markerTmp, lineTmp } = criarCamadasOtimistas(clicado, modoLivre);
-  const item = { clicado, modoLivre, markerTmp, lineTmp };
+  const modoTraco = opcoes?.modoTraco ?? (modoLivre ? 'livre' : 'rua');
+  const { markerTmp, lineTmp } = criarCamadasOtimistas(clicado, modoTraco !== 'rua');
+  const item = { clicado, modoLivre: modoTraco !== 'rua', modoTraco, markerTmp, lineTmp };
   filaPontos.push(item);
 
   if (drenandoFila) return true;
@@ -573,7 +587,9 @@ export async function enfileirarPonto(latlng, modoLivre = false) {
 
       filaPontos.shift();
       try {
-        ultimoResultado = await adicionarPonto(atual.clicado, atual.modoLivre);
+        ultimoResultado = await adicionarPonto(atual.clicado, atual.modoLivre, {
+          modoTraco: atual.modoTraco,
+        });
       } finally {
         removerCamadaSegura(atual.markerTmp);
         removerCamadaSegura(atual.lineTmp);
@@ -668,11 +684,181 @@ export function removerUltimoPonto() {
  * @param {boolean} [modoLivre=false]
  * @returns {Promise<boolean>}
  */
-export async function fecharLoop(modoLivre = false) {
+export async function fecharLoop(modoLivre = false, opcoes = {}) {
   if (ocupado) return false;
   const estado = getEstado();
   if (estado.coordenadasNiveis.length < 2) return false;
 
   const primeiro = estado.coordenadasNiveis[0];
-  return adicionarPonto({ lat: primeiro.lat, lng: primeiro.lng }, modoLivre);
+  return adicionarPonto({ lat: primeiro.lat, lng: primeiro.lng }, modoLivre, opcoes);
+}
+
+/**
+ * Duplica o trajeto no sentido inverso (ida e volta / Out and Back).
+ * @returns {boolean}
+ */
+export function idaEVolta() {
+  if (ocupado) return false;
+  const estado = getEstado();
+  const n = estado.coordenadasNiveis.length;
+  if (n < 2) return false;
+
+  const coordsVolta = estado.coordenadasNiveis.slice(0, -1).reverse();
+  const segsVolta = estado.segmentosRota
+    .slice(1)
+    .reverse()
+    .map((seg) => (Array.isArray(seg) ? seg.slice().reverse() : []));
+  const modosVolta = estado.modosTraco.slice(1).reverse();
+
+  estado.coordenadasNiveis = estado.coordenadasNiveis.concat(coordsVolta);
+  estado.segmentosRota = estado.segmentosRota.concat(segsVolta);
+  estado.modosTraco = estado.modosTraco.concat(modosVolta);
+  aplicar(estado);
+  return true;
+}
+
+/**
+ * Remove um ponto intermediário/inicial/final e religa os vizinhos.
+ * @param {number} indice
+ * @returns {Promise<boolean>}
+ */
+export async function removerPonto(indice) {
+  if (!iniciar('Removendo ponto...')) return false;
+
+  try {
+    const estado = getEstado();
+    const coords = estado.coordenadasNiveis;
+    const segs = estado.segmentosRota;
+    const modos = estado.modosTraco;
+
+    if (!Number.isInteger(indice) || indice < 0 || indice >= coords.length) return false;
+    if (coords.length === 1) {
+      estado.coordenadasNiveis = [];
+      estado.segmentosRota = [];
+      estado.modosTraco = [];
+      aplicar(estado);
+      return true;
+    }
+
+    if (indice === coords.length - 1) {
+      coords.pop();
+      segs.pop();
+      modos.pop();
+      aplicar(estado);
+      return true;
+    }
+
+    if (indice === 0) {
+      coords.shift();
+      segs.shift();
+      modos.shift();
+      segs[0] = [[coords[0].lat, coords[0].lng]];
+      modos[0] = 'rua';
+      aplicar(estado);
+      return true;
+    }
+
+    const anterior = coords[indice - 1];
+    const proximo = coords[indice + 1];
+    const modoPonte =
+      modos[indice + 1] === 'pausa' ? 'pausa' : modos[indice + 1] === 'livre' ? 'livre' : 'rua';
+    const trecho = await buscarRota(anterior, proximo, { modoLivre: modoPonte !== 'rua' });
+    if (!trecho) {
+      mostrarToast('Não foi possível religar os pontos vizinhos.', { tipo: 'erro' });
+      return false;
+    }
+    if (modoPonte === 'rua') {
+      trecho[0] = [anterior.lat, anterior.lng];
+    }
+
+    coords.splice(indice, 1);
+    segs.splice(indice, 2, trecho);
+    modos.splice(indice, 2, modoPonte);
+    aplicar(estado);
+    return true;
+  } catch (erro) {
+    console.error('Erro ao remover ponto:', erro);
+    return false;
+  } finally {
+    finalizar();
+  }
+}
+
+/**
+ * Redefine o ponto de início de um loop fechado rotacionando os trechos.
+ * @param {number} indice
+ * @returns {boolean}
+ */
+export function definirInicio(indice) {
+  if (ocupado) return false;
+  const estado = getEstado();
+  const coords = estado.coordenadasNiveis;
+  if (!Number.isInteger(indice) || indice <= 0 || indice >= coords.length - 1) return false;
+
+  const primeiro = coords[0];
+  const ultimo = coords[coords.length - 1];
+  const fechado = distanciaMetros([primeiro.lat, primeiro.lng], [ultimo.lat, ultimo.lng]) <= 35;
+  if (!fechado) {
+    mostrarToast('Close the loop first to move the start point.', { tipo: 'aviso' });
+    return false;
+  }
+
+  const coordsSemFecho = coords.slice(0, -1);
+  const segsArestas = estado.segmentosRota.slice(1);
+  const modosArestas = estado.modosTraco.slice(1);
+
+  const novasCoords = coordsSemFecho
+    .slice(indice)
+    .concat(coordsSemFecho.slice(0, indice), [coordsSemFecho[indice]]);
+  const novosSegs = [
+    [[novasCoords[0].lat, novasCoords[0].lng]],
+    ...segsArestas.slice(indice),
+    ...segsArestas.slice(0, indice),
+  ];
+  const novosModos = ['rua', ...modosArestas.slice(indice), ...modosArestas.slice(0, indice)];
+
+  estado.coordenadasNiveis = novasCoords;
+  estado.segmentosRota = novosSegs;
+  estado.modosTraco = novosModos;
+  aplicar(estado);
+  return true;
+}
+
+/**
+ * Alterna o modo do trecho `indice` (1..n-1) no ciclo: `rua → livre → pausa → rua`.
+ * @param {number} indice
+ * @returns {Promise<boolean>}
+ */
+export async function alternarModoSegmento(indice) {
+  if (!iniciar('Atualizando modo do trecho...')) return false;
+
+  try {
+    const estado = getEstado();
+    const coords = estado.coordenadasNiveis;
+    if (!Number.isInteger(indice) || indice < 1 || indice >= coords.length) return false;
+
+    const atual = estado.modosTraco[indice] || 'rua';
+    const proximo = atual === 'rua' ? 'livre' : atual === 'livre' ? 'pausa' : 'rua';
+    const anterior = coords[indice - 1];
+    const destino = coords[indice];
+
+    const trecho = await buscarRota(anterior, destino, { modoLivre: proximo !== 'rua' });
+    if (!trecho) {
+      mostrarToast('Não foi possível recalcular este trecho.', { tipo: 'erro' });
+      return false;
+    }
+    if (proximo === 'rua') {
+      trecho[0] = [anterior.lat, anterior.lng];
+    }
+
+    estado.modosTraco[indice] = proximo;
+    estado.segmentosRota[indice] = trecho;
+    aplicar(estado);
+    return true;
+  } catch (erro) {
+    console.error('Erro ao alternar modo do trecho:', erro);
+    return false;
+  } finally {
+    finalizar();
+  }
 }
