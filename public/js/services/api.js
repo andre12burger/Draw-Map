@@ -23,9 +23,39 @@ export function obterPerfilRotaApi() {
 const TIMEOUT_MS = 15_000;
 const MAX_TENTATIVAS = 3;
 const ATRASO_BASE_MS = 500;
+const MAX_CACHE_PERNAS = 500;
 
 // 504 fica fora porque o servidor já executa failover/timeouts internamente.
 const STATUS_RETENTAVEIS = new Set([408, 425, 429, 500, 502, 503]);
+
+const cachePernas = new Map();
+
+function chaveCachePerna(perfil, inicio, fim) {
+  return `${perfil}|${Number(inicio.lat).toFixed(5)},${Number(inicio.lng).toFixed(5)}|${Number(fim.lat).toFixed(5)},${Number(fim.lng).toFixed(5)}`;
+}
+
+function lerCachePerna(chave) {
+  const cached = cachePernas.get(chave);
+  if (!cached) return null;
+  cachePernas.delete(chave);
+  cachePernas.set(chave, cached);
+  return cached.map((p) => [p[0], p[1], p[2]]);
+}
+
+function salvarCachePerna(chave, pontos) {
+  if (cachePernas.has(chave)) cachePernas.delete(chave);
+  cachePernas.set(
+    chave,
+    pontos.map((p) => [p[0], p[1], p[2]]),
+  );
+  while (cachePernas.size > MAX_CACHE_PERNAS) {
+    cachePernas.delete(cachePernas.keys().next().value);
+  }
+}
+
+export function limparCacheRotas() {
+  cachePernas.clear();
+}
 
 let totalRequisicoes = 0;
 const ouvintesContador = new Set();
@@ -200,17 +230,24 @@ export async function buscarRota(inicio, fim, { modoLivre = false } = {}) {
     ];
   }
 
+  const chave = chaveCachePerna(perfilAtivo, inicio, fim);
+  const emCache = lerCachePerna(chave);
+  if (emCache) return emCache;
+
   const parametros = new URLSearchParams({
     lonlats: `${inicio.lng},${inicio.lat}|${fim.lng},${fim.lat}`,
     profile: perfilAtivo,
   });
   const url = `/api/rota?${parametros.toString()}`;
 
-  return comRetentativa(async () => {
+  const rota = await comRetentativa(async () => {
     const resposta = await requisitar(url);
     if (!resposta.ok) throw erroDeResposta(resposta);
     return coordenadasDaRota(await resposta.json());
   });
+
+  if (rota) salvarCachePerna(chave, rota);
+  return rota;
 }
 
 const MAX_PONTOS_POR_REQUISICAO = 25;

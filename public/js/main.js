@@ -12,15 +12,16 @@ import {
   inscrever,
 } from './core/state.js';
 import { tamanho as tamanhoUndo, tamanhoRedo } from './core/history.js';
+import { calcularMetricasRota } from './core/metrics.js';
 import { gerarLinkCompartilhavel, lerRotaDaUrl } from './core/share.js';
 import { definirEstiloMapa, getMap } from './map/map.js';
 import { alternarCamadaBarreiras, alternarCamadaRuas } from './map/layers.js';
 import { atualizarEstilos, configurarHandlers, redesenhar } from './map/render.js';
 import {
-  adicionarPonto,
   aoArrastarPonto,
   aoInserirPonto,
   desfazer,
+  enfileirarPonto,
   estaOcupado,
   fecharLoop,
   inverterRota,
@@ -83,17 +84,12 @@ mapa.on('click', async (evento) => {
   const ferramenta = getCampo('ferramentaAtiva');
   if (ferramenta === 'lapis' || ferramenta === 'forma') return;
 
-  if (estaOcupado()) {
-    mostrarToast('Aguarde o cálculo anterior terminar.', { tipo: 'aviso', duracao: 2000 });
-    return;
-  }
-
   const modoLivre =
     Boolean(evento.originalEvent?.shiftKey) ||
     ferramenta === 'livre' ||
     getCampo('perfilUi') === 'free';
 
-  await adicionarPonto(evento.latlng, modoLivre);
+  await enfileirarPonto(evento.latlng, modoLivre);
 });
 
 document.getElementById('btn-limpar')?.addEventListener('click', () => {
@@ -281,19 +277,27 @@ document.getElementById('btn-remover-imagem')?.addEventListener('click', () => {
 
 const btnExportarMenu = document.getElementById('btn-exportar-menu');
 const menuExportar = document.getElementById('menu-exportar');
+const exportResumo = document.getElementById('export-resumo');
+const inputNomeRota = document.getElementById('input-nome-rota');
 
-function posicionarMenuExportar() {
-  if (!menuExportar || !btnExportarMenu) return;
-  const rect = btnExportarMenu.getBoundingClientRect();
-  menuExportar.style.bottom = `${Math.max(12, window.innerHeight - rect.top + 10)}px`;
-  menuExportar.style.right = `${Math.max(12, window.innerWidth - rect.right)}px`;
+function atualizarResumoExport() {
+  const estado = getEstado();
+  if (inputNomeRota && estado.nomeRota) inputNomeRota.value = estado.nomeRota;
+  if (!exportResumo) return;
+  const m = calcularMetricasRota(estado.segmentosRota, estado.perfilRota);
+  if (m.distanciaM <= 0) {
+    exportResumo.textContent = 'Draw at least 2 points to export or share your route.';
+    return;
+  }
+  exportResumo.textContent = `${m.distanciaKm.toFixed(2)} km · ~${m.tempoEstimadoMin} min · ${m.curvas} turns · ${m.sobreposicaoPct}% overlap`;
 }
 
 function definirMenuExportar(aberto) {
   if (!menuExportar || !btnExportarMenu) return;
-  if (aberto) posicionarMenuExportar();
+  if (aberto) atualizarResumoExport();
   menuExportar.hidden = !aberto;
   btnExportarMenu.setAttribute('aria-expanded', String(aberto));
+  if (aberto) inputNomeRota?.focus();
 }
 
 btnExportarMenu?.addEventListener('click', (evento) => {
@@ -301,12 +305,16 @@ btnExportarMenu?.addEventListener('click', (evento) => {
   definirMenuExportar(Boolean(menuExportar?.hidden));
 });
 
-window.addEventListener('resize', () => {
-  if (menuExportar && !menuExportar.hidden) posicionarMenuExportar();
+document.getElementById('btn-fechar-exportar')?.addEventListener('click', () => {
+  definirMenuExportar(false);
 });
 
 document.addEventListener('click', (evento) => {
   if (!menuExportar || menuExportar.hidden) return;
+  if (evento.target === menuExportar) {
+    definirMenuExportar(false);
+    return;
+  }
   const clicouMenu = menuExportar.contains(evento.target);
   const clicouBotao = btnExportarMenu?.contains(evento.target);
   if (!clicouMenu && !clicouBotao) {
@@ -471,7 +479,7 @@ document.getElementById('btn-vetorizar-imagem')?.addEventListener('click', () =>
   img.src = urlImagemReferencia;
 });
 
-document.getElementById('btn-compartilhar')?.addEventListener('click', async () => {
+async function copiarLinkRota() {
   const link = gerarLinkCompartilhavel(getEstado());
   if (!link) {
     mostrarToast('Desenhe pelo menos 2 pontos para compartilhar.', {
@@ -496,7 +504,10 @@ document.getElementById('btn-compartilhar')?.addEventListener('click', async () 
     window.location.hash = link.split('#')[1] ?? '';
     mostrarToast('Link atualizado na barra de endereços.', { tipo: 'info', duracao: 2500 });
   }
-});
+}
+
+document.getElementById('btn-compartilhar')?.addEventListener('click', copiarLinkRota);
+document.getElementById('btn-compartilhar-modal')?.addEventListener('click', copiarLinkRota);
 
 inscreverContadorRequisicoes(atualizarContadorApi);
 

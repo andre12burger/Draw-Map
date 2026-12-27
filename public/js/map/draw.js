@@ -9,14 +9,89 @@
 import { commitEstado, desfazerUltimo, getEstado, refazerUltimo } from '../core/state.js';
 import { buscarRota, buscarRotaLote, obterPontoRua } from '../services/api.js';
 import { calcularDistanciaTotal, distanciaMetros } from './distance.js';
+import { getMap } from './map.js';
+import { obterSnapRecente } from './preview.js';
 import { redesenhar } from './render.js';
 import { definirStatus } from '../ui/stats.js';
 import { mostrarToast } from '../ui/toast.js';
 
 let ocupado = false;
+const filaPontos = [];
+let drenandoFila = false;
 
 export function estaOcupado() {
   return ocupado;
+}
+
+function removerCamadaSegura(camada) {
+  if (!camada) return;
+  try {
+    getMap().removeLayer(camada);
+  } catch {
+    // Em testes sem instância de mapa ativa, ignora remoção visual.
+  }
+}
+
+function limparFilaPendente() {
+  while (filaPontos.length > 0) {
+    const item = filaPontos.shift();
+    removerCamadaSegura(item.markerTmp);
+    removerCamadaSegura(item.lineTmp);
+  }
+}
+
+function criarCamadasOtimistas(clicado, modoLivre) {
+  if (typeof globalThis.L === 'undefined') return { markerTmp: null, lineTmp: null };
+
+  try {
+    const mapa = getMap();
+    const estado = getEstado();
+    const ultimoFila = filaPontos[filaPontos.length - 1]?.clicado ?? null;
+    const ultimoEstado =
+      estado.coordenadasNiveis.length > 0
+        ? estado.coordenadasNiveis[estado.coordenadasNiveis.length - 1]
+        : null;
+    const origem = ultimoFila ?? ultimoEstado;
+
+    const lineTmp = origem
+      ? L.polyline(
+          [
+            [origem.lat, origem.lng],
+            [clicado.lat, clicado.lng],
+          ],
+          {
+            color: modoLivre ? '#121716' : '#d9382e',
+            weight: 3,
+            opacity: 0.5,
+            dashArray: '6, 6',
+            interactive: false,
+            className: 'linha-otimista',
+          },
+        ).addTo(mapa)
+      : null;
+
+    const markerTmp = L.marker([clicado.lat, clicado.lng], {
+      icon: L.divIcon({
+        className: modoLivre
+          ? 'marcador-custom marcador-livre marcador-pendente'
+          : 'marcador-custom marcador-pendente',
+        iconSize: [12, 12],
+        iconAnchor: [6, 6],
+      }),
+      interactive: false,
+      keyboard: false,
+    }).addTo(mapa);
+
+    return { markerTmp, lineTmp };
+  } catch {
+    return { markerTmp: null, lineTmp: null };
+  }
+}
+
+async function resolverSnap(clicado) {
+  const recente = obterSnapRecente(clicado);
+  if (recente) return recente;
+  return obterPontoRua(clicado);
 }
 
 function iniciar(mensagem) {
@@ -78,7 +153,7 @@ export async function adicionarPonto(latlng, modoLivre = false) {
       let inicial = clicado;
 
       if (!modoLivre) {
-        const snap = await obterPontoRua(clicado);
+        const snap = await resolverSnap(clicado);
         if (!snap) {
           mostrarToast('Não foi possível encaixar o ponto em uma via próxima.', {
             tipo: 'erro',
@@ -218,7 +293,7 @@ export async function aoArrastarPonto(indice, latlng) {
     let novaPosicao = alvo;
 
     if (modo === 'rua') {
-      const snap = await obterPontoRua(alvo);
+      const snap = await resolverSnap(alvo);
       if (!snap) {
         mostrarToast('Não foi possível encaixar o ponto em uma via.', { tipo: 'erro' });
         redesenhar(getEstado());
@@ -340,7 +415,7 @@ export async function processarLoteLapis(pontosBrutos, modoLivre = false) {
     } else {
       let inicial = pontosFiltrados[0];
       if (!modoLivre) {
-        const snap = await obterPontoRua(inicial);
+        const snap = await resolverSnap(inicial);
         if (snap) inicial = snap;
       }
       coordenadas.push(inicial);
@@ -471,10 +546,52 @@ export async function importarRota(pontos) {
 }
 
 /**
+ * Enfileira cliques em `Points`/`Free` com feedback otimista imediato
+ * (marcador + linha tracejada provisória) e drenagem sequencial em fila FIFO.
+ * Evita que cliques rápidos sejam descartados por `ocupado`.
+ * @param {{lat:number,lng:number}} latlng
+ * @param {boolean} [modoLivre=false]
+ * @returns {Promise<boolean>}
+ */
+export async function enfileirarPonto(latlng, modoLivre = false) {
+  const clicado = normalizarLatLng(latlng);
+  if (!clicado) return false;
+
+  const { markerTmp, lineTmp } = criarCamadasOtimistas(clicado, modoLivre);
+  const item = { clicado, modoLivre, markerTmp, lineTmp };
+  filaPontos.push(item);
+
+  if (drenandoFila) return true;
+  drenandoFila = true;
+
+  let ultimoResultado = true;
+  try {
+    while (filaPontos.length > 0) {
+      const atual = filaPontos[0];
+      // Se outra operação longa (drag/lápis) estiver em curso, interrompe sem perder camadas.
+      if (ocupado) break;
+
+      filaPontos.shift();
+      try {
+        ultimoResultado = await adicionarPonto(atual.clicado, atual.modoLivre);
+      } finally {
+        removerCamadaSegura(atual.markerTmp);
+        removerCamadaSegura(atual.lineTmp);
+      }
+    }
+  } finally {
+    drenandoFila = false;
+  }
+
+  return ultimoResultado;
+}
+
+/**
  * Apaga a rota, mantendo a possibilidade de desfazer (Ctrl+Z).
  * @returns {boolean}
  */
 export function limparTudo() {
+  limparFilaPendente();
   if (ocupado) return false;
 
   const estado = getEstado();
@@ -493,6 +610,7 @@ export function limparTudo() {
  * @returns {Object|null} estado restaurado ou null.
  */
 export function desfazer() {
+  limparFilaPendente();
   if (ocupado) return null;
   return desfazerUltimo();
 }
@@ -501,6 +619,7 @@ export function desfazer() {
  * @returns {Object|null} estado refeito ou null.
  */
 export function refazer() {
+  limparFilaPendente();
   if (ocupado) return null;
   return refazerUltimo();
 }

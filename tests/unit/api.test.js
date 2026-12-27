@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buscarRota,
   getTotalRequisicoes,
+  limparCacheRotas,
   obterSnap,
   rotearPontos,
 } from '../../public/js/services/api.js';
@@ -28,6 +29,10 @@ const geojson = {
 };
 
 describe('services/api', () => {
+  beforeEach(() => {
+    limparCacheRotas();
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -149,6 +154,19 @@ describe('services/api', () => {
     const rota = await buscarRota({ lat: -32.03, lng: -52.1 }, { lat: -32.04, lng: -52.11 });
 
     expect(rota).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reutiliza cache LRU de pernas em buscarRota sem nova requisição', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respostaJson(geojson));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const primeira = await buscarRota({ lat: -32.03, lng: -52.1 }, { lat: -32.04, lng: -52.11 });
+    // Mutação no retorno não deve corromper a entrada em cache.
+    primeira[0][0] = 0;
+
+    const segunda = await buscarRota({ lat: -32.03, lng: -52.1 }, { lat: -32.04, lng: -52.11 });
+    expect(segunda[0][0]).toBe(-32.03);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

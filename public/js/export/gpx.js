@@ -143,10 +143,17 @@ export function inicializarExportacao() {
 
   if (inputNome) {
     inputNome.value = getCampo('nomeRota') || NOME_ROTA_PADRAO;
+    const sincronizarNome = () => {
+      const limpo = inputNome.value.trim();
+      if (limpo) {
+        atualizarEstado({ nomeRota: limpo }, { registrarHistorico: false, notificar: false });
+      }
+    };
+    inputNome.addEventListener('input', sincronizarNome);
     inputNome.addEventListener('change', () => {
       const nome = inputNome.value.trim() || NOME_ROTA_PADRAO;
       inputNome.value = nome;
-      atualizarEstado({ nomeRota: nome }, { registrarHistorico: false });
+      atualizarEstado({ nomeRota: nome }, { registrarHistorico: false, notificar: false });
     });
   }
 

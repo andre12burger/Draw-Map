@@ -50,6 +50,12 @@ const osrmFallbackUrl =
     ? 'https://routing.openstreetmap.de'
     : String(process.env.OSRM_FALLBACK_URL).trim();
 
+const overpassUrl = process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter';
+const overpassFallbackUrls = listaUrls(
+  process.env.OVERPASS_FALLBACK_URLS,
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.kumi.systems/api/interpreter',
+).filter((url) => url !== overpassUrl);
+
 const config = Object.freeze({
   versao: version,
   porta: inteiroPositivo(process.env.PORT, 3000),
@@ -60,7 +66,8 @@ const config = Object.freeze({
   brouterFallbackUrls: Object.freeze(brouterFallbackUrls),
   osrmFallbackUrl,
   nominatimUrl: process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org',
-  overpassUrl: process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter',
+  overpassUrl,
+  overpassFallbackUrls: Object.freeze(overpassFallbackUrls),
   upstreamTimeoutMs: inteiroPositivo(process.env.UPSTREAM_TIMEOUT_MS, 12_000),
   rateLimitWindowMs: inteiroPositivo(process.env.RATE_LIMIT_WINDOW_MS, 60_000),
   rateLimitMax: inteiroPositivo(process.env.RATE_LIMIT_MAX, 60),

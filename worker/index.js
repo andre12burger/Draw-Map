@@ -105,6 +105,7 @@ const cacheGeocode = new CacheTTL({ ttlMs: 24 * 60 * 60 * 1000, maxEntradas: 100
 const cacheBarreiras = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 100 });
 const cacheRuas = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 60 });
 const cooldownAte = new Map();
+const cooldownOverpassAte = new Map();
 
 function logJson(level, msg, fields = {}) {
   const payload = JSON.stringify({
@@ -174,6 +175,12 @@ function obterConfig(env = {}) {
       ? 'https://routing.openstreetmap.de'
       : String(env.OSRM_FALLBACK_URL).trim();
 
+  const overpassUrl = env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter';
+  const overpassFallbackUrls = listaUrls(
+    env.OVERPASS_FALLBACK_URLS,
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.kumi.systems/api/interpreter',
+  ).filter((url) => url !== overpassUrl);
+
   return {
     versao: VERSAO,
     ambiente: env.NODE_ENV || 'production',
@@ -182,7 +189,8 @@ function obterConfig(env = {}) {
     brouterFallbackUrls,
     osrmFallbackUrl,
     nominatimUrl: env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org',
-    overpassUrl: env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter',
+    overpassUrl,
+    overpassFallbackUrls,
     upstreamTimeoutMs: inteiroPositivo(env.UPSTREAM_TIMEOUT_MS, 12_000),
   };
 }
@@ -609,14 +617,14 @@ function extrairGeometrias(dados) {
   return linhas;
 }
 
-async function consultarOverpass(consulta, cfg, signal) {
+async function consultarEndpointOverpass(endpoint, consulta, timeoutMs, cfg, signal) {
   const sinalCombinado = signal
-    ? AbortSignal.any([AbortSignal.timeout(cfg.upstreamTimeoutMs), signal])
-    : AbortSignal.timeout(cfg.upstreamTimeoutMs);
+    ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal])
+    : AbortSignal.timeout(timeoutMs);
 
   let resposta;
   try {
-    resposta = await fetch(cfg.overpassUrl, {
+    resposta = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
@@ -626,6 +634,13 @@ async function consultarOverpass(consulta, cfg, signal) {
       signal: sinalCombinado,
     });
   } catch (erro) {
+    if (signal?.aborted) {
+      throw new ErroUpstream('Requisição cancelada pelo cliente.', {
+        status: 499,
+        cancelado: true,
+        causa: erro,
+      });
+    }
     const expirou = erro?.name === 'TimeoutError' || erro?.name === 'AbortError';
     throw new ErroUpstream(
       expirou ? 'Overpass API excedeu o tempo limite.' : 'Falha de rede ao acessar a Overpass API.',
@@ -652,6 +667,63 @@ async function consultarOverpass(consulta, cfg, signal) {
       causa: erro,
     });
   }
+}
+
+async function consultarOverpass(consulta, cfg, signal, contexto) {
+  const endpoints = [cfg.overpassUrl, ...cfg.overpassFallbackUrls].filter(Boolean);
+  const inicio = Date.now();
+  const saudaveis = [];
+  const emCooldown = [];
+  for (const ep of endpoints) {
+    if ((cooldownOverpassAte.get(ep) ?? 0) > inicio) emCooldown.push(ep);
+    else saudaveis.push(ep);
+  }
+  const fila = saudaveis.concat(emCooldown);
+  let ultimoErro = null;
+
+  for (let i = 0; i < fila.length; i += 1) {
+    if (signal?.aborted) {
+      throw new ErroUpstream('Requisição cancelada pelo cliente.', {
+        status: 499,
+        cancelado: true,
+      });
+    }
+    const endpoint = fila[i];
+    const restante = cfg.upstreamTimeoutMs - (Date.now() - inicio);
+    if (restante <= 0) {
+      throw ultimoErro ?? new ErroUpstream('Overpass API excedeu o tempo limite.', { status: 504 });
+    }
+    const temProximo = i < fila.length - 1;
+    const timeoutTentativa = temProximo ? Math.min(8_500, restante) : restante;
+
+    try {
+      const dados = await consultarEndpointOverpass(
+        endpoint,
+        consulta,
+        timeoutTentativa,
+        cfg,
+        signal,
+      );
+      cooldownOverpassAte.delete(endpoint);
+      return dados;
+    } catch (erro) {
+      if (erro instanceof ErroUpstream && erro.cancelado) throw erro;
+      ultimoErro = erro;
+      cooldownOverpassAte.set(endpoint, Date.now() + COOLDOWN_PROVEDOR_MS);
+      if (temProximo) {
+        logJson('warn', 'Overpass endpoint failed, trying fallback', {
+          context: contexto,
+          endpoint,
+          nextEndpoint: fila[i + 1],
+          status: erro instanceof ErroUpstream ? erro.status : 500,
+          upstream: erro instanceof ErroUpstream ? (erro.statusExterno ?? null) : null,
+          error: erro?.message ?? String(erro),
+        });
+      }
+    }
+  }
+
+  throw ultimoErro ?? new ErroUpstream('Overpass API indisponível no momento.', { status: 502 });
 }
 
 async function lerJsonLimitado(request) {
@@ -900,7 +972,8 @@ async function handleOverpass(url, request, cfg, tipo) {
       );out geom 400;`;
 
   try {
-    const dados = await consultarOverpass(query, cfg, request.signal);
+    const contexto = tipo === 'barriers' ? 'barreiras Overpass' : 'ruas Overpass';
+    const dados = await consultarOverpass(query, cfg, request.signal, contexto);
     const resposta = { [tipo]: extrairGeometrias(dados) };
     cache.set(validacao.bbox, resposta);
     return respostaJson(resposta, 200, {
@@ -908,6 +981,7 @@ async function handleOverpass(url, request, cfg, tipo) {
       'Cache-Control': 'public, max-age=1800',
     });
   } catch (erro) {
+    if (erro instanceof ErroUpstream && erro.cancelado) return new Response(null, { status: 499 });
     return respostaErroUpstream(erro, tipo === 'barriers' ? 'barreiras Overpass' : 'ruas Overpass');
   }
 }
@@ -919,6 +993,7 @@ export function resetarCachesWorker() {
   cacheBarreiras.entradas.clear();
   cacheRuas.entradas.clear();
   cooldownAte.clear();
+  cooldownOverpassAte.clear();
 }
 
 export default {

@@ -16,7 +16,7 @@
 
 import { getCampo } from '../core/state.js';
 import { getMap, obterEstilosDinamicos } from './map.js';
-import { adicionarPonto, estaOcupado, processarLoteLapis } from './draw.js';
+import { estaOcupado, enfileirarPonto, processarLoteLapis } from './draw.js';
 import { douglasPeucker, haversine, reconstruirAlcas, resample, totalLength } from '../core/geo.js';
 import { rotearPontos } from '../services/api.js';
 import { ehCampoEditavel } from '../core/utils.js';
@@ -427,7 +427,7 @@ async function finalizarDesenho() {
     if (!ponto) return;
     // Clique simples = um waypoint (com snap para a via), não um traço.
     const modoLivre = getCampo('perfilUi') === 'free';
-    await adicionarPonto({ lat: ponto.lat, lng: ponto.lng }, modoLivre);
+    await enfileirarPonto({ lat: ponto.lat, lng: ponto.lng }, modoLivre);
     return;
   }
 

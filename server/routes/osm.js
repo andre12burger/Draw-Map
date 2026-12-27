@@ -10,10 +10,13 @@
 const express = require('express');
 const config = require('../config');
 const CacheTTL = require('../lib/cache');
+const logger = require('../lib/logger');
 const { ErroUpstream, asyncHandler, responderErroUpstream } = require('../lib/http');
 
 const MAX_BBOX_GRAUS = 0.25;
 const TIMEOUT_OVERPASS_MS = config.upstreamTimeoutMs;
+const TIMEOUT_OVERPASS_COM_FALLBACK_MS = 4_500;
+const COOLDOWN_OVERPASS_MS = 60_000;
 
 const cacheBarreiras = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 100 });
 const cacheRuas = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 60 });
@@ -50,17 +53,27 @@ function validarBbox(query) {
   };
 }
 
-async function consultarOverpass(consulta) {
+function ordenarEndpoints(urls, cooldownAte, agora) {
+  const saudaveis = [];
+  const emCooldown = [];
+  for (const url of urls) {
+    if ((cooldownAte.get(url) ?? 0) > agora) emCooldown.push(url);
+    else saudaveis.push(url);
+  }
+  return saudaveis.concat(emCooldown);
+}
+
+async function consultarEndpointOverpass(endpoint, consulta, timeoutMs) {
   let resposta;
   try {
-    resposta = await fetch(config.overpassUrl, {
+    resposta = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
         'User-Agent': config.userAgent,
       },
       body: new URLSearchParams({ data: consulta }).toString(),
-      signal: AbortSignal.timeout(TIMEOUT_OVERPASS_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (erro) {
     const expirou = erro?.name === 'TimeoutError' || erro?.name === 'AbortError';
@@ -91,6 +104,45 @@ async function consultarOverpass(consulta) {
   }
 }
 
+async function consultarOverpass(consulta, endpoints, cooldownAte, contexto) {
+  const inicio = Date.now();
+  const fila = ordenarEndpoints(endpoints, cooldownAte, inicio);
+  let ultimoErro = null;
+
+  for (let i = 0; i < fila.length; i += 1) {
+    const endpoint = fila[i];
+    const restante = TIMEOUT_OVERPASS_MS - (Date.now() - inicio);
+    if (restante <= 0) {
+      throw ultimoErro ?? new ErroUpstream('Overpass API excedeu o tempo limite.', { status: 504 });
+    }
+    const temProximo = i < fila.length - 1;
+    const timeoutTentativa = temProximo
+      ? Math.min(TIMEOUT_OVERPASS_COM_FALLBACK_MS, restante)
+      : restante;
+
+    try {
+      const dados = await consultarEndpointOverpass(endpoint, consulta, timeoutTentativa);
+      cooldownAte.delete(endpoint);
+      return dados;
+    } catch (erro) {
+      ultimoErro = erro;
+      cooldownAte.set(endpoint, Date.now() + COOLDOWN_OVERPASS_MS);
+      if (temProximo) {
+        logger.warn('Overpass endpoint failed, trying fallback', {
+          context: contexto,
+          endpoint,
+          nextEndpoint: fila[i + 1],
+          status: erro instanceof ErroUpstream ? erro.status : 500,
+          upstream: erro instanceof ErroUpstream ? (erro.statusExterno ?? null) : null,
+          error: erro.message,
+        });
+      }
+    }
+  }
+
+  throw ultimoErro ?? new ErroUpstream('Overpass API indisponível no momento.', { status: 502 });
+}
+
 function extrairGeometrias(dados) {
   const elementos = Array.isArray(dados?.elements) ? dados.elements : [];
   const linhas = [];
@@ -117,6 +169,8 @@ function extrairGeometrias(dados) {
 
 function criarRotasOsm() {
   const router = express.Router();
+  const endpoints = [config.overpassUrl, ...(config.overpassFallbackUrls || [])].filter(Boolean);
+  const cooldownAte = new Map();
 
   router.get(
     '/barriers',
@@ -134,7 +188,7 @@ function criarRotasOsm() {
       );out geom 250;`;
 
       try {
-        const dados = await consultarOverpass(query);
+        const dados = await consultarOverpass(query, endpoints, cooldownAte, 'barreiras Overpass');
         const resposta = { barriers: extrairGeometrias(dados) };
         cacheBarreiras.set(validacao.bbox, resposta);
         return res
@@ -161,7 +215,7 @@ function criarRotasOsm() {
       );out geom 400;`;
 
       try {
-        const dados = await consultarOverpass(query);
+        const dados = await consultarOverpass(query, endpoints, cooldownAte, 'ruas Overpass');
         const resposta = { roads: extrairGeometrias(dados) };
         cacheRuas.set(validacao.bbox, resposta);
         return res

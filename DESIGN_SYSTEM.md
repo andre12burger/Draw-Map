@@ -102,6 +102,8 @@ Somente múltiplos de `4px`: `4`, `8`, `12`, `16`, `20`, `24`.
 3. **Nomenclatura clara:**
    - Evitar jargão técnico de dev (`Inspector`, `Pop last`, `Requests` em destaque).
    - Usar verbos diretos e curtos: `Route`, `Shapes`, `Remove last`, `Reverse`, `Close loop`, `Export`, `Try Heart`.
+   - **Modal `Share & Export`:** concentra o campo `Route name`, resumo rápido da rota (distância, tempo, curvas, overlap), link compartilhável e os formatos (`GPX`, `TCX`, `GeoJSON`, `PNG Card`) — liberando espaço vertical na sidebar principal (padrão RouteDoodle / Ride with GPS).
+   - **Guia ao vivo em `Points`:** exibir linha tracejada provisória entre o último ponto e o cursor, além de marcador otimista imediato enquanto a rota é calculada em fila.
 4. **Ícones:**
    - Todos os ícones em `public/index.html` e componentes dinâmicos usam `class="icone"` (`16×16px` padrão, `stroke="currentColor"`, `stroke-width="1.75"`, `aria-hidden="true"`).
    - Botões somente com ícone **sempre** têm `aria-label` e `title` claros.

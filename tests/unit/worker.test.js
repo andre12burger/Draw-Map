@@ -159,6 +159,44 @@ describe('worker/index (Cloudflare Workers)', () => {
     expect(limited.status).toBe(503);
   });
 
+  it('faz failover em /api/roads quando o primeiro endpoint Overpass retorna 521', async () => {
+    const chamadas = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        const u = String(url);
+        chamadas.push(u);
+        if (u.includes('overpass-api.de')) return new Response('down', { status: 521 });
+        return new Response(
+          JSON.stringify({
+            elements: [
+              {
+                type: 'way',
+                tags: { highway: 'residential' },
+                geometry: [
+                  { lat: -32.04, lon: -52.11 },
+                  { lat: -32.041, lon: -52.111 },
+                ],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+
+    const r = await worker.fetch(
+      new Request(
+        'https://draw-map.example/api/roads?south=-32.05&west=-52.13&north=-32.04&east=-52.12',
+      ),
+    );
+    expect(r.status).toBe(200);
+    expect((await r.json()).roads).toHaveLength(1);
+    expect(chamadas).toHaveLength(2);
+    expect(chamadas[0]).toContain('overpass-api.de');
+    expect(chamadas[1]).toContain('maps.mail.ru');
+  });
+
   it('repassa Retry-After em /api/roads quando Overpass retorna 429 e devolve 404 para rotas inexistentes', async () => {
     vi.stubGlobal(
       'fetch',

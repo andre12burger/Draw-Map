@@ -82,7 +82,8 @@ export function calcularMetricasRota(segmentosRota, perfilRota = 'bike') {
   const celulasCurva = new Set();
   const indicesCurvas = [];
 
-  visitadas.add(chaveCelula(pontos[0]));
+  const precisaoOverlap = LIMIAR_OVERLAP_M / 111_320;
+  visitadas.add(chaveCelula(pontos[0], precisaoOverlap));
 
   for (let i = 1; i < pontos.length; i += 1) {
     const anterior = pontos[i - 1];
@@ -95,7 +96,7 @@ export function calcularMetricasRota(segmentosRota, perfilRota = 'bike') {
       if (ganho > 0) ganhoElevacaoM += ganho;
     }
 
-    const chave = chaveCelula(atual, LIMIAR_OVERLAP_M / 111_320);
+    const chave = chaveCelula(atual, precisaoOverlap);
     if (visitadas.has(chave)) {
       distanciaSobrepostaM += dist;
     } else {

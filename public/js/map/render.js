@@ -94,20 +94,78 @@ function removerCamadas() {
   marcadoresKm = [];
 }
 
+function ehAppendPuro(anterior, atual) {
+  if (!anterior || !atual) return false;
+  const coordsAnt = Array.isArray(anterior.coordenadasNiveis) ? anterior.coordenadasNiveis : [];
+  const coordsAtu = Array.isArray(atual.coordenadasNiveis) ? atual.coordenadasNiveis : [];
+  if (coordsAtu.length !== coordsAnt.length + 1) return false;
+  if (camadasMarcadores.length !== coordsAnt.length) return false;
+
+  const modosAnt = Array.isArray(anterior.modosTraco) ? anterior.modosTraco : [];
+  const modosAtu = Array.isArray(atual.modosTraco) ? atual.modosTraco : [];
+
+  for (let i = 0; i < coordsAnt.length; i += 1) {
+    if (
+      coordsAnt[i].lat !== coordsAtu[i].lat ||
+      coordsAnt[i].lng !== coordsAtu[i].lng ||
+      (modosAnt[i] || 'rua') !== (modosAtu[i] || 'rua')
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm) {
+  const mapa = getMap();
+  marcadoresKm.forEach((marcador) => mapa.removeLayer(marcador));
+  marcadoresKm = [];
+
+  for (const marcador of calcularMarcadoresKm(segmentos)) {
+    const icone = criarIconeKm(marcador.km, tamanhoMarcador, tamanhoFonteKm);
+    const camada = L.marker([marcador.lat, marcador.lng], {
+      icon: icone,
+      interactive: false,
+      keyboard: false,
+    }).addTo(mapa);
+    camada._km = marcador.km;
+    marcadoresKm.push(camada);
+  }
+}
+
 /**
- * Reconstrói todas as camadas a partir do estado.
+ * Atualiza as camadas do mapa a partir do estado. Quando detecta um append
+ * simples de 1 ponto, adiciona apenas o novo marcador e trecho (O(1)) em vez
+ * de destruir e recriar todo o DOM.
  * @param {Object} estado
  */
 export function redesenhar(estado) {
   if (!estado) return;
 
-  ultimoEstado = estado;
-  removerCamadas();
-
   const { pesoLinha, tamanhoMarcador, tamanhoFonteKm } = obterEstilosDinamicos();
   const coordenadas = Array.isArray(estado.coordenadasNiveis) ? estado.coordenadasNiveis : [];
   const segmentos = Array.isArray(estado.segmentosRota) ? estado.segmentosRota : [];
   const modos = Array.isArray(estado.modosTraco) ? estado.modosTraco : [];
+
+  if (ehAppendPuro(ultimoEstado, estado)) {
+    const indice = coordenadas.length - 1;
+    camadasMarcadores.push(
+      criarMarcador(coordenadas[indice], modos[indice] || 'rua', indice, tamanhoMarcador),
+    );
+    const segmento = segmentos[indice];
+    if (indice > 0 && Array.isArray(segmento) && segmento.length >= 2) {
+      camadasLinhas[indice] = criarLinha(segmento, modos[indice] || 'rua', indice, pesoLinha);
+    } else {
+      camadasLinhas[indice] = null;
+    }
+    atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm);
+    ultimoEstado = estado;
+    atualizarEstatisticas(estado);
+    return;
+  }
+
+  ultimoEstado = estado;
+  removerCamadas();
 
   camadasLinhas = new Array(coordenadas.length).fill(null);
 
@@ -124,17 +182,7 @@ export function redesenhar(estado) {
     camadasLinhas[indice] = criarLinha(segmento, modos[indice] || 'rua', indice, pesoLinha);
   });
 
-  for (const marcador of calcularMarcadoresKm(segmentos)) {
-    const icone = criarIconeKm(marcador.km, tamanhoMarcador, tamanhoFonteKm);
-    const camada = L.marker([marcador.lat, marcador.lng], {
-      icon: icone,
-      interactive: false,
-      keyboard: false,
-    }).addTo(getMap());
-    camada._km = marcador.km;
-    marcadoresKm.push(camada);
-  }
-
+  atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm);
   atualizarEstatisticas(estado);
 }
 

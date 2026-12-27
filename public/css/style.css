@@ -1120,20 +1120,53 @@ input {
 }
 
 /* ==========================================================================
-   Export Popover Menu (fixed, unclipped)
+   Share & Export Modal (unified, unclipped)
    ========================================================================== */
-.menu-exportar {
+.modal-exportar-backdrop {
   position: fixed;
+  inset: 0;
   z-index: var(--z-popover);
-  min-width: 224px;
-  padding: var(--space-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: rgba(18, 23, 22, 0.28);
+}
+
+.modal-exportar-backdrop[hidden] {
+  display: none;
+}
+
+.menu-exportar {
+  width: min(100%, 400px);
+  padding: var(--space-4);
   background: var(--surface-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-3);
+}
+
+.menu-exportar__cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.export-resumo {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-exportar__grade {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
 }
 
 .menu-exportar__item {
@@ -1141,18 +1174,21 @@ input {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1px;
+  gap: 2px;
   padding: var(--space-2) var(--space-3);
-  border: 0;
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: transparent;
+  background: var(--surface-subtle);
   text-align: left;
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
 }
 
 .menu-exportar__item:hover {
-  background: var(--surface-subtle);
+  background: var(--surface-active);
+  border-color: var(--border-strong);
 }
 
 .menu-exportar__titulo {
@@ -1180,6 +1216,11 @@ input {
 
 .marcador-livre {
   border-color: var(--ink);
+}
+
+.marcador-pendente {
+  opacity: 0.6;
+  border-style: dashed;
 }
 
 .marcador-km {

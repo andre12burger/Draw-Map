@@ -19,6 +19,7 @@ import {
   aoArrastarPonto,
   aoInserirPonto,
   desfazer,
+  enfileirarPonto,
   estaOcupado,
   importarRota,
   limparTudo,
@@ -198,6 +199,30 @@ describe('draw — arrasto, lote e limpeza', () => {
 
     const restaurado = desfazer();
     expect(restaurado.coordenadasNiveis).toHaveLength(2);
+  });
+
+  it('enfileira cliques rápidos em fila FIFO sem descartar pontos', async () => {
+    const p3 = { lat: -32.05, lng: -52.25 };
+    let resolverPrimeira;
+    buscarRota
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolverPrimeira = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(rota(p2, p3));
+
+    await adicionarPonto(p1, false);
+    const primeira = enfileirarPonto(p2, false);
+    const segunda = enfileirarPonto(p3, false);
+
+    resolverPrimeira(rota(p1, p2));
+    await Promise.all([primeira, segunda]);
+
+    const estado = getEstado();
+    expect(estado.coordenadasNiveis).toHaveLength(3);
+    expect(estado.segmentosRota).toHaveLength(3);
+    expect(estaOcupado()).toBe(false);
   });
 
   it('bloqueia operações concorrentes', async () => {
