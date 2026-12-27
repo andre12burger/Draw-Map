@@ -20,6 +20,7 @@ async function pedir(caminho) {
   return {
     status: resposta.status,
     cache: resposta.headers.get('x-cache'),
+    retryAfter: resposta.headers.get('retry-after'),
     corpo: await resposta.json(),
   };
 }
@@ -29,7 +30,15 @@ beforeAll(async () => {
     chamadasUpstream += 1;
 
     if (modoUpstream === '429') {
-      return { ok: false, status: 429, text: async () => 'Too Many Requests' };
+      return {
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'retry-after': '3' }),
+        text: async () => 'Too Many Requests',
+      };
+    }
+    if (modoUpstream === 'rede') {
+      throw new TypeError('fetch failed');
     }
     if (modoUpstream === 'timeout') {
       const erro = new Error('The operation was aborted due to timeout');
@@ -116,10 +125,17 @@ describe('GET /api/barriers e GET /api/roads', () => {
     expect(chamadasUpstream).toBe(1);
   });
 
-  it('mapeia 429 do Overpass para 503', async () => {
+  it('mapeia 429 do Overpass para 503 e repassa Retry-After', async () => {
     modoUpstream = '429';
     const r = await pedir('/api/roads?south=-32.0600&west=-52.1300&north=-32.0500&east=-52.1200');
     expect(r.status).toBe(503);
+    expect(r.retryAfter).toBe('3');
+  });
+
+  it('mapeia falha de rede genérica para 502', async () => {
+    modoUpstream = 'rede';
+    const r = await pedir('/api/roads?south=-32.0900&west=-52.1600&north=-32.0800&east=-52.1500');
+    expect(r.status).toBe(502);
   });
 
   it('mapeia TimeoutError para 504', async () => {

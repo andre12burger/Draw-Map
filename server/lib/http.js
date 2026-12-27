@@ -10,11 +10,15 @@ const config = require('../config');
 const logger = require('./logger');
 
 class ErroUpstream extends Error {
-  constructor(mensagem, { status = 502, statusExterno = null, causa = null } = {}) {
+  constructor(
+    mensagem,
+    { status = 502, statusExterno = null, retryAfter = null, causa = null } = {},
+  ) {
     super(mensagem);
     this.name = 'ErroUpstream';
     this.status = status;
     this.statusExterno = statusExterno;
+    this.retryAfter = retryAfter;
     this.causa = causa;
   }
 }
@@ -97,6 +101,9 @@ function responderErroUpstream(res, erro, contexto) {
   const corpo = { erro: erro.message || 'Erro interno.' };
   if (erro instanceof ErroUpstream && erro.statusExterno) {
     corpo.upstream = erro.statusExterno;
+  }
+  if (erro instanceof ErroUpstream && erro.retryAfter) {
+    res.set('Retry-After', String(erro.retryAfter));
   }
 
   res.status(status).json(corpo);

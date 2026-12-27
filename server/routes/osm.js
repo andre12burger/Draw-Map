@@ -71,9 +71,12 @@ async function consultarOverpass(consulta) {
   }
 
   if (!resposta.ok) {
+    const retryAfter =
+      resposta.status === 429 ? (resposta.headers?.get?.('retry-after') ?? null) : null;
     throw new ErroUpstream('Overpass API indisponível no momento.', {
       status: resposta.status === 429 ? 503 : 502,
       statusExterno: resposta.status,
+      retryAfter,
     });
   }
 

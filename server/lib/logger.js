@@ -10,12 +10,13 @@
 function emit(level, msg, meta = {}) {
   if (level === 'info' && process.env.NODE_ENV === 'test') return;
 
+  const safeMeta = meta && typeof meta === 'object' ? meta : {};
   const entry = {
+    ...safeMeta,
     ts: new Date().toISOString(),
     level,
     service: 'draw-map',
     msg,
-    ...meta,
   };
 
   const linha = `${JSON.stringify(entry)}\n`;
