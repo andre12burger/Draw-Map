@@ -18,18 +18,15 @@ function container() {
 
 /**
  * @param {string} mensagem
- * @param {{tipo?:'info'|'sucesso'|'aviso'|'erro', duracao?:number}} [opcoes]
+ * @param {{tipo?:'info'|'sucesso'|'aviso'|'erro', duracao?:number, acao?:{rotulo:string, onClick:()=>void}|null}} [opcoes]
  */
-export function mostrarToast(mensagem, { tipo = 'info', duracao = 4000 } = {}) {
+export function mostrarToast(mensagem, { tipo = 'info', duracao = 4000, acao = null } = {}) {
   const texto = String(mensagem || '').trim();
   if (!texto) return;
 
   const toast = document.createElement('div');
   toast.className = `toast toast--${tipo}`;
   toast.setAttribute('role', tipo === 'erro' ? 'alert' : 'status');
-  toast.textContent = texto;
-
-  container().appendChild(toast);
 
   const remover = () => {
     toast.classList.add('toast--saindo');
@@ -37,6 +34,28 @@ export function mostrarToast(mensagem, { tipo = 'info', duracao = 4000 } = {}) {
   };
 
   const temporizador = setTimeout(remover, Math.max(1500, duracao));
+
+  if (acao?.rotulo && typeof acao.onClick === 'function') {
+    toast.classList.add('toast--com-acao');
+    const span = document.createElement('span');
+    span.textContent = texto;
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = 'toast__acao';
+    botao.textContent = acao.rotulo;
+    botao.addEventListener('click', (evento) => {
+      evento.stopPropagation();
+      clearTimeout(temporizador);
+      remover();
+      acao.onClick();
+    });
+    toast.append(span, botao);
+  } else {
+    toast.textContent = texto;
+  }
+
+  container().appendChild(toast);
+
   toast.addEventListener('click', () => {
     clearTimeout(temporizador);
     remover();

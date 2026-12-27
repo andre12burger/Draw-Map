@@ -23,6 +23,7 @@ import {
   abrirEstudioForma,
   ajustarForma,
   alinharFormaAGrade,
+  aplicarFormaPersonalizada,
   aplicarTextoComoForma,
   atualizarAlvo,
   calcularWaypointsDaForma,
@@ -249,5 +250,30 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
     expect(angulo).toBeGreaterThanOrEqual(25);
     expect(angulo).toBeLessThanOrEqual(28);
     expect(getForma('forma-ativa').rotation).toBe(angulo);
+  });
+
+  it('aplicarFormaPersonalizada ativa a forma enviada em vez da estrela padrão', () => {
+    const formaCustom = {
+      id: 'svg-custom-triangulo',
+      name: 'Custom Triangle',
+      type: 'polygon',
+      closed: true,
+      aspectRatio: 1,
+      points: [
+        [0.5, 0.1],
+        [0.9, 0.9],
+        [0.1, 0.9],
+        [0.5, 0.1],
+      ],
+    };
+
+    const ok = aplicarFormaPersonalizada(formaCustom, 'Custom imported');
+    expect(ok).toBe(true);
+    abrirEstudioForma();
+
+    const ativa = getForma('forma-ativa');
+    expect(ativa).not.toBeNull();
+    expect(ativa.shape.id).toBe('svg-custom-triangulo');
+    expect(document.getElementById('forma-resumo').textContent).toContain('Custom Triangle');
   });
 });

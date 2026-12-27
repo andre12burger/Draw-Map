@@ -1,20 +1,37 @@
-node_modules/
-.cline-home/
-repomix-output.xml
+# Segredos e estado local
 .env
 .env.*
 !.env.example
+.firebaserc
+*.local
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
 
+# Lixo de agentes / ferramentas de contexto IA
+repomix-output.*
+.cline-home/
+.aider*
+.claude/settings.local.json
+.cursor/*.local.*
+
+# Dependências, testes e caches
+node_modules/
 coverage/
 test-results/
 playwright-report/
 blob-report/
 .playwright/
 
+# Sistema e logs
 .DS_Store
 Thumbs.db
 *.log
 npm-debug.log*
 
+# Editores
 .vscode/
 .idea/

@@ -69,6 +69,22 @@ async function mockApiRota(page) {
     }),
   );
 
+  await page.route('**/api/roads**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ roads: [] }),
+    }),
+  );
+
+  await page.route('**/api/barriers**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ barriers: [] }),
+    }),
+  );
+
   // PNG 1×1 transparente: evita requisições externas e erros de console.
   const pngTransparente = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lKsH2QAAAABJRU5ErkJggg==',
@@ -123,6 +139,8 @@ test('adiciona dois pontos, calcula distância e desfaz com Ctrl+Z', async ({ pa
 
 test('persiste a rota após recarregar a página', async ({ page }) => {
   await clicarNoMapa(page, 0.35, 0.45);
+  await expect(page.locator('#contador-pontos')).toHaveText('1');
+
   await clicarNoMapa(page, 0.45, 0.55);
   await expect(page.locator('#contador-pontos')).toHaveText('2');
 
@@ -134,9 +152,12 @@ test('persiste a rota após recarregar a página', async ({ page }) => {
 
 test('exporta GPX 1.1 com os pontos desenhados', async ({ page }) => {
   await clicarNoMapa(page, 0.35, 0.45);
+  await expect(page.locator('#contador-pontos')).toHaveText('1');
+
   await clicarNoMapa(page, 0.45, 0.55);
   await expect(page.locator('#contador-pontos')).toHaveText('2');
 
+  await page.locator('#btn-exportar-menu').click();
   const downloadPromise = page.waitForEvent('download');
   await page.locator('#btn-exportar').click();
   const download = await downloadPromise;
@@ -217,7 +238,7 @@ test('Shape faz Auto-Fit nas ruas e “Use this route” alimenta o GPX', async 
   expect(pedidos.length).toBeGreaterThan(0);
   expect(pedidos.at(-1).points.length).toBeGreaterThanOrEqual(6);
   expect(pedidos.at(-1).points.length).toBeLessThanOrEqual(25);
-  expect(pedidos.at(-1).profile).toBe('bike');
+  expect(pedidos.at(-1).profile).toBe('foot');
 
   await page.locator('[data-forma="hexagono"]').click();
   await expect(page.locator('[data-forma="hexagono"]')).toHaveAttribute('aria-pressed', 'true');
@@ -231,6 +252,7 @@ test('Shape faz Auto-Fit nas ruas e “Use this route” alimenta o GPX', async 
   await expect(page.locator('#contador-pontos')).toHaveText('2');
   expect(Number(await page.locator('#distancia-total').textContent())).toBeGreaterThan(0);
 
+  await page.locator('#btn-exportar-menu').click();
   const downloadPromise = page.waitForEvent('download');
   await page.locator('#btn-exportar').click();
   const download = await downloadPromise;
@@ -238,4 +260,35 @@ test('Shape faz Auto-Fit nas ruas e “Use this route” alimenta o GPX', async 
 
   expect(conteudo).toContain('<gpx version="1.1"');
   expect(conteudo.match(/<trkpt /g).length).toBeGreaterThanOrEqual(2);
+});
+
+test('recolhe e expande o painel lateral pelo botão toggle', async ({ page }) => {
+  const painel = page.locator('#painel-contexto');
+  const toggle = page.locator('#btn-toggle-painel');
+
+  await expect(painel).not.toHaveClass(/recolhido/);
+  await toggle.click();
+  await expect(painel).toHaveClass(/recolhido/);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+  await toggle.click();
+  await expect(painel).not.toHaveClass(/recolhido/);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('Clear All exibe toast com botão Undo que restaura o desenho', async ({ page }) => {
+  await clicarNoMapa(page, 0.35, 0.45);
+  await expect(page.locator('#contador-pontos')).toHaveText('1');
+
+  await clicarNoMapa(page, 0.45, 0.55);
+  await expect(page.locator('#contador-pontos')).toHaveText('2');
+
+  await page.locator('#btn-limpar').click();
+  await expect(page.locator('#contador-pontos')).toHaveText('0');
+
+  const btnUndo = page.locator('.toast__acao', { hasText: 'Undo' });
+  await expect(btnUndo).toBeVisible();
+  await btnUndo.click();
+
+  await expect(page.locator('#contador-pontos')).toHaveText('2');
 });

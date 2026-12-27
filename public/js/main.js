@@ -29,7 +29,11 @@ import {
   removerUltimoPonto,
 } from './map/draw.js';
 import { inicializarPencil } from './map/pencil.js';
-import { inicializarEstudioForma, selecionarForma } from './map/shape-studio.js';
+import {
+  aplicarFormaPersonalizada,
+  inicializarEstudioForma,
+  selecionarForma,
+} from './map/shape-studio.js';
 import {
   definirOpacidade,
   inicializarImagemReferencia,
@@ -44,7 +48,6 @@ import { baixarGeoJSON, baixarTCX } from './export/formats.js';
 import { baixarPNG } from './export/png.js';
 import { extrairContornoBinario } from './core/image-tracer.js';
 import { importarFormaSvg } from './core/svg-parser.js';
-import { registrarForma } from './map/shapes.js';
 import { definirPerfilRotaApi, inscreverContadorRequisicoes } from './services/api.js';
 import { atualizarContadorApi } from './ui/stats.js';
 import { configurarTratamentoGlobal, mostrarToast } from './ui/toast.js';
@@ -95,7 +98,22 @@ mapa.on('click', async (evento) => {
 
 document.getElementById('btn-limpar')?.addEventListener('click', () => {
   if (limparTudo()) {
-    mostrarToast('Desenho apagado. Use Ctrl+Z para desfazer.', { tipo: 'info' });
+    mostrarToast('Desenho apagado.', {
+      tipo: 'info',
+      duracao: 6000,
+      acao: {
+        rotulo: 'Undo',
+        onClick: () => {
+          if (estaOcupado()) {
+            mostrarToast('Aguarde o cálculo atual antes de desfazer.', { tipo: 'aviso' });
+            return;
+          }
+          if (desfazer()) {
+            mostrarToast('Desenho restaurado.', { tipo: 'sucesso', duracao: 1800 });
+          }
+        },
+      },
+    });
   } else if (!estaOcupado()) {
     mostrarToast('Não há nada para apagar.', { tipo: 'aviso', duracao: 2000 });
   }
@@ -212,9 +230,9 @@ inputImagem?.addEventListener('change', () => {
         mostrarToast('SVG inválido ou sem caminhos suportados.', { tipo: 'aviso' });
         return;
       }
-      registrarForma(formaSvg.id, formaSvg);
+      aplicarFormaPersonalizada(formaSvg, 'SVG importado como molde!');
       definirFerramenta('forma');
-      mostrarToast('SVG importado como molde!', { tipo: 'sucesso', duracao: 2500 });
+      definirPainelAberto(true);
     };
     leitor.readAsText(arquivo);
     inputImagem.value = '';
@@ -348,15 +366,33 @@ document.querySelectorAll('[data-mapa]').forEach((botao) => {
 });
 
 document.getElementById('btn-camada-ruas')?.addEventListener('click', async (evento) => {
-  const ativo = await alternarCamadaRuas();
-  evento.currentTarget.classList.toggle('ativo', ativo);
-  evento.currentTarget.setAttribute('aria-pressed', String(ativo));
+  const botao = evento.currentTarget;
+  if (botao.disabled) return;
+  botao.disabled = true;
+  botao.setAttribute('aria-busy', 'true');
+  try {
+    const ativo = await alternarCamadaRuas();
+    botao.classList.toggle('ativo', ativo);
+    botao.setAttribute('aria-pressed', String(ativo));
+  } finally {
+    botao.disabled = false;
+    botao.setAttribute('aria-busy', 'false');
+  }
 });
 
 document.getElementById('btn-camada-barreiras')?.addEventListener('click', async (evento) => {
-  const ativo = await alternarCamadaBarreiras();
-  evento.currentTarget.classList.toggle('ativo', ativo);
-  evento.currentTarget.setAttribute('aria-pressed', String(ativo));
+  const botao = evento.currentTarget;
+  if (botao.disabled) return;
+  botao.disabled = true;
+  botao.setAttribute('aria-busy', 'true');
+  try {
+    const ativo = await alternarCamadaBarreiras();
+    botao.classList.toggle('ativo', ativo);
+    botao.setAttribute('aria-pressed', String(ativo));
+  } finally {
+    botao.disabled = false;
+    botao.setAttribute('aria-busy', 'false');
+  }
 });
 
 // --- Edição avançada de rota & onboarding ------------------------------------
@@ -409,7 +445,7 @@ document.getElementById('btn-vetorizar-imagem')?.addEventListener('click', () =>
 
   const img = new Image();
   img.onload = () => {
-    const tamanhoMax = 96;
+    const tamanhoMax = 160;
     const escala = Math.min(1, tamanhoMax / Math.max(img.width || 1, img.height || 1));
     const largura = Math.max(8, Math.round((img.width || 64) * escala));
     const altura = Math.max(8, Math.round((img.height || 64) * escala));
@@ -427,12 +463,9 @@ document.getElementById('btn-vetorizar-imagem')?.addEventListener('click', () =>
       return;
     }
 
-    registrarForma(forma.id, forma);
+    aplicarFormaPersonalizada(forma, 'Silhueta vetorizada! Ajuste o molde no mapa.');
     definirFerramenta('forma');
-    mostrarToast('Silhueta vetorizada! Ajuste o molde no mapa.', {
-      tipo: 'sucesso',
-      duracao: 2500,
-    });
+    definirPainelAberto(true);
   };
   img.onerror = () => mostrarToast('Erro ao ler imagem para vetorização.', { tipo: 'erro' });
   img.src = urlImagemReferencia;

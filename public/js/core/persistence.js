@@ -150,7 +150,7 @@ export function salvarEstado(estado) {
     window.localStorage.setItem(CHAVE_ESTADO, JSON.stringify(extrairPersistivel(estado)));
     return true;
   } catch (erro) {
-    console.error('❌ Erro ao salvar estado:', erro);
+    console.error('Erro ao salvar estado:', erro);
     window.dispatchEvent(
       new CustomEvent('app:storage-error', {
         detail: { mensagem: 'Não foi possível salvar o progresso no navegador.', erro },
@@ -169,7 +169,7 @@ export function carregarEstado() {
     if (!salvo) return null;
     return sanitizarEstado(JSON.parse(salvo));
   } catch (erro) {
-    console.error('❌ Erro ao carregar estado:', erro);
+    console.error('Erro ao carregar estado:', erro);
     return null;
   }
 }
@@ -179,7 +179,7 @@ export function limparEstado() {
     window.localStorage.removeItem(CHAVE_ESTADO);
     return true;
   } catch (erro) {
-    console.error('❌ Erro ao limpar estado:', erro);
+    console.error('Erro ao limpar estado:', erro);
     return false;
   }
 }

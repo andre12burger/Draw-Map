@@ -14,6 +14,7 @@ const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 
 const config = require('./config');
+const logger = require('./lib/logger');
 const criarRotasHealth = require('./routes/health');
 const criarRotasGeocode = require('./routes/geocode');
 const criarRotasRota = require('./routes/route');
@@ -40,10 +41,9 @@ function criarApp() {
             'blob:',
             'https://tile.openstreetmap.org',
             'https://*.tile.openstreetmap.org',
-            'https://*.basemaps.cartocdn.com',
             'https://server.arcgisonline.com',
           ],
-          connectSrc: ["'self'", 'https://overpass-api.de'],
+          connectSrc: ["'self'"],
           fontSrc: ["'self'"],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
@@ -108,7 +108,10 @@ function criarApp() {
       return res.status(413).json({ erro: 'Corpo da requisição demasiado grande.' });
     }
 
-    console.error('[app] erro não tratado:', erro);
+    logger.error('Unhandled app error', {
+      error: erro?.message ?? String(erro),
+      type: erro?.type ?? null,
+    });
     res.status(500).json({ erro: 'Erro interno do servidor.' });
   });
 

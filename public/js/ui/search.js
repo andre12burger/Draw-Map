@@ -32,7 +32,7 @@ export function inicializarBusca() {
   let sequencia = 0;
 
   function fechar() {
-    caixa.innerHTML = '';
+    caixa.replaceChildren();
     caixa.hidden = true;
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
@@ -65,7 +65,7 @@ export function inicializarBusca() {
   }
 
   function renderizar(lista) {
-    caixa.innerHTML = '';
+    caixa.replaceChildren();
     resultados = lista;
     indiceAtivo = -1;
 

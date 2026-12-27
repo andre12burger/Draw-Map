@@ -41,6 +41,12 @@ function queryBbox(b) {
   }).toString();
 }
 
+const TIMEOUT_CAMADA_MS = 12_000;
+
+function opcoesTimeout(ms = TIMEOUT_CAMADA_MS) {
+  return typeof AbortSignal?.timeout === 'function' ? { signal: AbortSignal.timeout(ms) } : {};
+}
+
 export function obterRuasLocais() {
   return segmentosGrafoLocal;
 }
@@ -56,7 +62,7 @@ export async function carregarRuasSilencioso() {
   if (bbox.north - bbox.south > 0.25 || bbox.east - bbox.west > 0.25) return [];
 
   try {
-    const resp = await fetch(`/api/roads?${queryBbox(bbox)}`);
+    const resp = await fetch(`/api/roads?${queryBbox(bbox)}`, opcoesTimeout());
     if (!resp.ok) return [];
     const dados = await resp.json();
     const lista = Array.isArray(dados?.roads) ? dados.roads : [];
@@ -89,7 +95,7 @@ export async function alternarCamadaBarreiras() {
   }
 
   try {
-    const resp = await fetch(`/api/barriers?${queryBbox(bbox)}`);
+    const resp = await fetch(`/api/barriers?${queryBbox(bbox)}`, opcoesTimeout());
     const dados = await resp.json();
     if (!resp.ok) {
       mostrarToast(dados?.erro || 'Não foi possível carregar barreiras.', { tipo: 'aviso' });
@@ -141,7 +147,7 @@ export async function alternarCamadaRuas() {
   }
 
   try {
-    const resp = await fetch(`/api/roads?${queryBbox(bbox)}`);
+    const resp = await fetch(`/api/roads?${queryBbox(bbox)}`, opcoesTimeout());
     const dados = await resp.json();
     if (!resp.ok) {
       mostrarToast(dados?.erro || 'Não foi possível carregar ruas.', { tipo: 'aviso' });

@@ -141,4 +141,25 @@ describe('services/api', () => {
     expect(rota).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('retenta erro 429 respeitando cabeçalho Retry-After', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'retry-after': '0' }),
+        json: async () => ({ erro: 'rate limit' }),
+      })
+      .mockResolvedValueOnce(respostaJson(geojson));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const rota = await buscarRota({ lat: -32.03, lng: -52.1 }, { lat: -32.04, lng: -52.11 });
+
+    expect(rota).toEqual([
+      [-32.03, -52.1, 5],
+      [-32.04, -52.11, 6],
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

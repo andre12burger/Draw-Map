@@ -194,7 +194,7 @@ function dimensaoFormatada(metros) {
 }
 
 function resumoDaForma(forma) {
-  const nome = FORMAS_PAINEL[formaNome] ?? 'Shape';
+  const nome = FORMAS_PAINEL[formaNome] ?? forma?.shape?.name ?? 'Shape';
   if (!forma) return nome;
 
   const largura = forma.size * (forma.scaleX ?? 1);
@@ -682,6 +682,38 @@ export function aplicarTextoComoForma(texto) {
     tipo: 'sucesso',
     duracao: 2200,
   });
+  return true;
+}
+
+/**
+ * Registra e ativa imediatamente uma forma personalizada (SVG importado ou
+ * silhueta vetorizada) no estúdio de formas, sem cair no molde padrão `estrela`.
+ * @param {Object} definicao
+ * @param {string} [mensagemSucesso]
+ * @returns {boolean}
+ */
+export function aplicarFormaPersonalizada(definicao, mensagemSucesso = '') {
+  if (!definicao?.id || !Array.isArray(definicao.points) || definicao.points.length < 2) {
+    return false;
+  }
+
+  registrarForma(definicao.id, definicao);
+  const atual = formaId ? getForma(formaId) : null;
+  const centro = atual?.center ?? getMap().getCenter();
+  const tamanho = atual?.size ?? SHAPE_DEFAULT_SIZE_M;
+  const rotacao = atual?.rotation ?? 0;
+
+  cancelarCalculo();
+  if (formaId) removerForma(formaId);
+
+  formaNome = definicao.id;
+  destacarFormaSelecionada('');
+  criarFormaNoMapa({ centro, tamanho, rotacao });
+  agendarAjuste(120);
+
+  if (mensagemSucesso) {
+    mostrarToast(mensagemSucesso, { tipo: 'sucesso', duracao: 2500 });
+  }
   return true;
 }
 

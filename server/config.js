@@ -9,6 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { version } = require('../package.json');
+const logger = require('./lib/logger');
 
 // Carrega `.env` (Node 22+) sem sobrescrever variáveis já definidas no processo.
 const caminhoEnv = path.join(__dirname, '..', '.env');
@@ -16,7 +17,7 @@ if (fs.existsSync(caminhoEnv)) {
   try {
     process.loadEnvFile(caminhoEnv);
   } catch (erro) {
-    console.warn('[config] Não foi possível carregar .env:', erro.message);
+    logger.warn('Failed to load .env file', { context: 'config', error: erro.message });
   }
 }
 
@@ -40,6 +41,7 @@ const config = Object.freeze({
   userAgent: `StravaArtGenerator/${version} (+${contato})`,
   brouterUrl: process.env.BROUTER_URL || 'https://brouter.de/brouter',
   nominatimUrl: process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org',
+  overpassUrl: process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter',
   upstreamTimeoutMs: inteiroPositivo(process.env.UPSTREAM_TIMEOUT_MS, 12_000),
   rateLimitWindowMs: inteiroPositivo(process.env.RATE_LIMIT_WINDOW_MS, 60_000),
   rateLimitMax: inteiroPositivo(process.env.RATE_LIMIT_MAX, 60),

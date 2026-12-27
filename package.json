@@ -1,6 +1,6 @@
 {
   "name": "strava-art-generator",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Web service para planejamento de rotas de GPS Art (Strava Art) com Node.js, Express e Leaflet",
   "main": "server.js",
   "type": "commonjs",

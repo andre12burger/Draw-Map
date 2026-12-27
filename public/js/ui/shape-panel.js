@@ -124,7 +124,9 @@ export function inicializarPainelForma(novos = {}) {
 async function carregarFormasExtras(container) {
   if (typeof fetch !== 'function') return;
   try {
-    const resp = await fetch('/data/shapes.json');
+    const opcoes =
+      typeof AbortSignal?.timeout === 'function' ? { signal: AbortSignal.timeout(6_000) } : {};
+    const resp = await fetch('/data/shapes.json', opcoes);
     if (!resp.ok) return;
     const dados = await resp.json();
     const lista = Array.isArray(dados?.shapes) ? dados.shapes : [];

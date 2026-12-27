@@ -7,6 +7,7 @@
  */
 
 const config = require('../config');
+const logger = require('./logger');
 
 class ErroUpstream extends Error {
   constructor(mensagem, { status = 502, statusExterno = null, causa = null } = {}) {
@@ -85,11 +86,12 @@ function responderErroUpstream(res, erro, contexto) {
   const status = erro instanceof ErroUpstream ? erro.status : 500;
 
   if (status >= 500) {
-    console.error(
-      `[${contexto}]`,
-      erro.message,
-      erro.statusExterno ? `(upstream ${erro.statusExterno})` : '',
-    );
+    logger.error('Upstream request failed', {
+      context: contexto,
+      status,
+      upstream: erro instanceof ErroUpstream ? (erro.statusExterno ?? null) : null,
+      error: erro.message,
+    });
   }
 
   const corpo = { erro: erro.message || 'Erro interno.' };

@@ -38,19 +38,38 @@ export function atualizarEstatisticas({
 
     if (listaCues) {
       if (m.indicesCurvas.length === 0) {
-        listaCues.innerHTML = '<li class="cue-vazio">No turns yet. Draw a route to see cues.</li>';
+        const vazio = document.createElement('li');
+        vazio.className = 'cue-vazio';
+        vazio.textContent = 'No turns yet. Draw a route to see cues.';
+        listaCues.replaceChildren(vazio);
       } else {
-        listaCues.innerHTML = m.indicesCurvas
-          .slice(0, 40)
-          .map(
-            (c) =>
-              `<li class="cue-item" data-lat="${c.lat}" data-lng="${c.lng}">
-                <span class="cue-km">${(c.distanciaM / 1000).toFixed(2)} km</span>
-                <span class="cue-desc">Turn ${c.angulo}°</span>
-                ${c.repetida ? '<span class="cue-badge">Repeat</span>' : ''}
-              </li>`,
-          )
-          .join('');
+        const fragmento = document.createDocumentFragment();
+        for (const c of m.indicesCurvas.slice(0, 40)) {
+          const item = document.createElement('li');
+          item.className = 'cue-item';
+          item.dataset.lat = String(c.lat);
+          item.dataset.lng = String(c.lng);
+
+          const km = document.createElement('span');
+          km.className = 'cue-km';
+          km.textContent = `${(c.distanciaM / 1000).toFixed(2)} km`;
+
+          const desc = document.createElement('span');
+          desc.className = 'cue-desc';
+          desc.textContent = `Turn ${c.angulo}°`;
+
+          item.append(km, desc);
+
+          if (c.repetida) {
+            const badge = document.createElement('span');
+            badge.className = 'cue-badge';
+            badge.textContent = 'Repeat';
+            item.append(badge);
+          }
+
+          fragmento.append(item);
+        }
+        listaCues.replaceChildren(fragmento);
       }
     }
   }

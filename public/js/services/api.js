@@ -30,11 +30,12 @@ let totalRequisicoes = 0;
 const ouvintesContador = new Set();
 
 class ErroHttp extends Error {
-  constructor(mensagem, status = null, causa = null) {
+  constructor(mensagem, status = null, causa = null, retryAfterMs = null) {
     super(mensagem);
     this.name = 'ErroHttp';
     this.status = status;
     this.causa = causa;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -107,8 +108,29 @@ async function requisitar(
   }
 }
 
+function lerRetryAfterMs(resposta) {
+  const bruto = resposta?.headers?.get?.('retry-after');
+  if (!bruto) return null;
+
+  const segundos = Number(bruto);
+  if (Number.isFinite(segundos) && segundos >= 0) {
+    return Math.min(10_000, Math.round(segundos * 1000));
+  }
+
+  const dataMs = Date.parse(bruto);
+  if (Number.isFinite(dataMs)) {
+    return Math.min(10_000, Math.max(0, dataMs - Date.now()));
+  }
+  return null;
+}
+
 function erroDeResposta(resposta) {
-  return new ErroHttp(`Servidor respondeu ${resposta.status}`, resposta.status);
+  return new ErroHttp(
+    `Servidor respondeu ${resposta.status}`,
+    resposta.status,
+    null,
+    lerRetryAfterMs(resposta),
+  );
 }
 
 function podeTentarNovamente(erro, tentativa, maxTentativas) {
@@ -118,8 +140,12 @@ function podeTentarNovamente(erro, tentativa, maxTentativas) {
   return STATUS_RETENTAVEIS.has(erro.status);
 }
 
-async function esperar(tentativa) {
-  const atraso = ATRASO_BASE_MS * 2 ** (tentativa - 1);
+async function esperar(tentativa, retryAfterMs = null) {
+  const exponencial = Math.min(8_000, ATRASO_BASE_MS * 2 ** (tentativa - 1));
+  const jitter = Math.round(exponencial * (0.5 + Math.random()));
+  const atraso = Number.isFinite(retryAfterMs)
+    ? Math.min(10_000, Math.max(0, retryAfterMs))
+    : jitter;
   await new Promise((resolver) => setTimeout(resolver, atraso));
 }
 
@@ -365,7 +391,7 @@ async function comRetentativa(operacao, maxTentativas = MAX_TENTATIVAS) {
         }
         return null;
       }
-      await esperar(tentativa);
+      await esperar(tentativa, erro?.retryAfterMs);
       tentativa += 1;
     }
   }

@@ -8,12 +8,12 @@
  */
 
 const express = require('express');
+const config = require('../config');
 const CacheTTL = require('../lib/cache');
 const { ErroUpstream, asyncHandler, responderErroUpstream } = require('../lib/http');
 
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
 const MAX_BBOX_GRAUS = 0.25;
-const TIMEOUT_OVERPASS_MS = 12_000;
+const TIMEOUT_OVERPASS_MS = config.upstreamTimeoutMs;
 
 const cacheBarreiras = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 100 });
 const cacheRuas = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 60 });
@@ -51,15 +51,24 @@ function validarBbox(query) {
 }
 
 async function consultarOverpass(consulta) {
-  const resposta = await fetch(OVERPASS_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-      'User-Agent': 'DrawMap/2.0 (GPS Art Studio)',
-    },
-    body: new URLSearchParams({ data: consulta }).toString(),
-    signal: AbortSignal.timeout(TIMEOUT_OVERPASS_MS),
-  });
+  let resposta;
+  try {
+    resposta = await fetch(config.overpassUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        'User-Agent': config.userAgent,
+      },
+      body: new URLSearchParams({ data: consulta }).toString(),
+      signal: AbortSignal.timeout(TIMEOUT_OVERPASS_MS),
+    });
+  } catch (erro) {
+    const expirou = erro?.name === 'TimeoutError' || erro?.name === 'AbortError';
+    throw new ErroUpstream(
+      expirou ? 'Overpass API excedeu o tempo limite.' : 'Falha de rede ao acessar a Overpass API.',
+      { status: expirou ? 504 : 502, causa: erro },
+    );
+  }
 
   if (!resposta.ok) {
     throw new ErroUpstream('Overpass API indisponível no momento.', {
@@ -68,7 +77,15 @@ async function consultarOverpass(consulta) {
     });
   }
 
-  return resposta.json();
+  const texto = await resposta.text();
+  try {
+    return JSON.parse(texto);
+  } catch (erro) {
+    throw new ErroUpstream('Overpass API devolveu uma resposta inválida.', {
+      status: 502,
+      causa: erro,
+    });
+  }
 }
 
 function extrairGeometrias(dados) {

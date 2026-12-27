@@ -116,7 +116,9 @@ export function obterDefinicaoForma(id) {
 export async function carregarCatalogoFormas(url = 'data/shapes.json') {
   if (typeof fetch !== 'function') return Array.from(registroFormas.values());
   try {
-    const resposta = await fetch(url);
+    const opcoes =
+      typeof AbortSignal?.timeout === 'function' ? { signal: AbortSignal.timeout(6_000) } : {};
+    const resposta = await fetch(url, opcoes);
     if (!resposta.ok) return Array.from(registroFormas.values());
     const dados = await resposta.json();
     const lista = Array.isArray(dados?.shapes) ? dados.shapes : [];

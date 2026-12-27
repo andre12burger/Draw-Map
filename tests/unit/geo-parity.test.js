@@ -116,4 +116,32 @@ describe('paridade server/lib/geo ↔ public/js/core/geo', () => {
       normalizarPontos(servidor.projectShape(forma, centro, 1000)),
     );
   });
+
+  it('detectarAnguloMalha coincide entre servidor e cliente (~26.5°)', () => {
+    const lat0 = -32.0413;
+    const lng0 = -52.1145;
+    const rad = (26.5 * Math.PI) / 180;
+    const kx = 111_320 * Math.cos((lat0 * Math.PI) / 180);
+    const polilinhas = [
+      [
+        [lat0, lng0],
+        [lat0 + (Math.sin(rad) * 250) / 111_320, lng0 + (Math.cos(rad) * 250) / kx],
+      ],
+      [
+        [lat0, lng0],
+        [
+          lat0 + (Math.sin(rad + Math.PI / 2) * 180) / 111_320,
+          lng0 + (Math.cos(rad + Math.PI / 2) * 180) / kx,
+        ],
+      ],
+    ];
+
+    const angCliente = cliente.detectarAnguloMalha(polilinhas);
+    const angServidor = servidor.detectarAnguloMalha(polilinhas);
+    expect(angCliente).toBe(angServidor);
+    expect(angCliente).toBeGreaterThanOrEqual(25);
+    expect(angCliente).toBeLessThanOrEqual(28);
+    expect(cliente.detectarAnguloMalha([])).toBeNull();
+    expect(servidor.detectarAnguloMalha([])).toBeNull();
+  });
 });
