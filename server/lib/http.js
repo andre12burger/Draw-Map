@@ -12,13 +12,14 @@ const logger = require('./logger');
 class ErroUpstream extends Error {
   constructor(
     mensagem,
-    { status = 502, statusExterno = null, retryAfter = null, causa = null } = {},
+    { status = 502, statusExterno = null, retryAfter = null, cancelado = false, causa = null } = {},
   ) {
     super(mensagem);
     this.name = 'ErroUpstream';
     this.status = status;
     this.statusExterno = statusExterno;
     this.retryAfter = retryAfter;
+    this.cancelado = cancelado;
     this.causa = causa;
   }
 }
@@ -26,15 +27,21 @@ class ErroUpstream extends Error {
 /**
  * Executa um GET e devolve o JSON validado.
  * @param {string|URL} url
- * @param {{timeoutMs?:number, headers?:Object}} [opcoes]
+ * @param {{timeoutMs?:number, headers?:Object, signal?:AbortSignal|null}} [opcoes]
  * @returns {Promise<any>}
  */
-async function buscarJson(url, { timeoutMs = config.upstreamTimeoutMs, headers = {} } = {}) {
+async function buscarJson(
+  url,
+  { timeoutMs = config.upstreamTimeoutMs, headers = {}, signal = null } = {},
+) {
   let resposta;
+  const sinalCombinado = signal
+    ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal])
+    : AbortSignal.timeout(timeoutMs);
 
   try {
     resposta = await fetch(url, {
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: sinalCombinado,
       headers: {
         Accept: 'application/json',
         'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
@@ -43,6 +50,13 @@ async function buscarJson(url, { timeoutMs = config.upstreamTimeoutMs, headers =
       },
     });
   } catch (erro) {
+    if (signal?.aborted) {
+      throw new ErroUpstream('Requisição cancelada pelo cliente.', {
+        status: 499,
+        cancelado: true,
+        causa: erro,
+      });
+    }
     const expirou = erro?.name === 'TimeoutError' || erro?.name === 'AbortError';
     throw new ErroUpstream(
       expirou

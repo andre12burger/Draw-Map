@@ -24,7 +24,8 @@ const TIMEOUT_MS = 15_000;
 const MAX_TENTATIVAS = 3;
 const ATRASO_BASE_MS = 500;
 
-const STATUS_RETENTAVEIS = new Set([408, 425, 429, 500, 502, 503, 504]);
+// 504 fica fora porque o servidor já executa failover/timeouts internamente.
+const STATUS_RETENTAVEIS = new Set([408, 425, 429, 500, 502, 503]);
 
 let totalRequisicoes = 0;
 const ouvintesContador = new Set();

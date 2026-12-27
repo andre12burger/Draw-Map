@@ -75,18 +75,20 @@ flowchart LR
 
 ### Variáveis de ambiente (`.env`)
 
-| Variável               | Padrão                                    | Descrição                                        |
-| ---------------------- | ----------------------------------------- | ------------------------------------------------ |
-| `PORT`                 | `3000`                                    | Porta HTTP                                       |
-| `NODE_ENV`             | `development`                             | `development`, `production` ou `test`            |
-| `CONTACT_EMAIL`        | `contato@exemplo.com`                     | Contato no `User-Agent` (exigido pelo Nominatim) |
-| `BROUTER_URL`          | `https://brouter.de/brouter`              | Endpoint do BRouter                              |
-| `NOMINATIM_URL`        | `https://nominatim.openstreetmap.org`     | Endpoint do Nominatim                            |
-| `OVERPASS_URL`         | `https://overpass-api.de/api/interpreter` | Endpoint da Overpass API                         |
-| `UPSTREAM_TIMEOUT_MS`  | `12000`                                   | Timeout das APIs externas (ms)                   |
-| `RATE_LIMIT_WINDOW_MS` | `60000`                                   | Janela do rate limit (ms)                        |
-| `RATE_LIMIT_MAX`       | `60`                                      | Máximo de requisições por IP na janela           |
-| `TRUST_PROXY`          | `false`                                   | Ative atrás de proxy reverso (Cloud Run)         |
+| Variável                | Padrão                                         | Descrição                                        |
+| ----------------------- | ---------------------------------------------- | ------------------------------------------------ |
+| `PORT`                  | `3000`                                         | Porta HTTP                                       |
+| `NODE_ENV`              | `development`                                  | `development`, `production` ou `test`            |
+| `CONTACT_EMAIL`         | `contato@exemplo.com`                          | Contato no `User-Agent` (exigido pelo Nominatim) |
+| `BROUTER_URL`           | `https://brouter.de/brouter`                   | Endpoint primário do BRouter                     |
+| `BROUTER_FALLBACK_URLS` | `https://bikerouter.de/brouter-engine/brouter` | Espelhos BRouter (CSV; vazio desativa)           |
+| `OSRM_FALLBACK_URL`     | `https://routing.openstreetmap.de`             | Fallback OSRM FOSSGIS (vazio desativa)           |
+| `NOMINATIM_URL`         | `https://nominatim.openstreetmap.org`          | Endpoint do Nominatim                            |
+| `OVERPASS_URL`          | `https://overpass-api.de/api/interpreter`      | Endpoint da Overpass API                         |
+| `UPSTREAM_TIMEOUT_MS`   | `12000`                                        | Timeout das APIs externas (ms)                   |
+| `RATE_LIMIT_WINDOW_MS`  | `60000`                                        | Janela do rate limit (ms)                        |
+| `RATE_LIMIT_MAX`        | `60`                                           | Máximo de requisições por IP na janela           |
+| `TRUST_PROXY`           | `false`                                        | Ative atrás de proxy reverso (Cloud Run)         |
 
 </details>
 

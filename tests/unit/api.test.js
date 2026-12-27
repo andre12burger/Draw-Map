@@ -142,6 +142,16 @@ describe('services/api', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('não retenta erro 504 (failover já ocorre no servidor)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respostaJson({ erro: 'timeout' }, 504));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const rota = await buscarRota({ lat: -32.03, lng: -52.1 }, { lat: -32.04, lng: -52.11 });
+
+    expect(rota).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('retenta erro 429 respeitando cabeçalho Retry-After', async () => {
     const fetchMock = vi
       .fn()

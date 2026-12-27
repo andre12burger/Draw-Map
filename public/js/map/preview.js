@@ -9,7 +9,7 @@ import { getCampo } from '../core/state.js';
 import { obterSnap } from '../services/api.js';
 import { getMap, obterEstilosDinamicos } from './map.js';
 
-const ATRASO_SNAP_MS = 350;
+const ATRASO_SNAP_MS = 600;
 
 let inicializado = false;
 let marcador = null;

@@ -31,7 +31,24 @@ function booleano(valor, padrao = false) {
   return ['1', 'true', 'yes', 'on'].includes(String(valor).toLowerCase());
 }
 
+function listaUrls(valor, padrao) {
+  const bruto = valor === undefined ? padrao : valor;
+  return String(bruto)
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 const contato = process.env.CONTACT_EMAIL || 'contato@strava-art-generator.local';
+const brouterUrl = process.env.BROUTER_URL || 'https://brouter.de/brouter';
+const brouterFallbackUrls = listaUrls(
+  process.env.BROUTER_FALLBACK_URLS,
+  'https://bikerouter.de/brouter-engine/brouter',
+).filter((url) => url !== brouterUrl);
+const osrmFallbackUrl =
+  process.env.OSRM_FALLBACK_URL === undefined
+    ? 'https://routing.openstreetmap.de'
+    : String(process.env.OSRM_FALLBACK_URL).trim();
 
 const config = Object.freeze({
   versao: version,
@@ -39,7 +56,9 @@ const config = Object.freeze({
   ambiente: process.env.NODE_ENV || 'development',
   contato,
   userAgent: `StravaArtGenerator/${version} (+${contato})`,
-  brouterUrl: process.env.BROUTER_URL || 'https://brouter.de/brouter',
+  brouterUrl,
+  brouterFallbackUrls: Object.freeze(brouterFallbackUrls),
+  osrmFallbackUrl,
   nominatimUrl: process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org',
   overpassUrl: process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter',
   upstreamTimeoutMs: inteiroPositivo(process.env.UPSTREAM_TIMEOUT_MS, 12_000),
