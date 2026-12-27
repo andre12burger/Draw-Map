@@ -1,0 +1,192 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import worker, { resetarCachesWorker } from '../../worker/index.js';
+
+function geoJsonBrouter(lonlats, distancia = '849', duracao = '615') {
+  const coords = lonlats.split('|').map((par) => par.split(',').map(Number));
+  return new Response(
+    JSON.stringify({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: { 'track-length': distancia, 'total-time': duracao },
+          geometry: { type: 'LineString', coordinates: coords },
+        },
+      ],
+    }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } },
+  );
+}
+
+describe('worker/index (Cloudflare Workers)', () => {
+  beforeEach(() => {
+    resetarCachesWorker();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('responde /api/health com cabeçalhos de segurança', async () => {
+    const res = await worker.fetch(new Request('https://draw-map.example/api/health'));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-security-policy')).toContain("connect-src 'self'");
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await res.json()).toMatchObject({ status: 'ok', versao: '2.1.0' });
+  });
+
+  it('faz failover brouter -> bikerouter, coloca em cooldown e preserva X-Routing-Provider no cache', async () => {
+    const chamadas = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        const u = String(url);
+        chamadas.push(u);
+        if (u.includes('brouter.de')) {
+          const erro = new Error('timeout');
+          erro.name = 'TimeoutError';
+          throw erro;
+        }
+        return geoJsonBrouter(new URL(u).searchParams.get('lonlats'));
+      }),
+    );
+
+    const url =
+      'https://draw-map.example/api/rota?lonlats=-52.123,-32.045|-52.117,-32.043&profile=hiking-beta';
+    const r1 = await worker.fetch(new Request(url));
+    expect(r1.status).toBe(200);
+    expect(r1.headers.get('x-routing-provider')).toBe('brouter-fallback');
+    expect(r1.headers.get('x-cache')).toBe('MISS');
+    expect(chamadas).toHaveLength(2);
+
+    chamadas.length = 0;
+    const r2 = await worker.fetch(
+      new Request(
+        'https://draw-map.example/api/rota?lonlats=-52.124,-32.046|-52.118,-32.044&profile=hiking-beta',
+      ),
+    );
+    expect(r2.status).toBe(200);
+    expect(chamadas).toHaveLength(1);
+    expect(chamadas[0]).toContain('bikerouter.de');
+
+    chamadas.length = 0;
+    const hit = await worker.fetch(new Request(url));
+    expect(hit.headers.get('x-cache')).toBe('HIT');
+    expect(hit.headers.get('x-routing-provider')).toBe('brouter-fallback');
+    expect(chamadas).toHaveLength(0);
+  });
+
+  it('usa OSRM FOSSGIS como último fallback convertendo para FeatureCollection', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        if (String(url).includes('routing.openstreetmap.de')) {
+          return new Response(
+            JSON.stringify({
+              code: 'Ok',
+              routes: [
+                {
+                  distance: 650.7,
+                  duration: 522.5,
+                  geometry: {
+                    type: 'LineString',
+                    coordinates: [
+                      [-52.123, -32.045],
+                      [-52.117, -32.043],
+                    ],
+                  },
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response('busy', { status: 503 });
+      }),
+    );
+
+    const res = await worker.fetch(
+      new Request(
+        'https://draw-map.example/api/rota?lonlats=-52.123,-32.045|-52.117,-32.043&profile=hiking-beta',
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-routing-provider')).toBe('osrm-fallback');
+    const corpo = await res.json();
+    expect(corpo.type).toBe('FeatureCollection');
+    expect(corpo.features[0].properties['track-length']).toBe('651');
+  });
+
+  it('roteia POST /api/route-points e preserva 503 quando todos os provedores devolvem 429', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => geoJsonBrouter(new URL(String(url)).searchParams.get('lonlats'))),
+    );
+
+    const ok = await worker.fetch(
+      new Request('https://draw-map.example/api/route-points', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          points: [
+            [-32.045, -52.123],
+            [-32.043, -52.117],
+          ],
+          profile: 'foot',
+        }),
+      }),
+    );
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).profile).toBe('hiking-beta');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('rate limit', { status: 429 })),
+    );
+    const limited = await worker.fetch(
+      new Request('https://draw-map.example/api/route-points', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          points: [
+            [-32.055, -52.135],
+            [-32.056, -52.136],
+          ],
+          profile: 'bike',
+        }),
+      }),
+    );
+    expect(limited.status).toBe(503);
+  });
+
+  it('repassa Retry-After em /api/roads quando Overpass retorna 429 e devolve 404 para rotas inexistentes', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response('Too Many Requests', { status: 429, headers: { 'Retry-After': '4' } }),
+      ),
+    );
+
+    const r = await worker.fetch(
+      new Request(
+        'https://draw-map.example/api/roads?south=-32.05&west=-52.13&north=-32.04&east=-52.12',
+      ),
+    );
+    expect(r.status).toBe(503);
+    expect(r.headers.get('retry-after')).toBe('4');
+
+    const notFound = await worker.fetch(new Request('https://draw-map.example/api/inexistente'));
+    expect(notFound.status).toBe(404);
+  });
+
+  it('delega caminhos estáticos para env.ASSETS', async () => {
+    const assetsFetch = vi.fn(async () => new Response('ok-asset', { status: 200 }));
+    const res = await worker.fetch(new Request('https://draw-map.example/'), {
+      ASSETS: { fetch: assetsFetch },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('ok-asset');
+    expect(assetsFetch).toHaveBeenCalledTimes(1);
+  });
+});

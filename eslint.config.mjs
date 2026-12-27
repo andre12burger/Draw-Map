@@ -40,7 +40,18 @@ export default [
     },
   },
   {
-    files: ['server/lib/validators.js'],
+    files: ['worker/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: { ...globals.serviceworker, ...globals.browser },
+    },
+    rules: {
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
+    },
+  },
+  {
+    files: ['server/lib/validators.js', 'worker/index.js'],
     rules: { 'no-control-regex': 'off' },
   },
   {

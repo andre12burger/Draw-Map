@@ -1,0 +1,959 @@
+/*
+ * @file worker/index.js
+ * @description Cloudflare Worker (fetch handler leve, zero dependências externas,
+ * < 1 ms CPU por requisição) que espelha todos os endpoints `/api/*` do proxy
+ * Express em `server/`, mantendo failover BRouter/OSRM, cooldown, cache TTL em
+ * memória do isolate, observabilidade JSON estruturada e cabeçalhos de segurança.
+ * Static assets (`public/`) são servidos diretamente pela borda via `run_worker_first: ["/api/*"]`.
+ */
+
+const VERSAO = '2.1.0';
+const RAIO_TERRA_METROS = 6_371_000;
+const PERFIS_PERMITIDOS = new Set(['shortest', 'trekking', 'fastbike', 'hiking-beta']);
+const PERFIL_PADRAO = 'shortest';
+const MAX_PONTOS = 50;
+const MAX_PONTOS_ROTA = 25;
+const MAX_METROS_POR_PERNA = 8_000;
+const MAX_TERMO_BUSCA = 200;
+const MAX_BBOX_GRAUS = 0.25;
+const MAX_BODY_BYTES = 64 * 1024;
+const TIMEOUT_PERNA_MS = 8_000;
+const TIMEOUT_TOTAL_MS = 25_000;
+const TIMEOUT_COM_FALLBACK_MS = 4_000;
+const COOLDOWN_PROVEDOR_MS = 60_000;
+const CONCORRENCIA_PERNAS = 4;
+
+const RE_NUMERO = /^-?\d{1,3}(?:\.\d+)?$/;
+
+const PERFIS_ROTA = Object.freeze({
+  bike: 'fastbike',
+  bicycle: 'fastbike',
+  fastbike: 'fastbike',
+  trekking: 'trekking',
+  foot: 'hiking-beta',
+  hiking: 'hiking-beta',
+  'hiking-beta': 'hiking-beta',
+});
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://server.arcgisonline.com",
+  "connect-src 'self'",
+  "font-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const HEADERS_SEGURANCA = Object.freeze({
+  'Content-Security-Policy': CSP,
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'DENY',
+});
+
+class CacheTTL {
+  constructor({ ttlMs, maxEntradas = 500 }) {
+    this.ttlMs = ttlMs;
+    this.maxEntradas = maxEntradas;
+    this.entradas = new Map();
+  }
+
+  get(chave) {
+    const entrada = this.entradas.get(chave);
+    if (!entrada) return undefined;
+    if (entrada.expiraEm <= Date.now()) {
+      this.entradas.delete(chave);
+      return undefined;
+    }
+    this.entradas.delete(chave);
+    this.entradas.set(chave, entrada);
+    return entrada.valor;
+  }
+
+  set(chave, valor) {
+    if (this.entradas.has(chave)) this.entradas.delete(chave);
+    this.entradas.set(chave, { valor, expiraEm: Date.now() + this.ttlMs });
+    while (this.entradas.size > this.maxEntradas) {
+      this.entradas.delete(this.entradas.keys().next().value);
+    }
+  }
+}
+
+class ErroUpstream extends Error {
+  constructor(
+    mensagem,
+    { status = 502, statusExterno = null, retryAfter = null, cancelado = false, causa = null } = {},
+  ) {
+    super(mensagem);
+    this.name = 'ErroUpstream';
+    this.status = status;
+    this.statusExterno = statusExterno;
+    this.retryAfter = retryAfter;
+    this.cancelado = cancelado;
+    this.causa = causa;
+  }
+}
+
+// Estado compartilhado por isolate (apenas dados puros de cache/saúde de provedores).
+const cacheRota = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 500 });
+const cachePontos = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 500 });
+const cacheGeocode = new CacheTTL({ ttlMs: 24 * 60 * 60 * 1000, maxEntradas: 1000 });
+const cacheBarreiras = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 100 });
+const cacheRuas = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 60 });
+const cooldownAte = new Map();
+
+function logJson(level, msg, fields = {}) {
+  const payload = JSON.stringify({
+    ...fields,
+    ts: new Date().toISOString(),
+    level,
+    service: 'draw-map-worker',
+    msg,
+  });
+  if (level === 'error') console.error(payload);
+  else if (level === 'warn') console.warn(payload);
+  else console.log(payload);
+}
+
+function respostaJson(corpo, status = 200, extras = {}) {
+  return new Response(JSON.stringify(corpo), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...HEADERS_SEGURANCA,
+      ...extras,
+    },
+  });
+}
+
+function respostaErroUpstream(erro, contexto) {
+  const status = erro instanceof ErroUpstream ? erro.status : 500;
+  if (status >= 500) {
+    logJson('error', 'Upstream request failed', {
+      context: contexto,
+      status,
+      upstream: erro instanceof ErroUpstream ? (erro.statusExterno ?? null) : null,
+      error: erro?.message ?? String(erro),
+    });
+  }
+  const corpo = { erro: erro?.message || 'Erro interno.' };
+  const extras = {};
+  if (erro instanceof ErroUpstream && erro.statusExterno) corpo.upstream = erro.statusExterno;
+  if (erro instanceof ErroUpstream && erro.retryAfter) {
+    extras['Retry-After'] = String(erro.retryAfter);
+  }
+  return respostaJson(corpo, status, extras);
+}
+
+function inteiroPositivo(valor, padrao) {
+  const numero = Number.parseInt(valor, 10);
+  return Number.isFinite(numero) && numero > 0 ? numero : padrao;
+}
+
+function listaUrls(valor, padrao) {
+  const bruto = valor === undefined ? padrao : valor;
+  return String(bruto)
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function obterConfig(env = {}) {
+  const contato = env.CONTACT_EMAIL || 'contato@strava-art-generator.local';
+  const brouterUrl = env.BROUTER_URL || 'https://brouter.de/brouter';
+  const brouterFallbackUrls = listaUrls(
+    env.BROUTER_FALLBACK_URLS,
+    'https://bikerouter.de/brouter-engine/brouter',
+  ).filter((url) => url !== brouterUrl);
+  const osrmFallbackUrl =
+    env.OSRM_FALLBACK_URL === undefined
+      ? 'https://routing.openstreetmap.de'
+      : String(env.OSRM_FALLBACK_URL).trim();
+
+  return {
+    versao: VERSAO,
+    ambiente: env.NODE_ENV || 'production',
+    userAgent: `StravaArtGenerator/${VERSAO} (+${contato})`,
+    brouterUrl,
+    brouterFallbackUrls,
+    osrmFallbackUrl,
+    nominatimUrl: env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org',
+    overpassUrl: env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter',
+    upstreamTimeoutMs: inteiroPositivo(env.UPSTREAM_TIMEOUT_MS, 12_000),
+  };
+}
+
+function pontoValido(ponto) {
+  if (!Array.isArray(ponto) || ponto.length < 2) return false;
+  const lat = Number(ponto[0]);
+  const lng = Number(ponto[1]);
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
+function haversine(a, b) {
+  if (!pontoValido(a) || !pontoValido(b)) return 0;
+  const rad = (g) => (g * Math.PI) / 180;
+  const lat1 = rad(Number(a[0]));
+  const lat2 = rad(Number(b[0]));
+  const dLat = lat2 - lat1;
+  const dLng = rad(Number(b[1]) - Number(a[1]));
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * RAIO_TERRA_METROS * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function totalLength(pontos) {
+  if (!Array.isArray(pontos)) return 0;
+  let total = 0;
+  for (let i = 1; i < pontos.length; i += 1) {
+    total += haversine(pontos[i - 1], pontos[i]);
+  }
+  return total;
+}
+
+function analisarCoordenada(valor) {
+  if (typeof valor !== 'string') return null;
+  const partes = valor.split(',');
+  if (partes.length !== 2) return null;
+  const [lonTexto, latTexto] = partes;
+  if (!RE_NUMERO.test(lonTexto) || !RE_NUMERO.test(latTexto)) return null;
+  const lon = Number(lonTexto);
+  const lat = Number(latTexto);
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+  if (lon < -180 || lon > 180 || lat < -90 || lat > 90) return null;
+  return { lon, lat };
+}
+
+function validarLonLats(valor) {
+  if (typeof valor !== 'string' || valor.trim() === '') {
+    return { valido: false, erro: 'O parâmetro "lonlats" é obrigatório.' };
+  }
+  const partes = valor.split('|');
+  if (partes.length < 2) {
+    return { valido: false, erro: 'Informe pelo menos dois pontos em "lonlats".' };
+  }
+  if (partes.length > MAX_PONTOS) {
+    return { valido: false, erro: `"lonlats" aceita no máximo ${MAX_PONTOS} pontos.` };
+  }
+  const coordenadas = [];
+  for (const parte of partes) {
+    const coord = analisarCoordenada(parte);
+    if (!coord) {
+      return { valido: false, erro: 'Coordenada inválida em "lonlats". Use "lon,lat".' };
+    }
+    coordenadas.push(coord);
+  }
+  return {
+    valido: true,
+    valor: coordenadas.map(({ lon, lat }) => `${lon},${lat}`).join('|'),
+  };
+}
+
+function normalizarPerfil(perfil) {
+  return typeof perfil === 'string' && PERFIS_PERMITIDOS.has(perfil) ? perfil : PERFIL_PADRAO;
+}
+
+function validarTermoBusca(termo) {
+  if (typeof termo !== 'string') {
+    return { valido: false, erro: 'O parâmetro "q" é obrigatório.' };
+  }
+  const limpo = termo
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (limpo.length < 2) {
+    return { valido: false, erro: 'Informe pelo menos 2 caracteres para a busca.' };
+  }
+  if (limpo.length > MAX_TERMO_BUSCA) {
+    return {
+      valido: false,
+      erro: `O termo de busca deve ter no máximo ${MAX_TERMO_BUSCA} caracteres.`,
+    };
+  }
+  return { valido: true, valor: limpo };
+}
+
+function validarPontosRota(pontos) {
+  if (!Array.isArray(pontos)) {
+    return { valido: false, erro: 'O corpo deve conter "points" como lista de pares [lat, lng].' };
+  }
+  if (pontos.length < 2) {
+    return { valido: false, erro: 'Informe pelo menos dois pontos em "points".' };
+  }
+  if (pontos.length > MAX_PONTOS_ROTA) {
+    return {
+      valido: false,
+      erro: `"points" deve ter no máximo ${MAX_PONTOS_ROTA} pontos por requisição.`,
+    };
+  }
+  const normalizados = [];
+  for (const ponto of pontos) {
+    if (!Array.isArray(ponto) || ponto.length < 2) {
+      return { valido: false, erro: 'Cada ponto deve ser um par [lat, lng].' };
+    }
+    const lat = Number(ponto[0]);
+    const lng = Number(ponto[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return { valido: false, erro: 'Latitude e longitude devem ser números finitos.' };
+    }
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return {
+        valido: false,
+        erro: 'Latitude deve estar em [-90, 90] e longitude em [-180, 180].',
+      };
+    }
+    normalizados.push([lat, lng]);
+  }
+  return { valido: true, valor: normalizados };
+}
+
+function mapearPerfilRota(perfil) {
+  if (typeof perfil !== 'string') return null;
+  return PERFIS_ROTA[perfil.trim().toLowerCase()] ?? null;
+}
+
+function validarBbox(params) {
+  const south = Number(params.get('south'));
+  const west = Number(params.get('west'));
+  const north = Number(params.get('north'));
+  const east = Number(params.get('east'));
+
+  if (
+    params.get('south') === null ||
+    params.get('west') === null ||
+    params.get('north') === null ||
+    params.get('east') === null ||
+    !Number.isFinite(south) ||
+    !Number.isFinite(west) ||
+    !Number.isFinite(north) ||
+    !Number.isFinite(east)
+  ) {
+    return { valido: false, erro: 'Parâmetros south, west, north e east são obrigatórios.' };
+  }
+  if (south < -90 || north > 90 || west < -180 || east > 180 || south >= north || west >= east) {
+    return { valido: false, erro: 'Bounding box inválida.' };
+  }
+  if (north - south > MAX_BBOX_GRAUS || east - west > MAX_BBOX_GRAUS) {
+    return {
+      valido: false,
+      erro: 'Área muito grande. Aproxime o zoom antes de carregar esta camada.',
+    };
+  }
+  return {
+    valido: true,
+    bbox: `${south.toFixed(4)},${west.toFixed(4)},${north.toFixed(4)},${east.toFixed(4)}`,
+  };
+}
+
+async function buscarJson(url, { timeoutMs, headers = {}, signal = null, userAgent }) {
+  let resposta;
+  const sinalCombinado = signal
+    ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal])
+    : AbortSignal.timeout(timeoutMs);
+
+  try {
+    resposta = await fetch(url, {
+      signal: sinalCombinado,
+      headers: {
+        Accept: 'application/json',
+        'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
+        'User-Agent': userAgent,
+        ...headers,
+      },
+    });
+  } catch (erro) {
+    if (signal?.aborted) {
+      throw new ErroUpstream('Requisição cancelada pelo cliente.', {
+        status: 499,
+        cancelado: true,
+        causa: erro,
+      });
+    }
+    const expirou = erro?.name === 'TimeoutError' || erro?.name === 'AbortError';
+    throw new ErroUpstream(
+      expirou
+        ? 'O serviço externo excedeu o tempo limite.'
+        : 'Falha de rede ao acessar o serviço externo.',
+      { status: expirou ? 504 : 502, causa: erro },
+    );
+  }
+
+  if (!resposta.ok) {
+    const retryAfter =
+      resposta.status === 429 ? (resposta.headers?.get?.('retry-after') ?? null) : null;
+    throw new ErroUpstream('O serviço externo retornou um erro.', {
+      status: resposta.status === 429 ? 503 : 502,
+      statusExterno: resposta.status,
+      retryAfter,
+    });
+  }
+
+  const texto = await resposta.text();
+  try {
+    return JSON.parse(texto);
+  } catch (erro) {
+    throw new ErroUpstream('O serviço externo devolveu uma resposta inválida.', {
+      status: 502,
+      causa: erro,
+    });
+  }
+}
+
+function construirProvedores(cfg) {
+  const provedores = [];
+  if (cfg.brouterUrl) {
+    provedores.push({ id: 'brouter', tipo: 'brouter', baseUrl: cfg.brouterUrl });
+  }
+  for (const url of cfg.brouterFallbackUrls) {
+    if (url && url !== cfg.brouterUrl) {
+      provedores.push({ id: 'brouter-fallback', tipo: 'brouter', baseUrl: url });
+    }
+  }
+  if (cfg.osrmFallbackUrl) {
+    provedores.push({ id: 'osrm-fallback', tipo: 'osrm', baseUrl: cfg.osrmFallbackUrl });
+  }
+  return provedores;
+}
+
+function ordenarProvedores(provedores, agora) {
+  const saudaveis = [];
+  const emCooldown = [];
+  for (const provedor of provedores) {
+    if ((cooldownAte.get(provedor.baseUrl) ?? 0) > agora) emCooldown.push(provedor);
+    else saudaveis.push(provedor);
+  }
+  return saudaveis.concat(emCooldown);
+}
+
+function montarUrlProvedor(provedor, lonlats, perfil) {
+  if (provedor.tipo === 'osrm') {
+    const modoOsrm = perfil === 'fastbike' || perfil === 'trekking' ? 'bike' : 'foot';
+    const baseLimpa = provedor.baseUrl.replace(/\/+$/, '');
+    const coordenadas = lonlats.replace(/\|/g, ';');
+    const url = new URL(`${baseLimpa}/routed-${modoOsrm}/route/v1/${modoOsrm}/${coordenadas}`);
+    url.searchParams.set('overview', 'full');
+    url.searchParams.set('geometries', 'geojson');
+    return url;
+  }
+  const url = new URL(provedor.baseUrl);
+  url.searchParams.set('lonlats', lonlats);
+  url.searchParams.set('profile', perfil);
+  url.searchParams.set('format', 'geojson');
+  url.searchParams.set('alternativeidx', '0');
+  return url;
+}
+
+function converterOsrmParaGeoJson(dados) {
+  if (dados?.code === 'NoRoute' || dados?.code === 'NoSegment') {
+    throw new ErroUpstream('Nenhuma rota foi encontrada para os pontos informados.', {
+      status: 422,
+    });
+  }
+  const rota = dados?.routes?.[0];
+  const coordenadas = rota?.geometry?.coordinates;
+  if (dados?.code !== 'Ok' || !Array.isArray(coordenadas) || coordenadas.length < 2) {
+    throw new ErroUpstream('O roteador devolveu uma geometria inválida.', { status: 502 });
+  }
+  const distancia = Number(rota.distance);
+  const duracao = Number(rota.duration);
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {
+          creator: 'OSRM-fallback',
+          'track-length': String(
+            Number.isFinite(distancia) && distancia > 0 ? Math.round(distancia) : 0,
+          ),
+          'total-time': String(Number.isFinite(duracao) && duracao > 0 ? Math.round(duracao) : 0),
+        },
+        geometry: { type: 'LineString', coordinates: coordenadas },
+      },
+    ],
+  };
+}
+
+function erroSemFailover(erro) {
+  if (!(erro instanceof ErroUpstream)) return false;
+  if (erro.cancelado || erro.status === 422) return true;
+  const statusExterno = Number(erro.statusExterno);
+  return (
+    Number.isFinite(statusExterno) &&
+    statusExterno >= 400 &&
+    statusExterno < 500 &&
+    statusExterno !== 404 &&
+    statusExterno !== 429
+  );
+}
+
+async function buscarGeoJsonRota({ lonlats, perfil, timeoutMs, signal, cfg, contexto }) {
+  const provedores = construirProvedores(cfg);
+  const inicio = Date.now();
+  const fila = ordenarProvedores(provedores, inicio);
+  let ultimoErro = null;
+
+  for (let i = 0; i < fila.length; i += 1) {
+    if (signal?.aborted) {
+      throw new ErroUpstream('Requisição cancelada pelo cliente.', {
+        status: 499,
+        cancelado: true,
+      });
+    }
+    const provedor = fila[i];
+    const restante = timeoutMs - (Date.now() - inicio);
+    if (restante <= 0) {
+      throw (
+        ultimoErro ?? new ErroUpstream('O serviço externo excedeu o tempo limite.', { status: 504 })
+      );
+    }
+    const temProximo = i < fila.length - 1;
+    const timeoutTentativa = temProximo ? Math.min(TIMEOUT_COM_FALLBACK_MS, restante) : restante;
+
+    try {
+      const url = montarUrlProvedor(provedor, lonlats, perfil);
+      const bruto = await buscarJson(url, {
+        timeoutMs: timeoutTentativa,
+        signal,
+        userAgent: cfg.userAgent,
+      });
+      const dados = provedor.tipo === 'osrm' ? converterOsrmParaGeoJson(bruto) : bruto;
+
+      if (!dados || !Array.isArray(dados.features) || dados.features.length === 0) {
+        throw new ErroUpstream('Nenhuma rota foi encontrada para os pontos informados.', {
+          status: 422,
+        });
+      }
+      const geometria = dados.features[0]?.geometry?.coordinates;
+      if (!Array.isArray(geometria) || geometria.length < 2) {
+        throw new ErroUpstream('O roteador devolveu uma geometria inválida.', { status: 502 });
+      }
+      cooldownAte.delete(provedor.baseUrl);
+      return { dados, provider: provedor.id };
+    } catch (erro) {
+      if (erroSemFailover(erro)) throw erro;
+      ultimoErro = erro;
+      cooldownAte.set(provedor.baseUrl, Date.now() + COOLDOWN_PROVEDOR_MS);
+      if (temProximo) {
+        logJson('warn', 'Routing provider failed, trying fallback', {
+          context: contexto,
+          provider: provedor.id,
+          nextProvider: fila[i + 1].id,
+          status: erro instanceof ErroUpstream ? erro.status : 500,
+          upstream: erro instanceof ErroUpstream ? (erro.statusExterno ?? null) : null,
+          error: erro?.message ?? String(erro),
+        });
+      }
+    }
+  }
+
+  throw (
+    ultimoErro ?? new ErroUpstream('Nenhum provedor de roteamento disponível.', { status: 502 })
+  );
+}
+
+function chaveCachePontos(perfil, pontos) {
+  return `${perfil}|${pontos.map(([lat, lng]) => `${lat.toFixed(5)},${lng.toFixed(5)}`).join(';')}`;
+}
+
+function extrairPerna(dados) {
+  const feature = dados?.features?.[0];
+  const coordenadas = feature?.geometry?.coordinates;
+  if (!Array.isArray(coordenadas) || coordenadas.length < 2) {
+    throw new ErroUpstream('O roteador devolveu uma geometria inválida.', { status: 502 });
+  }
+  const pontos = coordenadas
+    .map((coord) => [Number(coord?.[1]), Number(coord?.[0])])
+    .filter((ponto) => pontoValido(ponto));
+  if (pontos.length < 2) {
+    throw new ErroUpstream('O roteador devolveu uma geometria inválida.', { status: 502 });
+  }
+  const propriedades = feature?.properties ?? {};
+  const distancia = Number(propriedades['track-length']);
+  const duracao = Number(propriedades['total-time']);
+  return {
+    coordinates: pontos,
+    distance: Number.isFinite(distancia) && distancia > 0 ? distancia : totalLength(pontos),
+    duration: Number.isFinite(duracao) && duracao > 0 ? duracao : 0,
+  };
+}
+
+function extrairGeometrias(dados) {
+  const elementos = Array.isArray(dados?.elements) ? dados.elements : [];
+  const linhas = [];
+  for (const el of elementos) {
+    if (el.type !== 'way' || !Array.isArray(el.geometry) || el.geometry.length < 2) continue;
+    const coords = el.geometry
+      .map((p) => [Number(p.lat), Number(p.lon)])
+      .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
+    if (coords.length < 2) continue;
+    linhas.push({
+      tipo: el.tags?.waterway
+        ? 'waterway'
+        : el.tags?.railway
+          ? 'railway'
+          : el.tags?.highway || 'road',
+      coords,
+    });
+  }
+  return linhas;
+}
+
+async function consultarOverpass(consulta, cfg, signal) {
+  const sinalCombinado = signal
+    ? AbortSignal.any([AbortSignal.timeout(cfg.upstreamTimeoutMs), signal])
+    : AbortSignal.timeout(cfg.upstreamTimeoutMs);
+
+  let resposta;
+  try {
+    resposta = await fetch(cfg.overpassUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        'User-Agent': cfg.userAgent,
+      },
+      body: new URLSearchParams({ data: consulta }).toString(),
+      signal: sinalCombinado,
+    });
+  } catch (erro) {
+    const expirou = erro?.name === 'TimeoutError' || erro?.name === 'AbortError';
+    throw new ErroUpstream(
+      expirou ? 'Overpass API excedeu o tempo limite.' : 'Falha de rede ao acessar a Overpass API.',
+      { status: expirou ? 504 : 502, causa: erro },
+    );
+  }
+
+  if (!resposta.ok) {
+    const retryAfter =
+      resposta.status === 429 ? (resposta.headers?.get?.('retry-after') ?? null) : null;
+    throw new ErroUpstream('Overpass API indisponível no momento.', {
+      status: resposta.status === 429 ? 503 : 502,
+      statusExterno: resposta.status,
+      retryAfter,
+    });
+  }
+
+  const texto = await resposta.text();
+  try {
+    return JSON.parse(texto);
+  } catch (erro) {
+    throw new ErroUpstream('Overpass API devolveu uma resposta inválida.', {
+      status: 502,
+      causa: erro,
+    });
+  }
+}
+
+async function lerJsonLimitado(request) {
+  const tamanhoHeader = Number(request.headers.get('content-length') || 0);
+  if (tamanhoHeader > MAX_BODY_BYTES) {
+    return { erro: respostaJson({ erro: 'Corpo da requisição demasiado grande.' }, 413) };
+  }
+  const texto = await request.text();
+  if (new TextEncoder().encode(texto).byteLength > MAX_BODY_BYTES) {
+    return { erro: respostaJson({ erro: 'Corpo da requisição demasiado grande.' }, 413) };
+  }
+  try {
+    return { valor: JSON.parse(texto) };
+  } catch {
+    return { erro: respostaJson({ erro: 'Corpo JSON inválido.' }, 400) };
+  }
+}
+
+async function handleRota(url, request, cfg) {
+  const validacao = validarLonLats(url.searchParams.get('lonlats'));
+  if (!validacao.valido) return respostaJson({ erro: validacao.erro }, 400);
+
+  const perfil = normalizarPerfil(url.searchParams.get('profile'));
+  const chave = `${perfil}:${validacao.valor}`;
+  const emCache = cacheRota.get(chave);
+  if (emCache) {
+    return respostaJson(emCache.dados, 200, {
+      'X-Cache': 'HIT',
+      'X-Routing-Provider': emCache.provider,
+      'Cache-Control': 'public, max-age=3600',
+    });
+  }
+
+  try {
+    const resultado = await buscarGeoJsonRota({
+      lonlats: validacao.valor,
+      perfil,
+      timeoutMs: cfg.upstreamTimeoutMs,
+      signal: request.signal,
+      cfg,
+      contexto: 'roteamento',
+    });
+    cacheRota.set(chave, resultado);
+    return respostaJson(resultado.dados, 200, {
+      'X-Cache': 'MISS',
+      'X-Routing-Provider': resultado.provider,
+      'Cache-Control': 'public, max-age=3600',
+    });
+  } catch (erro) {
+    if (erro instanceof ErroUpstream && erro.cancelado) return new Response(null, { status: 499 });
+    return respostaErroUpstream(erro, 'roteamento');
+  }
+}
+
+async function handleRoutePoints(request, cfg) {
+  const leitura = await lerJsonLimitado(request);
+  if (leitura.erro) return leitura.erro;
+
+  const validacao = validarPontosRota(leitura.valor?.points);
+  if (!validacao.valido) return respostaJson({ erro: validacao.erro }, 400);
+
+  const perfil = mapearPerfilRota(leitura.valor?.profile ?? 'bike');
+  if (!perfil) return respostaJson({ erro: 'Perfil inválido. Use "bike" ou "foot".' }, 400);
+
+  const pontos = validacao.valor;
+  for (let i = 1; i < pontos.length; i += 1) {
+    const distancia = haversine(pontos[i - 1], pontos[i]);
+    if (distancia > MAX_METROS_POR_PERNA) {
+      return respostaJson(
+        {
+          erro: `A perna ${i} tem ${Math.round(distancia)} m; o máximo permitido é ${MAX_METROS_POR_PERNA} m.`,
+        },
+        422,
+      );
+    }
+  }
+
+  const chave = chaveCachePontos(perfil, pontos);
+  const emCache = cachePontos.get(chave);
+  if (emCache) {
+    return respostaJson(emCache, 200, {
+      'X-Cache': 'HIT',
+      'Cache-Control': 'public, max-age=3600',
+    });
+  }
+
+  const inicioExecucao = Date.now();
+  try {
+    const totalPernas = pontos.length - 1;
+    const pernas = new Array(totalPernas);
+    let proximoIndice = 0;
+
+    async function executarWorker() {
+      while (proximoIndice < totalPernas) {
+        const indice = proximoIndice;
+        proximoIndice += 1;
+
+        const restante = TIMEOUT_TOTAL_MS - (Date.now() - inicioExecucao);
+        if (restante <= 0) {
+          throw new ErroUpstream('O roteamento excedeu o tempo limite total.', { status: 504 });
+        }
+        const inicioPerna = pontos[indice];
+        const fimPerna = pontos[indice + 1];
+        const chavePerna = `perna|${chaveCachePontos(perfil, [inicioPerna, fimPerna])}`;
+        const pernaCache = cachePontos.get(chavePerna);
+        if (pernaCache) {
+          pernas[indice] = pernaCache;
+          continue;
+        }
+
+        const lonlats = `${inicioPerna[1]},${inicioPerna[0]}|${fimPerna[1]},${fimPerna[0]}`;
+        try {
+          const { dados } = await buscarGeoJsonRota({
+            lonlats,
+            perfil,
+            timeoutMs: Math.min(TIMEOUT_PERNA_MS, restante),
+            signal: request.signal,
+            cfg,
+            contexto: 'roteamento multi-ponto',
+          });
+          const resultado = extrairPerna(dados);
+          cachePontos.set(chavePerna, resultado);
+          pernas[indice] = resultado;
+        } catch (erro) {
+          if (
+            erro instanceof ErroUpstream &&
+            Number(erro.statusExterno) >= 400 &&
+            Number(erro.statusExterno) < 500 &&
+            Number(erro.statusExterno) !== 429
+          ) {
+            throw new ErroUpstream('O roteador não encontrou rota para uma das pernas.', {
+              status: 422,
+              statusExterno: erro.statusExterno,
+              causa: erro,
+            });
+          }
+          throw erro;
+        }
+      }
+    }
+
+    const workers = Array.from({ length: Math.min(CONCORRENCIA_PERNAS, totalPernas) }, () =>
+      executarWorker(),
+    );
+    await Promise.all(workers);
+
+    const ultima = pernas[pernas.length - 1];
+    const resposta = {
+      coordinates: pernas.reduce(
+        (acumulado, perna, indice) =>
+          acumulado.concat(indice === 0 ? perna.coordinates : perna.coordinates.slice(1)),
+        [],
+      ),
+      distance_m: pernas.reduce((soma, perna) => soma + perna.distance, 0),
+      duration_s: pernas.reduce((soma, perna) => soma + perna.duration, 0),
+      snapped_waypoints: pernas
+        .map((perna) => perna.coordinates[0])
+        .concat([ultima.coordinates[ultima.coordinates.length - 1]]),
+      legs: pernas.map((perna) => ({
+        distance_m: Math.round(perna.distance),
+        duration_s: Math.round(perna.duration),
+      })),
+      profile: perfil,
+    };
+
+    cachePontos.set(chave, resposta);
+    return respostaJson(resposta, 200, {
+      'X-Cache': 'MISS',
+      'Cache-Control': 'public, max-age=3600',
+    });
+  } catch (erro) {
+    if (erro instanceof ErroUpstream && erro.cancelado) return new Response(null, { status: 499 });
+    return respostaErroUpstream(erro, 'roteamento multi-ponto');
+  }
+}
+
+async function handlePesquisa(url, request, cfg) {
+  const validacao = validarTermoBusca(url.searchParams.get('q'));
+  if (!validacao.valido) return respostaJson({ erro: validacao.erro }, 400);
+
+  const termo = validacao.valor;
+  const chave = termo.toLowerCase();
+  const emCache = cacheGeocode.get(chave);
+  if (emCache) {
+    return respostaJson(emCache, 200, {
+      'X-Cache': 'HIT',
+      'Cache-Control': 'public, max-age=86400, stale-while-revalidate=3600',
+    });
+  }
+
+  const destino = new URL('/search', cfg.nominatimUrl);
+  destino.searchParams.set('q', termo);
+  destino.searchParams.set('format', 'jsonv2');
+  destino.searchParams.set('limit', '5');
+  destino.searchParams.set('addressdetails', '1');
+  destino.searchParams.set('dedupe', '1');
+
+  try {
+    const dados = await buscarJson(destino, {
+      timeoutMs: cfg.upstreamTimeoutMs,
+      headers: { 'User-Agent': `${cfg.userAgent} Nominatim` },
+      signal: request.signal,
+      userAgent: cfg.userAgent,
+    });
+    if (!Array.isArray(dados)) {
+      return respostaJson({ erro: 'Resposta inválida do serviço de geocodificação.' }, 502);
+    }
+    const resultados = dados
+      .map((local) => ({
+        lat: Number(local.lat),
+        lon: Number(local.lon),
+        display_name: String(local.display_name || ''),
+      }))
+      .filter(
+        (local) =>
+          Number.isFinite(local.lat) && Number.isFinite(local.lon) && local.display_name.length > 0,
+      );
+    cacheGeocode.set(chave, resultados);
+    return respostaJson(resultados, 200, {
+      'X-Cache': 'MISS',
+      'Cache-Control': 'public, max-age=86400, stale-while-revalidate=3600',
+    });
+  } catch (erro) {
+    if (erro instanceof ErroUpstream && erro.cancelado) return new Response(null, { status: 499 });
+    return respostaErroUpstream(erro, 'geocodificação');
+  }
+}
+
+async function handleOverpass(url, request, cfg, tipo) {
+  const validacao = validarBbox(url.searchParams);
+  if (!validacao.valido) return respostaJson({ erro: validacao.erro }, 400);
+
+  const cache = tipo === 'barriers' ? cacheBarreiras : cacheRuas;
+  const emCache = cache.get(validacao.bbox);
+  if (emCache) return respostaJson(emCache, 200, { 'X-Cache': 'HIT' });
+
+  const query =
+    tipo === 'barriers'
+      ? `[out:json][timeout:10];(
+        way["waterway"~"river|canal"](${validacao.bbox});
+        way["railway"~"rail|subway|light_rail"](${validacao.bbox});
+        way["highway"~"motorway|trunk"](${validacao.bbox});
+      );out geom 250;`
+      : `[out:json][timeout:10];(
+        way["highway"~"residential|unclassified|tertiary|secondary|primary|living_street|pedestrian|footway|path|cycleway|service"](${validacao.bbox});
+      );out geom 400;`;
+
+  try {
+    const dados = await consultarOverpass(query, cfg, request.signal);
+    const resposta = { [tipo]: extrairGeometrias(dados) };
+    cache.set(validacao.bbox, resposta);
+    return respostaJson(resposta, 200, {
+      'X-Cache': 'MISS',
+      'Cache-Control': 'public, max-age=1800',
+    });
+  } catch (erro) {
+    return respostaErroUpstream(erro, tipo === 'barriers' ? 'barreiras Overpass' : 'ruas Overpass');
+  }
+}
+
+export function resetarCachesWorker() {
+  cacheRota.entradas.clear();
+  cachePontos.entradas.clear();
+  cacheGeocode.entradas.clear();
+  cacheBarreiras.entradas.clear();
+  cacheRuas.entradas.clear();
+  cooldownAte.clear();
+}
+
+export default {
+  async fetch(request, env = {}) {
+    const url = new URL(request.url);
+    const cfg = obterConfig(env);
+
+    if (!url.pathname.startsWith('/api/')) {
+      return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not Found', { status: 404 });
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/health') {
+      return respostaJson({
+        status: 'ok',
+        versao: cfg.versao,
+        ambiente: cfg.ambiente,
+        uptimeSegundos: 0,
+      });
+    }
+    if (request.method === 'GET' && url.pathname === '/api/rota') {
+      return handleRota(url, request, cfg);
+    }
+    if (request.method === 'POST' && url.pathname === '/api/route-points') {
+      return handleRoutePoints(request, cfg);
+    }
+    if (request.method === 'GET' && url.pathname === '/api/pesquisa') {
+      return handlePesquisa(url, request, cfg);
+    }
+    if (request.method === 'GET' && url.pathname === '/api/barriers') {
+      return handleOverpass(url, request, cfg, 'barriers');
+    }
+    if (request.method === 'GET' && url.pathname === '/api/roads') {
+      return handleOverpass(url, request, cfg, 'roads');
+    }
+
+    return respostaJson({ erro: 'Endpoint não encontrado.' }, 404);
+  },
+};
