@@ -274,7 +274,10 @@ function criarMarcador(coordenada, modo, indice, tamanho, papel = 'meio') {
 }
 
 function criarLinha(segmento, modo, indice, pesoLinha) {
-  const linha = L.polyline(segmento, estiloLinha(modo, pesoLinha)).addTo(getMap());
+  const linha = L.polyline(segmento, {
+    ...estiloLinha(modo, pesoLinha),
+    className: 'rota-art',
+  }).addTo(getMap());
 
   linha.on('mousemove', (evento) => {
     mostrarAlcaLinha(evento.latlng, indice);

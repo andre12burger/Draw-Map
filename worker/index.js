@@ -104,6 +104,11 @@ const cachePontos = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 500 });
 const cacheGeocode = new CacheTTL({ ttlMs: 24 * 60 * 60 * 1000, maxEntradas: 1000 });
 const cacheBarreiras = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 100 });
 const cacheRuas = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 60 });
+const cacheIconesBusca = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 200 });
+const cacheIconesSvg = new CacheTTL({ ttlMs: 24 * 60 * 60 * 1000, maxEntradas: 400 });
+const ICONIFY_BASE = 'https://api.iconify.design';
+const REGEX_ICON_ID = /^[a-z0-9-]+:[a-z0-9-]+$/;
+const MAX_SVG_BYTES = 32_768;
 const cooldownAte = new Map();
 const cooldownOverpassAte = new Map();
 
@@ -1051,12 +1056,114 @@ async function handleOverpass(url, request, cfg, tipo) {
   }
 }
 
+async function handleIconsSearch(url, request, cfg) {
+  const q = String(url.searchParams.get('q') ?? '')
+    .trim()
+    .slice(0, 60);
+  if (q.length < 2) {
+    return respostaJson({ erro: 'Informe ao menos 2 caracteres para buscar ícones.' }, 400);
+  }
+  const limitBruto = Number(url.searchParams.get('limit'));
+  const limit = Number.isFinite(limitBruto)
+    ? Math.max(1, Math.min(48, Math.trunc(limitBruto)))
+    : 24;
+  const chave = `${q.toLowerCase()}|${limit}`;
+  const cached = cacheIconesBusca.get(chave);
+  if (cached) return respostaJson(cached, 200, { 'X-Cache': 'HIT' });
+
+  const endpoint = `${ICONIFY_BASE}/search?${new URLSearchParams({ query: q, limit: String(limit) }).toString()}`;
+  try {
+    const res = await fetch(endpoint, {
+      headers: { Accept: 'application/json', 'User-Agent': cfg.userAgent },
+      signal: request.signal
+        ? AbortSignal.any([AbortSignal.timeout(5_000), request.signal])
+        : AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) {
+      throw new ErroUpstream('Iconify API indisponível no momento.', {
+        status: res.status === 429 ? 503 : 502,
+        upstreamStatus: res.status,
+      });
+    }
+    const dados = await res.json();
+    const icons = (Array.isArray(dados?.icons) ? dados.icons : [])
+      .filter((id) => typeof id === 'string' && REGEX_ICON_ID.test(id))
+      .slice(0, limit)
+      .map((id) => {
+        const [prefix, name] = id.split(':');
+        return { id, prefix, name };
+      });
+    const payload = { icons };
+    cacheIconesBusca.set(chave, payload);
+    return respostaJson(payload, 200, {
+      'X-Cache': 'MISS',
+      'Cache-Control': 'public, max-age=3600',
+    });
+  } catch (erro) {
+    return respostaErroUpstream(erro, 'busca de ícones');
+  }
+}
+
+async function handleIconsSvg(url, request, cfg) {
+  const id = String(url.searchParams.get('id') ?? '').trim();
+  if (!REGEX_ICON_ID.test(id)) {
+    return respostaJson({ erro: 'Identificador de ícone inválido.' }, 400);
+  }
+  const cached = cacheIconesSvg.get(id);
+  if (cached) {
+    return new Response(cached, {
+      status: 200,
+      headers: {
+        ...HEADERS_SEGURANCA,
+        'Content-Type': 'image/svg+xml; charset=utf-8',
+        'X-Cache': 'HIT',
+        'Cache-Control': 'public, max-age=86400',
+      },
+    });
+  }
+
+  const [prefix, name] = id.split(':');
+  const endpoint = `${ICONIFY_BASE}/${prefix}/${name}.svg?width=100&height=100`;
+  try {
+    const res = await fetch(endpoint, {
+      headers: { Accept: 'image/svg+xml', 'User-Agent': cfg.userAgent },
+      signal: request.signal
+        ? AbortSignal.any([AbortSignal.timeout(5_000), request.signal])
+        : AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) {
+      throw new ErroUpstream('Ícone SVG indisponível.', {
+        status: res.status === 404 ? 404 : 502,
+        upstreamStatus: res.status,
+      });
+    }
+    const svg = await res.text();
+    if (!svg.includes('<svg') || svg.length > MAX_SVG_BYTES) {
+      throw new ErroUpstream('Resposta SVG inválida ou muito grande.', { status: 502 });
+    }
+    cacheIconesSvg.set(id, svg);
+    return new Response(svg, {
+      status: 200,
+      headers: {
+        ...HEADERS_SEGURANCA,
+        'Content-Type': 'image/svg+xml; charset=utf-8',
+        'X-Cache': 'MISS',
+        'Cache-Control': 'public, max-age=86400',
+      },
+    });
+  } catch (erro) {
+    return respostaErroUpstream(erro, 'svg de ícone');
+  }
+}
+
 export function resetarCachesWorker() {
   cacheRota.entradas.clear();
   cachePontos.entradas.clear();
   cacheGeocode.entradas.clear();
   cacheBarreiras.entradas.clear();
   cacheRuas.entradas.clear();
+  cacheIconesBusca.entradas.clear();
+  cacheIconesSvg.entradas.clear();
   cooldownAte.clear();
   cooldownOverpassAte.clear();
 }
@@ -1095,6 +1202,12 @@ export default {
     }
     if (request.method === 'GET' && url.pathname === '/api/roads') {
       return handleOverpass(url, request, cfg, 'roads');
+    }
+    if (request.method === 'GET' && url.pathname === '/api/icons/search') {
+      return handleIconsSearch(url, request, cfg);
+    }
+    if (request.method === 'GET' && url.pathname === '/api/icons/svg') {
+      return handleIconsSvg(url, request, cfg);
     }
 
     return respostaJson({ erro: 'Endpoint não encontrado.' }, 404);

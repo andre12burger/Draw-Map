@@ -244,6 +244,51 @@ describe('worker/index (Cloudflare Workers)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('proxy /api/icons/search e /api/icons/svg valida ID, cacheia e respeita CSP', async () => {
+    const fetchMock = vi.fn(async (url) => {
+      const u = String(url);
+      if (u.includes('/search?')) {
+        return new Response(JSON.stringify({ icons: ['mdi:heart', 'INVALID_ID', 'lucide:cat'] }), {
+          status: 200,
+        });
+      }
+      return new Response('<svg viewBox="0 0 24 24"><path d="M0 0 L10 10 Z"/></svg>', {
+        status: 200,
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const rSearch = await worker.fetch(
+      new Request('https://draw-map.example/api/icons/search?q=heart&limit=10'),
+    );
+    expect(rSearch.status).toBe(200);
+    expect(await rSearch.json()).toEqual({
+      icons: [
+        { id: 'mdi:heart', prefix: 'mdi', name: 'heart' },
+        { id: 'lucide:cat', prefix: 'lucide', name: 'cat' },
+      ],
+    });
+
+    const rBad = await worker.fetch(
+      new Request('https://draw-map.example/api/icons/svg?id=../../etc/passwd'),
+    );
+    expect(rBad.status).toBe(400);
+
+    const rSvg = await worker.fetch(
+      new Request('https://draw-map.example/api/icons/svg?id=mdi:heart'),
+    );
+    expect(rSvg.status).toBe(200);
+    expect(rSvg.headers.get('content-type')).toContain('image/svg+xml');
+    expect(rSvg.headers.get('content-security-policy')).toContain("connect-src 'self'");
+    expect(await rSvg.text()).toContain('<svg');
+
+    const rSvgHit = await worker.fetch(
+      new Request('https://draw-map.example/api/icons/svg?id=mdi:heart'),
+    );
+    expect(rSvgHit.headers.get('x-cache')).toBe('HIT');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('delega caminhos estáticos para env.ASSETS', async () => {
     const assetsFetch = vi.fn(async () => new Response('ok-asset', { status: 200 }));
     const res = await worker.fetch(new Request('https://draw-map.example/'), {

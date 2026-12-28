@@ -28,4 +28,16 @@ describe('text-shape (Hershey single-stroke)', () => {
     expect(criarFormaTexto('   ')).toBeNull();
     expect(criarFormaTexto('@@@')).toBeNull();
   });
+
+  it('gera estilos script, hand e outline com espaçamento configurável', () => {
+    const script = criarFormaTexto('LOVE', { estilo: 'script', espacamento: 0.1 });
+    const hand = criarFormaTexto('LOVE', { estilo: 'hand', espacamento: 0.4 });
+    const outline = criarFormaTexto('HI', { estilo: 'outline', espacamento: 0.2 });
+
+    expect(script.id).toBe('texto-script-love');
+    expect(script.points.length).toBeGreaterThan(criarFormaTexto('LOVE').points.length);
+    expect(hand.id).toBe('texto-hand-love');
+    expect(outline.id).toBe('texto-outline-hi');
+    expect(outline.points.length).toBeGreaterThan(criarFormaTexto('HI').points.length);
+  });
 });

@@ -335,13 +335,57 @@ const GLIFOS = Object.freeze({
   ],
 });
 
+export const ESTILOS_TEXTO = Object.freeze([
+  { id: 'sans', label: 'Sans' },
+  { id: 'script', label: 'Script' },
+  { id: 'hand', label: 'Hand' },
+  { id: 'outline', label: 'Outline' },
+]);
+
+function suavizarChaikin(pontos) {
+  if (pontos.length < 3) return pontos;
+  const out = [pontos[0]];
+  for (let i = 0; i < pontos.length - 1; i += 1) {
+    const a = pontos[i];
+    const b = pontos[i + 1];
+    out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
+    out.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+  }
+  out.push(pontos[pontos.length - 1]);
+  return out;
+}
+
+function jitterDeterministico(semente) {
+  const x = Math.sin(semente * 12.9898) * 43758.5453;
+  return (x - Math.floor(x)) * 2 - 1;
+}
+
+function gerarContornoDuplo(pontos, largura = 0.06) {
+  if (pontos.length < 2) return pontos;
+  const topo = [];
+  const base = [];
+  for (let i = 0; i < pontos.length; i += 1) {
+    const ant = pontos[Math.max(0, i - 1)];
+    const prox = pontos[Math.min(pontos.length - 1, i + 1)];
+    const dx = prox[0] - ant[0];
+    const dy = prox[1] - ant[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / len) * largura;
+    const ny = (dx / len) * largura;
+    topo.push([pontos[i][0] + nx, pontos[i][1] + ny]);
+    base.push([pontos[i][0] - nx, pontos[i][1] - ny]);
+  }
+  return topo.concat(base.reverse(), [topo[0]]);
+}
+
 /**
  * Converte um texto curto (ex.: `"2026"`, `"AMOR"`) em um objeto de forma
  * compatível com `map/shapes.js` (pontos normalizados em `[0, 1]`).
  * @param {string} texto
+ * @param {{estilo?:'sans'|'script'|'hand'|'outline', espacamento?:number}} [opcoes]
  * @returns {{id:string, name:string, type:'polyline', closed:false, tension:number, aspectRatio:number, points:Array<[number, number]>}|null}
  */
-export function criarFormaTexto(texto) {
+export function criarFormaTexto(texto, { estilo = 'sans', espacamento = 0.35 } = {}) {
   const limpo = String(texto ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -352,8 +396,9 @@ export function criarFormaTexto(texto) {
 
   if (!limpo) return null;
 
+  const estiloValido = ESTILOS_TEXTO.some((e) => e.id === estilo) ? estilo : 'sans';
+  const espaco = Math.max(0.05, Math.min(0.9, Number(espacamento) || 0.35));
   const larguraGlifo = 1;
-  const espaco = 0.35;
   const pontosBrutos = [];
   let offsetX = 0;
 
@@ -364,8 +409,26 @@ export function criarFormaTexto(texto) {
       continue;
     }
 
-    const glifo = GLIFOS[char];
-    if (!glifo) continue;
+    const glifoBase = GLIFOS[char];
+    if (!glifoBase) continue;
+
+    let glifo = glifoBase.map(([gx, gy], pIdx) => {
+      if (estiloValido === 'script') {
+        return [gx + (1 - gy) * 0.28, gy];
+      }
+      if (estiloValido === 'hand') {
+        const jx = jitterDeterministico(idx * 31 + pIdx * 7) * 0.055;
+        const jy = jitterDeterministico(idx * 17 + pIdx * 13) * 0.055;
+        return [gx + jx, gy + jy];
+      }
+      return [gx, gy];
+    });
+
+    if (estiloValido === 'script') {
+      glifo = suavizarChaikin(glifo);
+    } else if (estiloValido === 'outline') {
+      glifo = gerarContornoDuplo(glifo, 0.055);
+    }
 
     // Conecta letras vizinhas pela linha de base inferior (y = 1), evitando
     // saltos diagonais no meio da palavra (como nos GPX reais de GPS Art).
@@ -386,24 +449,36 @@ export function criarFormaTexto(texto) {
       pontosBrutos.push([offsetX + ultimo[0] * larguraGlifo, 1]);
     }
 
-    offsetX += larguraGlifo + espaco;
+    offsetX += larguraGlifo + (estiloValido === 'script' ? espaco * 0.5 : espaco);
   }
 
   if (pontosBrutos.length < 2) return null;
 
-  const larguraTotal = Math.max(1, offsetX - espaco);
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of pontosBrutos) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+
+  const larguraTotal = Math.max(1e-6, maxX - minX);
+  const alturaTotal = Math.max(1e-6, maxY - minY);
   const pontos = pontosBrutos.map(([x, y]) => [
-    Math.round((x / larguraTotal) * 1000) / 1000,
-    Math.round(y * 1000) / 1000,
+    Math.round(((x - minX) / larguraTotal) * 1000) / 1000,
+    Math.round(((y - minY) / alturaTotal) * 1000) / 1000,
   ]);
 
   return {
-    id: `texto-${limpo.toLowerCase().replaceAll(' ', '-')}`,
-    name: limpo,
+    id: `texto-${estiloValido}-${limpo.toLowerCase().replaceAll(' ', '-')}`,
+    name: estiloValido === 'sans' ? limpo : `${limpo} (${estiloValido})`,
     type: 'polyline',
     closed: false,
-    tension: 0.2,
-    aspectRatio: Math.max(1, Math.min(6, larguraTotal / 1.05)),
+    tension: estiloValido === 'script' ? 0.45 : 0.2,
+    aspectRatio: Math.max(1, Math.min(6, larguraTotal / Math.max(0.5, alturaTotal))),
     points: pontos,
   };
 }

@@ -1588,6 +1588,190 @@ input {
 }
 
 /* ==========================================================================
+   Independent Layer Visibility Toggles (Image / Drawing / Route)
+   ========================================================================== */
+.controle-visibilidade {
+  position: fixed;
+  left: var(--space-3);
+  bottom: 44px;
+  z-index: var(--z-chrome);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chip-vis {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  opacity: 0.72;
+}
+
+.chip-vis.ativo {
+  color: var(--ink);
+  border-color: var(--border-strong);
+  opacity: 1;
+}
+
+.chip-vis[data-vis='desenho'].ativo {
+  border-left: 3px solid var(--fit);
+}
+
+.chip-vis[data-vis='rota'].ativo {
+  border-left: 3px solid var(--accent);
+}
+
+#map.oculta-imagem .leaflet-reference-image-pane {
+  display: none !important;
+}
+
+#map.oculta-desenho .forma-art,
+#map.oculta-desenho .shape-handle-icon,
+#map.oculta-desenho .shape-handle-stem,
+#map.oculta-desenho .shape-handle-tooltip,
+#map.oculta-desenho .rabisco-fantasma,
+#map.oculta-desenho .marcador-custom:not(.marcador-inicio):not(.marcador-fim):not(.marcador-loop) {
+  display: none !important;
+}
+
+#map.oculta-rota .rota-art,
+#map.oculta-rota .rota-forma,
+#map.oculta-rota .rota-fantasma-ruas,
+#map.oculta-rota .lapis-preview-rua,
+#map.oculta-rota .marcador-km,
+#map.oculta-rota .marcador-seta {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Unified Discovery Modal (Shapes | Icons | Lettering)
+   ========================================================================== */
+.modal-descoberta {
+  width: min(620px, calc(100vw - 32px));
+  max-height: min(82vh, 680px);
+  overflow-y: auto;
+  padding: var(--space-4);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.descoberta-abas {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--space-2);
+}
+
+.descoberta-aba {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.descoberta-aba.ativo {
+  background: var(--ink);
+  color: #fff;
+}
+
+.descoberta-painel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.descoberta-painel[hidden] {
+  display: none;
+}
+
+.descoberta-recentes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.descoberta-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.descoberta-filtros .btn.ativo {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+.descoberta-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: var(--space-2);
+}
+
+.descoberta-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  min-height: 84px;
+}
+
+.descoberta-card--compacto {
+  min-height: 44px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.descoberta-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-subtle);
+}
+
+.descoberta-card__img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.descoberta-card__svg {
+  width: 82px;
+  height: 46px;
+}
+
+.descoberta-card__rotulo {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
    Status Pill & Toasts
    ========================================================================== */
 .status {

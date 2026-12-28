@@ -70,6 +70,7 @@ import { importarFormaSvg } from './core/svg-parser.js';
 import { definirPerfilRotaApi, inscreverContadorRequisicoes } from './services/api.js';
 import { atualizarBannerFantasma, atualizarContadorApi } from './ui/stats.js';
 import { configurarTratamentoGlobal, mostrarToast } from './ui/toast.js';
+import { inicializarDiscoveryModal } from './ui/discovery-modal.js';
 import { ehCampoEditavel } from './core/utils.js';
 
 configurarTratamentoGlobal();
@@ -357,6 +358,18 @@ window.addEventListener('keydown', (evento) => {
 });
 
 inicializarEstudioForma({ aoSairDoModo: () => definirFerramenta('rua') });
+inicializarDiscoveryModal({
+  aoSelecionarShape: (id) => {
+    definirFerramenta('forma');
+    selecionarForma(id);
+    definirPainelAberto(true);
+  },
+  aoAplicarForma: (def, msg) => {
+    aplicarFormaPersonalizada(def, msg);
+    definirFerramenta('forma');
+    definirPainelAberto(true);
+  },
+});
 inicializarToolbar();
 inicializarBusca();
 inicializarPencil();
@@ -491,6 +504,35 @@ document.getElementById('btn-remover-imagem')?.addEventListener('click', () => {
   }
   if (controloOpacidade) controloOpacidade.hidden = true;
   mostrarToast('Imagem de referência removida.', { tipo: 'info', duracao: 1500 });
+});
+
+// --- Toggles independentes: Image (Q) / Drawing (W) / Route (E) -------------
+
+const mapaContainer = mapa.getContainer();
+const visibilidade = { imagem: true, desenho: true, rota: true };
+
+function alternarVisibilidade(chave) {
+  if (!(chave in visibilidade)) return;
+  visibilidade[chave] = !visibilidade[chave];
+  mapaContainer.classList.toggle(`oculta-${chave}`, !visibilidade[chave]);
+  const btn = document.querySelector(`[data-vis="${chave}"]`);
+  if (btn) {
+    btn.classList.toggle('ativo', visibilidade[chave]);
+    btn.setAttribute('aria-pressed', String(visibilidade[chave]));
+  }
+}
+
+document.querySelectorAll('[data-vis]').forEach((btn) => {
+  btn.addEventListener('click', () => alternarVisibilidade(btn.dataset.vis));
+});
+
+window.addEventListener('keydown', (evento) => {
+  if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
+  if (ehCampoEditavel(evento.target)) return;
+  const k = evento.key.toLowerCase();
+  if (k === 'q') alternarVisibilidade('imagem');
+  else if (k === 'w') alternarVisibilidade('desenho');
+  else if (k === 'e') alternarVisibilidade('rota');
 });
 
 const btnExportarMenu = document.getElementById('btn-exportar-menu');

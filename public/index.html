@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=12" />
+    <link rel="stylesheet" href="css/style.css?v=13" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -498,6 +498,10 @@
           />
           <button type="submit" class="btn btn-contorno btn-mini">Apply</button>
         </form>
+
+        <button type="button" id="btn-abrir-descoberta" class="btn btn-contorno btn-mini">
+          Browse icons &amp; lettering
+        </button>
 
         <p id="forma-resumo" class="forma-resumo">Star · 2.0 km × 2.0 km · 0°</p>
 
@@ -1006,10 +1010,206 @@
       </div>
     </div>
 
+    <div
+      id="controle-visibilidade"
+      class="controle-visibilidade"
+      role="group"
+      aria-label="Layer visibility"
+    >
+      <button
+        type="button"
+        id="btn-vis-imagem"
+        class="chip-vis ativo"
+        data-vis="imagem"
+        aria-pressed="true"
+        title="Show/hide reference image (Q)"
+      >
+        Image
+      </button>
+      <button
+        type="button"
+        id="btn-vis-desenho"
+        class="chip-vis ativo"
+        data-vis="desenho"
+        aria-pressed="true"
+        title="Show/hide drawing mold and points (W)"
+      >
+        Drawing
+      </button>
+      <button
+        type="button"
+        id="btn-vis-rota"
+        class="chip-vis ativo"
+        data-vis="rota"
+        aria-pressed="true"
+        title="Show/hide street-snapped route (E)"
+      >
+        Route
+      </button>
+    </div>
+
+    <div
+      id="modal-descoberta"
+      class="modal-exportar-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="titulo-modal-descoberta"
+      hidden
+    >
+      <div class="modal-descoberta">
+        <div class="menu-exportar__cabecalho">
+          <h2 id="titulo-modal-descoberta" class="painel-titulo">Shapes, Icons &amp; Lettering</h2>
+          <button
+            type="button"
+            id="btn-fechar-descoberta"
+            class="btn-fantasma"
+            title="Close browser"
+            aria-label="Close browser"
+          >
+            <svg
+              class="icone"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18"></path>
+              <path d="m6 6 12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div class="descoberta-abas" role="tablist">
+          <button
+            type="button"
+            class="descoberta-aba ativo"
+            role="tab"
+            aria-selected="true"
+            data-descoberta-aba="shapes"
+          >
+            Shapes
+          </button>
+          <button
+            type="button"
+            class="descoberta-aba"
+            role="tab"
+            aria-selected="false"
+            data-descoberta-aba="icons"
+          >
+            Icons
+          </button>
+          <button
+            type="button"
+            class="descoberta-aba"
+            role="tab"
+            aria-selected="false"
+            data-descoberta-aba="lettering"
+          >
+            Lettering
+          </button>
+        </div>
+
+        <div data-descoberta-painel="shapes" class="descoberta-painel">
+          <div id="descoberta-recentes" class="descoberta-recentes"></div>
+          <div id="descoberta-shapes-grid" class="descoberta-grade"></div>
+        </div>
+
+        <div data-descoberta-painel="icons" class="descoberta-painel" hidden>
+          <form id="form-busca-icones" class="campo-texto-forma">
+            <label class="sr-only" for="input-busca-icones">Search SVG icons</label>
+            <input
+              type="search"
+              id="input-busca-icones"
+              maxlength="60"
+              placeholder="Search open-source icons (e.g. heart, cat, bike)…"
+              autocomplete="off"
+            />
+            <button type="submit" class="btn btn-primario btn-mini">Search</button>
+          </form>
+          <p id="status-busca-icones" class="export-opcoes-gpx__info">
+            Powered by Iconify (free, zero watermarks).
+          </p>
+          <div id="descoberta-icones-grid" class="descoberta-grade"></div>
+        </div>
+
+        <div data-descoberta-painel="lettering" class="descoberta-painel" hidden>
+          <div class="campo-texto-forma">
+            <label class="sr-only" for="input-descoberta-letras">Text</label>
+            <input
+              type="text"
+              id="input-descoberta-letras"
+              maxlength="16"
+              value="LOVE"
+              placeholder="Words to draw…"
+              autocomplete="off"
+            />
+          </div>
+          <div class="descoberta-filtros" role="group" aria-label="Letter style">
+            <button
+              type="button"
+              class="btn btn-contorno btn-mini ativo"
+              data-estilo-letra="any"
+              aria-pressed="true"
+            >
+              Any
+            </button>
+            <button
+              type="button"
+              class="btn btn-contorno btn-mini"
+              data-estilo-letra="sans"
+              aria-pressed="false"
+            >
+              Sans
+            </button>
+            <button
+              type="button"
+              class="btn btn-contorno btn-mini"
+              data-estilo-letra="script"
+              aria-pressed="false"
+            >
+              Script
+            </button>
+            <button
+              type="button"
+              class="btn btn-contorno btn-mini"
+              data-estilo-letra="hand"
+              aria-pressed="false"
+            >
+              Hand
+            </button>
+            <button
+              type="button"
+              class="btn btn-contorno btn-mini"
+              data-estilo-letra="outline"
+              aria-pressed="false"
+            >
+              Outline
+            </button>
+          </div>
+          <label class="campo-slider" for="input-espacamento-letras">
+            <span>Spacing</span>
+            <input
+              type="range"
+              id="input-espacamento-letras"
+              min="0.05"
+              max="0.8"
+              step="0.05"
+              value="0.35"
+            />
+            <span id="rotulo-espacamento-letras">0.35</span>
+          </label>
+          <div id="descoberta-letras-grid" class="descoberta-grade"></div>
+        </div>
+      </div>
+    </div>
+
     <div id="menu-contexto-mapa" class="menu-contexto" role="menu" hidden></div>
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=13"></script>
+    <script type="module" src="js/main.js?v=14"></script>
   </body>
 </html>

@@ -28,4 +28,17 @@ describe('core/svg-parser', () => {
     expect(importarFormaSvg('<svg></svg>')).toBeNull();
     expect(importarFormaSvg('')).toBeNull();
   });
+
+  it('amostra curvas cúbicas (C), arcos (A) e <circle> vindos da Iconify', () => {
+    const svgCurva = '<svg><path d="M 12 21 C 5 15 2 10 6 5 A 4 4 0 0 1 12 6 Z" /></svg>';
+    const fCurva = importarFormaSvg(svgCurva, 'heart');
+    expect(fCurva).not.toBeNull();
+    expect(fCurva.closed).toBe(true);
+    expect(fCurva.points.length).toBeGreaterThan(10);
+
+    const svgCirculo = '<svg><circle cx="12" cy="12" r="8" /></svg>';
+    const fCirculo = importarFormaSvg(svgCirculo, 'dot');
+    expect(fCirculo).not.toBeNull();
+    expect(fCirculo.points.length).toBeGreaterThan(16);
+  });
 });

@@ -19,6 +19,7 @@ const criarRotasHealth = require('./routes/health');
 const criarRotasGeocode = require('./routes/geocode');
 const criarRotasRota = require('./routes/route');
 const criarRotasOsm = require('./routes/osm');
+const criarRotasIcons = require('./routes/icons');
 
 const DIRETORIO_PUBLICO = path.join(__dirname, '..', 'public');
 
@@ -96,6 +97,7 @@ function criarApp() {
   app.use('/api', criarRotasGeocode());
   app.use('/api', criarRotasRota());
   app.use('/api', criarRotasOsm());
+  app.use('/api', criarRotasIcons());
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ erro: 'Endpoint não encontrado.' });

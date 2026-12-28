@@ -16,12 +16,12 @@
 
 import { getCampo } from '../core/state.js';
 import { getMap, obterEstilosDinamicos } from './map.js';
-import { estaOcupado, enfileirarPonto, processarLoteLapis } from './draw.js';
+import { estaOcupado, enfileirarPonto, importarRota, processarLoteLapis } from './draw.js';
 import { douglasPeucker, haversine, reconstruirAlcas, resample, totalLength } from '../core/geo.js';
 import { rotearPontos } from '../services/api.js';
 import { ehCampoEditavel } from '../core/utils.js';
 import { mostrarToast } from '../ui/toast.js';
-import { snapGrafoLocal } from './layers.js';
+import { carregarRuasSilencioso, snapGrafoLocal } from './layers.js';
 
 /** Limiares do gesto (exportados para testes). */
 export const CONFIG_LAPIS = Object.freeze({
@@ -56,6 +56,7 @@ let controladorPreview = null;
 let previewEmAndamento = false;
 let previewPendente = false;
 let versaoPreview = 0;
+let ultimaPreviewRota = null;
 let espacoPressionado = false;
 let quadroAgendado = null;
 let ultimoFimGestoS = 0;
@@ -173,6 +174,13 @@ async function executarPreview() {
         ? resultado.coordinates
         : [];
     if (coords.length < 2) return;
+
+    ultimaPreviewRota = {
+      coords,
+      perfil,
+      ts: Date.now(),
+      ultimoBruto: pontosDecalque[pontosDecalque.length - 1],
+    };
 
     const mapa = getMap();
     const { pesoLinha } = obterEstilosDinamicos();
@@ -408,6 +416,8 @@ async function finalizarDesenho() {
 
   const pontos = pontosDecalque.slice();
   const foiArrasto = arrastou && pontos.length > 2;
+  const previewReutilizavel = ultimaPreviewRota;
+  ultimaPreviewRota = null;
 
   desenhando = false;
   arrastou = false;
@@ -429,6 +439,24 @@ async function finalizarDesenho() {
     const modoLivre = getCampo('perfilUi') === 'free';
     await enfileirarPonto({ lat: ponto.lat, lng: ponto.lng }, modoLivre);
     return;
+  }
+
+  const perfilAtual = getCampo('perfilRota') === 'foot' ? 'foot' : 'bike';
+  const ehLivre = getCampo('perfilUi') === 'free';
+  if (!ehLivre && previewReutilizavel && previewReutilizavel.perfil === perfilAtual) {
+    const ultimoAtual = pontos[pontos.length - 1];
+    const fresco = Date.now() - previewReutilizavel.ts <= 4_000;
+    const perto =
+      previewReutilizavel.ultimoBruto &&
+      ultimoAtual &&
+      haversine(
+        [previewReutilizavel.ultimoBruto.lat, previewReutilizavel.ultimoBruto.lng],
+        [ultimoAtual.lat, ultimoAtual.lng],
+      ) <= 35;
+    if (fresco && perto && previewReutilizavel.coords.length >= 2) {
+      await importarRota(previewReutilizavel.coords);
+      return;
+    }
   }
 
   const estrategicos = prepararPontosEstrategicos(pontos);
@@ -479,6 +507,7 @@ export function inicializarPencil() {
       return;
     }
 
+    void carregarRuasSilencioso();
     iniciarDesenho(evento.latlng);
   });
 
