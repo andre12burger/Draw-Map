@@ -6,7 +6,139 @@
 
 import { atualizarEstado, getCampo, getEstado } from '../core/state.js';
 import { NOME_ROTA_PADRAO } from '../core/persistence.js';
+import { distanciaMetros } from '../map/distance.js';
 import { mostrarToast } from '../ui/toast.js';
+
+const ANGULO_CURVA_WATCH_GRAUS = 25;
+const ANCORAS_CURVA_WATCH_M = Object.freeze([5, 12]);
+const ESPACO_MAX_RETA_WATCH_M = 55;
+const TETO_PONTOS_WATCH = 2000;
+
+function paraRadianos(graus) {
+  return (graus * Math.PI) / 180;
+}
+
+function rumoGraus(a, b) {
+  const lat1 = paraRadianos(a[0]);
+  const lat2 = paraRadianos(b[0]);
+  const dLng = paraRadianos(b[1] - a[1]);
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+function anguloVirada(a, b, c) {
+  let diff = Math.abs(rumoGraus(b, c) - rumoGraus(a, b));
+  if (diff > 180) diff = 360 - diff;
+  return diff;
+}
+
+function interpolarPonto(a, b, t) {
+  const lat = a[0] + (b[0] - a[0]) * t;
+  const lng = a[1] + (b[1] - a[1]) * t;
+  if (a.length > 2 && b.length > 2) {
+    return [lat, lng, a[2] + (b[2] - a[2]) * t];
+  }
+  return [lat, lng];
+}
+
+function deduplicarBloco(pontos, limiarM = 0.5) {
+  const out = [];
+  for (const pt of pontos) {
+    const ant = out[out.length - 1];
+    if (ant && distanciaMetros(ant, pt) < limiarM) continue;
+    out.push(pt);
+  }
+  return out;
+}
+
+function construirBlocoHuawei(pontosOrig, espacoMaxRetaM) {
+  const pts = deduplicarBloco(pontosOrig);
+  if (pts.length < 2) return pts;
+
+  const comprimentos = new Array(pts.length - 1);
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    comprimentos[i] = distanciaMetros(pts[i], pts[i + 1]);
+  }
+
+  const ehCurva = new Array(pts.length).fill(false);
+  for (let i = 1; i < pts.length - 1; i += 1) {
+    if (comprimentos[i - 1] < 0.5 || comprimentos[i] < 0.5) continue;
+    if (anguloVirada(pts[i - 1], pts[i], pts[i + 1]) >= ANGULO_CURVA_WATCH_GRAUS) {
+      ehCurva[i] = true;
+    }
+  }
+
+  const resultado = [pts[0]];
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const d = comprimentos[i];
+    const ts = [];
+
+    if (ehCurva[i] && d >= 4) {
+      for (const offsetM of ANCORAS_CURVA_WATCH_M) {
+        const t = offsetM / d;
+        if (t > 0.01 && t <= 0.35) ts.push(t);
+      }
+    }
+
+    if (ehCurva[i + 1] && d >= 4) {
+      for (const offsetM of ANCORAS_CURVA_WATCH_M) {
+        const t = 1 - offsetM / d;
+        if (t >= 0.65 && t < 0.99) ts.push(t);
+      }
+    }
+
+    if (Number.isFinite(espacoMaxRetaM) && d > espacoMaxRetaM) {
+      const passos = Math.ceil(d / espacoMaxRetaM);
+      for (let s = 1; s < passos; s += 1) {
+        ts.push(s / passos);
+      }
+    }
+
+    ts.sort((x, y) => x - y);
+    for (const t of ts) {
+      const cand = interpolarPonto(a, b, t);
+      if (distanciaMetros(resultado[resultado.length - 1], cand) >= 1) {
+        resultado.push(cand);
+      }
+    }
+
+    if (distanciaMetros(resultado[resultado.length - 1], b) >= 0.5) {
+      resultado.push(b);
+    }
+  }
+
+  return resultado;
+}
+
+/**
+ * Otimiza blocos `<trkseg>` para o parser/renderizador do Huawei Watch Fit 3:
+ * remove duplicatas `< 0,5 m`, injeta âncoras próximas às esquinas (`±5 m`,
+ * `±12 m`), subdivide retas longas (`<= 55 m`) e respeita um teto de pontos
+ * relaxando primeiro a densidade das retas sem nunca apagar âncoras de curva.
+ * @param {Array<Array<number[]>>} blocos
+ * @param {{maxPontos?:number, espacoMaxRetaM?:number}} [opcoes]
+ * @returns {Array<Array<number[]>>}
+ */
+export function densificarParaRelogio(
+  blocos,
+  { maxPontos = TETO_PONTOS_WATCH, espacoMaxRetaM = ESPACO_MAX_RETA_WATCH_M } = {},
+) {
+  if (!Array.isArray(blocos) || blocos.length === 0) return [];
+  const candidatas = [espacoMaxRetaM, 90, 140, 220, 360, Infinity];
+  let melhor = blocos;
+
+  for (const espaco of candidatas) {
+    const densificados = blocos.map((bloco) => construirBlocoHuawei(bloco, espaco));
+    const total = densificados.reduce((acc, b) => acc + b.length, 0);
+    melhor = densificados;
+    if (total <= maxPontos) break;
+  }
+
+  return melhor;
+}
 
 /**
  * @param {unknown} valor
@@ -41,19 +173,28 @@ function nomeNormalizado(nome) {
 
 /**
  * Gera o XML GPX 1.1. Retorna null quando há menos de dois pontos únicos.
- * @param {{segmentosRota?:Array, nomeRota?:string}} estado
- * @param {{nome?:string, geradoEm?:string}} [opcoes]
+ * @param {{segmentosRota?:Array, nomeRota?:string, modosTraco?:Array}} estado
+ * @param {{nome?:string, geradoEm?:string, relogioHuawei?:boolean, achatarPausas?:boolean, maxPontos?:number}} [opcoes]
  * @returns {string|null}
  */
-export function gerarGPX(estado, { nome, geradoEm = new Date().toISOString() } = {}) {
+export function gerarGPX(
+  estado,
+  {
+    nome,
+    geradoEm = new Date().toISOString(),
+    relogioHuawei = false,
+    achatarPausas = false,
+    maxPontos = TETO_PONTOS_WATCH,
+  } = {},
+) {
   const segmentos = Array.isArray(estado?.segmentosRota) ? estado.segmentosRota : [];
   const modos = Array.isArray(estado?.modosTraco) ? estado.modosTraco : [];
-  const blocos = [];
+  let blocos = [];
   let blocoAtual = [];
   let totalPontos = 0;
 
   for (let s = 0; s < segmentos.length; s += 1) {
-    if (modos[s] === 'pausa') {
+    if (modos[s] === 'pausa' && !achatarPausas) {
       if (blocoAtual.length >= 2) blocos.push(blocoAtual);
       blocoAtual = [];
       continue;
@@ -77,6 +218,10 @@ export function gerarGPX(estado, { nome, geradoEm = new Date().toISOString() } =
   }
   if (blocoAtual.length >= 2) blocos.push(blocoAtual);
   if (totalPontos < 2 || blocos.length === 0) return null;
+
+  if (relogioHuawei) {
+    blocos = densificarParaRelogio(blocos, { maxPontos });
+  }
 
   const titulo = escaparXml(nomeNormalizado(nome ?? estado?.nomeRota));
   const horario = Number.isNaN(Date.parse(geradoEm))
@@ -171,10 +316,15 @@ export function inicializarExportacao() {
     });
   }
 
+  const chkHuawei = document.getElementById('chk-gpx-huawei');
+  const chkSingleSeg = document.getElementById('chk-gpx-single-seg');
+
   botao.addEventListener('click', () => {
     const estado = getEstado();
     const nome = inputNome?.value.trim() || estado.nomeRota;
-    const gpx = gerarGPX(estado, { nome });
+    const relogioHuawei = Boolean(chkHuawei?.checked);
+    const achatarPausas = Boolean(chkSingleSeg?.checked);
+    const gpx = gerarGPX(estado, { nome, relogioHuawei, achatarPausas });
 
     if (!gpx) {
       mostrarToast('Desenhe pelo menos dois pontos antes de exportar.', {
@@ -184,6 +334,11 @@ export function inicializarExportacao() {
     }
 
     baixarGPX(gpx, nomeArquivo(nome));
-    mostrarToast('Ficheiro GPX gerado com sucesso.', { tipo: 'sucesso' });
+    mostrarToast(
+      relogioHuawei
+        ? 'GPX otimizado para relógio (Huawei Fit 3) gerado!'
+        : 'Ficheiro GPX gerado com sucesso.',
+      { tipo: 'sucesso' },
+    );
   });
 }

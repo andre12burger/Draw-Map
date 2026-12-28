@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=11" />
+    <link rel="stylesheet" href="css/style.css?v=12" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -83,12 +83,28 @@
       </form>
 
       <div id="controle-camadas" class="controle-camadas" role="group" aria-label="Map layers">
-        <button type="button" class="chip-camada ativo" data-mapa="clean" aria-pressed="true">
-          Clean
-        </button>
-        <button type="button" class="chip-camada" data-mapa="osm" aria-pressed="false">OSM</button>
-        <button type="button" class="chip-camada" data-mapa="satellite" aria-pressed="false">
-          Sat
+        <button
+          type="button"
+          id="btn-mapa-estilos"
+          class="chip-camada ativo chip-camada--estilos"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="popover-estilos-mapa"
+          title="Choose map style and favorites"
+        >
+          <span id="mapa-estilo-rotulo">Clean</span>
+          <svg
+            class="icone icone--chevron"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6"></path>
+          </svg>
         </button>
         <span class="chip-divisor" aria-hidden="true"></span>
         <button type="button" id="btn-camada-ruas" class="chip-camada" aria-pressed="false">
@@ -97,6 +113,22 @@
         <button type="button" id="btn-camada-barreiras" class="chip-camada" aria-pressed="false">
           Barriers
         </button>
+        <div
+          id="popover-estilos-mapa"
+          class="popover-estilos-mapa"
+          role="dialog"
+          aria-label="Map styles"
+          hidden
+        >
+          <div class="popover-estilos__secao">
+            <span class="painel-bloco__titulo">Favorites</span>
+            <div id="mapa-favoritos-grid" class="estilos-grade"></div>
+          </div>
+          <div class="popover-estilos__secao">
+            <span class="painel-bloco__titulo">All styles</span>
+            <div id="mapa-estilos-grid" class="estilos-grade"></div>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -937,6 +969,18 @@
           />
         </label>
 
+        <div class="export-opcoes-gpx" role="group" aria-label="Watch GPX options">
+          <label class="campo-check" for="chk-gpx-huawei">
+            <input type="checkbox" id="chk-gpx-huawei" />
+            <span>Huawei / Watch Fit 3 preset (anchor corners)</span>
+          </label>
+          <label class="campo-check" for="chk-gpx-single-seg">
+            <input type="checkbox" id="chk-gpx-single-seg" />
+            <span>Flatten pauses into 1 &lt;trkseg&gt;</span>
+          </label>
+          <span id="gpx-watch-info" class="export-opcoes-gpx__info"></span>
+        </div>
+
         <div class="menu-exportar__grade" role="group" aria-label="Export formats">
           <button type="button" id="btn-exportar" class="menu-exportar__item">
             <span class="menu-exportar__titulo">GPX</span>
@@ -966,6 +1010,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=12"></script>
+    <script type="module" src="js/main.js?v=13"></script>
   </body>
 </html>

@@ -6,12 +6,20 @@
  */
 
 import { getMap, obterEstilosDinamicos } from './map.js';
-import { calcularMarcadoresKm } from './distance.js';
+import { calcularMarcadoresKm, distanciaMetros } from './distance.js';
 import { atualizarEstatisticas } from '../ui/stats.js';
+
+const SVG_INICIO =
+  '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7,5 20,12 7,19"></polygon></svg>';
+const SVG_FIM =
+  '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"></rect></svg>';
+const SVG_SETA =
+  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10 8 5l4 5"></path></svg>';
 
 let camadasLinhas = [];
 let camadasMarcadores = [];
 let marcadoresKm = [];
+let marcadoresSetas = [];
 let ultimoEstado = null;
 
 let aoArrastarPonto = () => {};
@@ -103,16 +111,108 @@ function mostrarAlcaLinha(latlng, indice) {
   }
 }
 
-function classePonto(modo) {
+function rumoSegmento(a, b) {
+  const rad = Math.PI / 180;
+  const lat1 = a[0] * rad;
+  const lat2 = b[0] * rad;
+  const dLng = (b[1] - a[1]) * rad;
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+/**
+ * Calcula posições e ângulos (graus a partir do Norte) para setas direcionais
+ * ao longo dos trechos ativos (ignora `pausa`).
+ * @param {Array<Array<[number, number]>>} segmentos
+ * @param {Array<string>} [modosTraco=[]]
+ * @param {{espacoMetros?:number, maxSetas?:number}} [opcoes]
+ * @returns {Array<{lat:number, lng:number, angulo:number}>}
+ */
+export function calcularSetasDirecao(
+  segmentos,
+  modosTraco = [],
+  { espacoMetros = 220, maxSetas = 180 } = {},
+) {
+  if (!Array.isArray(segmentos) || espacoMetros <= 0) return [];
+  const setas = [];
+  let acumulado = espacoMetros * 0.45;
+
+  for (let s = 1; s < segmentos.length; s += 1) {
+    if (modosTraco[s] === 'pausa') continue;
+    const seg = segmentos[s];
+    if (!Array.isArray(seg) || seg.length < 2) continue;
+
+    for (let i = 1; i < seg.length; i += 1) {
+      const a = seg[i - 1];
+      const b = seg[i];
+      const d = distanciaMetros(a, b);
+      if (d < 1) continue;
+
+      const angulo = Math.round(rumoSegmento(a, b));
+      let cursor = acumulado;
+      while (cursor + espacoMetros <= d && setas.length < maxSetas) {
+        cursor += espacoMetros;
+        const t = cursor / d;
+        setas.push({
+          lat: a[0] + (b[0] - a[0]) * t,
+          lng: a[1] + (b[1] - a[1]) * t,
+          angulo,
+        });
+      }
+      if (setas.length >= maxSetas) return setas;
+      acumulado = cursor - d;
+    }
+  }
+  return setas;
+}
+
+function ehLoopFechado(coordenadas) {
+  if (!Array.isArray(coordenadas) || coordenadas.length < 3) return false;
+  const first = coordenadas[0];
+  const last = coordenadas[coordenadas.length - 1];
+  return distanciaMetros([first.lat, first.lng], [last.lat, last.lng]) <= 35;
+}
+
+function papelMarcador(indice, total, loopFechado) {
+  if (total >= 2 && loopFechado && (indice === 0 || indice === total - 1)) return 'loop';
+  if (indice === 0) return 'inicio';
+  if (total >= 2 && indice === total - 1) return 'fim';
+  return 'meio';
+}
+
+function classePonto(modo, papel = 'meio') {
+  if (papel === 'inicio') return 'marcador-custom marcador-inicio';
+  if (papel === 'fim') return 'marcador-custom marcador-fim';
+  if (papel === 'loop') return 'marcador-custom marcador-loop';
   if (modo === 'pausa') return 'marcador-custom marcador-pausa';
   return modo === 'livre' ? 'marcador-custom marcador-livre' : 'marcador-custom';
 }
 
-function criarIconePonto(modo, tamanho) {
+function criarIconePonto(modo, tamanho, papel = 'meio') {
+  if (papel === 'inicio' || papel === 'fim' || papel === 'loop') {
+    const dim = Math.max(20, Math.round(tamanho * 1.65));
+    const html = papel === 'fim' ? SVG_FIM : SVG_INICIO;
+    return L.divIcon({
+      className: classePonto(modo, papel),
+      html,
+      iconSize: [dim, dim],
+      iconAnchor: [dim / 2, dim / 2],
+    });
+  }
   return L.divIcon({
-    className: classePonto(modo),
+    className: classePonto(modo, papel),
     iconSize: [tamanho, tamanho],
     iconAnchor: [tamanho / 2, tamanho / 2],
+  });
+}
+
+function criarIconeSeta(angulo) {
+  return L.divIcon({
+    className: 'marcador-seta',
+    html: `<span class="marcador-seta__inner" style="transform: rotate(${angulo}deg);">${SVG_SETA}</span>`,
+    iconSize: [14, 14],
+    iconAnchor: [7, 7],
   });
 }
 
@@ -141,14 +241,23 @@ function estiloLinha(modo, pesoLinha) {
   return estilo;
 }
 
-function criarMarcador(coordenada, modo, indice, tamanho) {
+function criarMarcador(coordenada, modo, indice, tamanho, papel = 'meio') {
+  const titulo =
+    papel === 'loop'
+      ? `Start / End (Ponto ${indice + 1})`
+      : papel === 'inicio'
+        ? 'Start of route'
+        : papel === 'fim'
+          ? 'End of route'
+          : `Ponto ${indice + 1}`;
   const marcador = L.marker([coordenada.lat, coordenada.lng], {
-    icon: criarIconePonto(modo, tamanho),
+    icon: criarIconePonto(modo, tamanho, papel),
     draggable: true,
     keyboard: true,
-    title: `Ponto ${indice + 1}`,
-    alt: `Ponto ${indice + 1} da rota`,
+    title: titulo,
+    alt: titulo,
     riseOnHover: true,
+    zIndexOffset: papel === 'meio' ? 0 : 120,
   }).addTo(getMap());
 
   marcador.on('dragend', () => {
@@ -185,10 +294,30 @@ function removerCamadas() {
   camadasMarcadores.forEach((marcador) => marcador && mapa.removeLayer(marcador));
   camadasLinhas.forEach((linha) => linha && mapa.removeLayer(linha));
   marcadoresKm.forEach((marcador) => mapa.removeLayer(marcador));
+  marcadoresSetas.forEach((marcador) => mapa.removeLayer(marcador));
 
   camadasMarcadores = [];
   camadasLinhas = [];
   marcadoresKm = [];
+  marcadoresSetas = [];
+}
+
+function atualizarSetasDirecao(segmentos, modosTraco = []) {
+  const mapa = getMap();
+  marcadoresSetas.forEach((marcador) => mapa.removeLayer(marcador));
+  marcadoresSetas = [];
+
+  const zoom = mapa.getZoom() || 14;
+  const espacoMetros = Math.max(55, Math.round(220 * 2 ** (15 - zoom)));
+  for (const seta of calcularSetasDirecao(segmentos, modosTraco, { espacoMetros })) {
+    const camada = L.marker([seta.lat, seta.lng], {
+      icon: criarIconeSeta(seta.angulo),
+      interactive: false,
+      keyboard: false,
+      zIndexOffset: 50,
+    }).addTo(mapa);
+    marcadoresSetas.push(camada);
+  }
 }
 
 function ehAppendPuro(anterior, atual) {
@@ -244,10 +373,29 @@ export function redesenhar(estado) {
   const segmentos = Array.isArray(estado.segmentosRota) ? estado.segmentosRota : [];
   const modos = Array.isArray(estado.modosTraco) ? estado.modosTraco : [];
 
+  const loopFechado = ehLoopFechado(coordenadas);
+
   if (ehAppendPuro(ultimoEstado, estado)) {
     const indice = coordenadas.length - 1;
+    const total = coordenadas.length;
+    if (indice > 0 && camadasMarcadores[0]) {
+      camadasMarcadores[0].setIcon(
+        criarIconePonto(modos[0] || 'rua', tamanhoMarcador, papelMarcador(0, total, loopFechado)),
+      );
+    }
+    if (indice >= 2 && camadasMarcadores[indice - 1]) {
+      camadasMarcadores[indice - 1].setIcon(
+        criarIconePonto(modos[indice - 1] || 'rua', tamanhoMarcador, 'meio'),
+      );
+    }
     camadasMarcadores.push(
-      criarMarcador(coordenadas[indice], modos[indice] || 'rua', indice, tamanhoMarcador),
+      criarMarcador(
+        coordenadas[indice],
+        modos[indice] || 'rua',
+        indice,
+        tamanhoMarcador,
+        papelMarcador(indice, total, loopFechado),
+      ),
     );
     const segmento = segmentos[indice];
     if (indice > 0 && Array.isArray(segmento) && segmento.length >= 2) {
@@ -256,6 +404,7 @@ export function redesenhar(estado) {
       camadasLinhas[indice] = null;
     }
     atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm, modos);
+    atualizarSetasDirecao(segmentos, modos);
     ultimoEstado = estado;
     atualizarEstatisticas(estado);
     return;
@@ -268,7 +417,13 @@ export function redesenhar(estado) {
 
   coordenadas.forEach((coordenada, indice) => {
     camadasMarcadores.push(
-      criarMarcador(coordenada, modos[indice] || 'rua', indice, tamanhoMarcador),
+      criarMarcador(
+        coordenada,
+        modos[indice] || 'rua',
+        indice,
+        tamanhoMarcador,
+        papelMarcador(indice, coordenadas.length, loopFechado),
+      ),
     );
 
     if (indice === 0) return;
@@ -280,6 +435,7 @@ export function redesenhar(estado) {
   });
 
   atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm, modos);
+  atualizarSetasDirecao(segmentos, modos);
   atualizarEstatisticas(estado);
 }
 
@@ -291,6 +447,8 @@ export function atualizarEstilos() {
 
   const { pesoLinha, tamanhoMarcador, tamanhoFonteKm } = obterEstilosDinamicos();
   const modos = ultimoEstado.modosTraco || [];
+  const coords = ultimoEstado.coordenadasNiveis || [];
+  const loopFechado = ehLoopFechado(coords);
 
   camadasLinhas.forEach((linha, indice) => {
     if (!linha) return;
@@ -299,10 +457,18 @@ export function atualizarEstilos() {
 
   camadasMarcadores.forEach((marcador, indice) => {
     if (!marcador) return;
-    marcador.setIcon(criarIconePonto(modos[indice] || 'rua', tamanhoMarcador));
+    marcador.setIcon(
+      criarIconePonto(
+        modos[indice] || 'rua',
+        tamanhoMarcador,
+        papelMarcador(indice, coords.length, loopFechado),
+      ),
+    );
   });
 
   for (const marcador of marcadoresKm) {
     marcador.setIcon(criarIconeKm(marcador._km, tamanhoMarcador, tamanhoFonteKm));
   }
+
+  atualizarSetasDirecao(ultimoEstado.segmentosRota || [], modos);
 }

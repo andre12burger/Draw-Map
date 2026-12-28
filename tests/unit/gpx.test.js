@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  densificarParaRelogio,
   escaparXml,
   formatarCoordenada,
   gerarGPX,
@@ -124,5 +125,62 @@ describe('GPX', () => {
 
     expect(gpx.match(/<trkseg>/g)).toHaveLength(2);
     expect(gpx.match(/<trkpt /g)).toHaveLength(4);
+  });
+
+  it('achata pausas em <trkseg> único quando achatarPausas=true', () => {
+    const gpx = gerarGPX(
+      {
+        modosTraco: ['rua', 'pausa', 'rua'],
+        segmentosRota: [
+          [
+            [-32.03, -52.1],
+            [-32.031, -52.101],
+          ],
+          [
+            [-32.031, -52.101],
+            [-32.04, -52.12],
+          ],
+          [
+            [-32.04, -52.12],
+            [-32.041, -52.121],
+          ],
+        ],
+      },
+      { geradoEm: '2026-01-01T00:00:00.000Z', achatarPausas: true },
+    );
+
+    expect(gpx.match(/<trkseg>/g)).toHaveLength(1);
+    expect(gpx.match(/<trkpt /g)).toHaveLength(4);
+  });
+
+  it('densificarParaRelogio deduplica, ancora curvas de 90° e subdivide retas', () => {
+    const cantoEsparso = [
+      [
+        [-32.04, -52.12],
+        [-32.04, -52.12],
+        [-32.04, -52.118],
+        [-32.038, -52.118],
+      ],
+    ];
+    const densificado = densificarParaRelogio(cantoEsparso);
+    expect(densificado).toHaveLength(1);
+    expect(densificado[0].length).toBeGreaterThan(8);
+
+    const gpxWatch = gerarGPX(
+      { segmentosRota: cantoEsparso },
+      { geradoEm: '2026-01-01T00:00:00.000Z', relogioHuawei: true },
+    );
+    expect(gpxWatch.match(/<trkpt /g).length).toBe(densificado[0].length);
+  });
+
+  it('densificarParaRelogio respeita teto maxPontos', () => {
+    const retaLonga = [
+      [
+        [-32.04, -52.12],
+        [-32.04, -52.1],
+      ],
+    ];
+    const densificado = densificarParaRelogio(retaLonga, { maxPontos: 10 });
+    expect(densificado[0].length).toBeLessThanOrEqual(10);
   });
 });

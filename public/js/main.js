@@ -16,7 +16,14 @@ import { tamanho as tamanhoUndo, tamanhoRedo } from './core/history.js';
 import { calcularMetricasRota } from './core/metrics.js';
 import { importarArquivoRota } from './core/route-import.js';
 import { gerarLinkCompartilhavel, lerRotaDaUrl } from './core/share.js';
-import { definirEstiloMapa, getMap } from './map/map.js';
+import {
+  ESTILOS_MAPA,
+  alternarFavoritoMapa,
+  definirEstiloMapa,
+  getEstiloMapa,
+  getMap,
+  lerFavoritosMapa,
+} from './map/map.js';
 import {
   agendarRotaFantasma,
   alternarVisibilidadeFantasma,
@@ -55,7 +62,7 @@ import {
 import { inicializarPreview } from './map/preview.js';
 import { definirFerramenta, inicializarToolbar } from './ui/toolbar.js';
 import { inicializarBusca } from './ui/search.js';
-import { inicializarExportacao } from './export/gpx.js';
+import { gerarGPX, inicializarExportacao } from './export/gpx.js';
 import { baixarGeoJSON, baixarTCX } from './export/formats.js';
 import { baixarPNG } from './export/png.js';
 import { extrairContornoBinario } from './core/image-tracer.js';
@@ -152,6 +159,16 @@ mapa.on('contextmenu', (evento) => {
       acao: () => {
         window.open(
           `https://www.openstreetmap.org/#map=17/${latlng.lat.toFixed(6)}/${latlng.lng.toFixed(6)}`,
+          '_blank',
+          'noopener,noreferrer',
+        );
+      },
+    },
+    {
+      rotulo: 'Open in Google Street View',
+      acao: () => {
+        window.open(
+          `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${latlng.lat.toFixed(6)},${latlng.lng.toFixed(6)}`,
           '_blank',
           'noopener,noreferrer',
         );
@@ -480,6 +497,38 @@ const btnExportarMenu = document.getElementById('btn-exportar-menu');
 const menuExportar = document.getElementById('menu-exportar');
 const exportResumo = document.getElementById('export-resumo');
 const inputNomeRota = document.getElementById('input-nome-rota');
+const chkGpxHuawei = document.getElementById('chk-gpx-huawei');
+const chkGpxSingleSeg = document.getElementById('chk-gpx-single-seg');
+const gpxWatchInfo = document.getElementById('gpx-watch-info');
+
+function atualizarInfoGpxWatch() {
+  if (!gpxWatchInfo) return;
+  const estado = getEstado();
+  const base = gerarGPX(estado, {
+    relogioHuawei: false,
+    achatarPausas: Boolean(chkGpxSingleSeg?.checked),
+  });
+  if (!base) {
+    gpxWatchInfo.textContent = '';
+    return;
+  }
+  const nBase = (base.match(/<trkpt /g) || []).length;
+  if (!chkGpxHuawei?.checked) {
+    const nSegs = (base.match(/<trkseg>/g) || []).length;
+    gpxWatchInfo.textContent = `Standard GPX: ${nBase} trackpoints · ${nSegs} segment${nSegs > 1 ? 's' : ''}`;
+    return;
+  }
+  const opt = gerarGPX(estado, {
+    relogioHuawei: true,
+    achatarPausas: Boolean(chkGpxSingleSeg?.checked),
+  });
+  const nOpt = (opt?.match(/<trkpt /g) || []).length;
+  const nSegs = (opt?.match(/<trkseg>/g) || []).length;
+  gpxWatchInfo.textContent = `Watch Fit 3 GPX: ${nBase} -> ${nOpt} trackpoints · ${nSegs} segment${nSegs > 1 ? 's' : ''}`;
+}
+
+chkGpxHuawei?.addEventListener('change', atualizarInfoGpxWatch);
+chkGpxSingleSeg?.addEventListener('change', atualizarInfoGpxWatch);
 
 function atualizarResumoExport() {
   const estado = getEstado();
@@ -488,9 +537,11 @@ function atualizarResumoExport() {
   const m = calcularMetricasRota(estado.segmentosRota, estado.perfilRota, estado.modosTraco);
   if (m.distanciaM <= 0) {
     exportResumo.textContent = 'Draw at least 2 points to export or share your route.';
+    atualizarInfoGpxWatch();
     return;
   }
   exportResumo.textContent = `${m.distanciaKm.toFixed(2)} km · ~${m.tempoEstimadoMin} min · ${m.curvas} turns · ${m.sobreposicaoPct}% overlap`;
+  atualizarInfoGpxWatch();
 }
 
 function definirMenuExportar(aberto) {
@@ -560,19 +611,112 @@ document.getElementById('btn-exportar-png')?.addEventListener('click', () => {
   }
 });
 
-// --- Camadas de mapa e scouting (Clean/OSM/Sat + Roads + Barriers) -----------
+// --- Camadas de mapa e scouting (Estilos + favoritos + Roads + Barriers) -----
 
-document.querySelectorAll('[data-mapa]').forEach((botao) => {
-  botao.addEventListener('click', () => {
-    const estilo = botao.dataset.mapa;
-    if (!definirEstiloMapa(estilo)) return;
-    document.querySelectorAll('[data-mapa]').forEach((outro) => {
-      const ativo = outro.dataset.mapa === estilo;
-      outro.classList.toggle('ativo', ativo);
-      outro.setAttribute('aria-pressed', String(ativo));
-    });
+const btnMapaEstilos = document.getElementById('btn-mapa-estilos');
+const rotuloMapaEstilo = document.getElementById('mapa-estilo-rotulo');
+const popoverEstilosMapa = document.getElementById('popover-estilos-mapa');
+const gridFavoritosMapa = document.getElementById('mapa-favoritos-grid');
+const gridEstilosMapa = document.getElementById('mapa-estilos-grid');
+
+function criarIconeEstrela(preenchida) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', preenchida ? 'currentColor' : 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z');
+  svg.appendChild(path);
+  return svg;
+}
+
+function criarCardEstilo(id, favoritos) {
+  const cfg = ESTILOS_MAPA[id];
+  const card = document.createElement('div');
+  card.className = id === getEstiloMapa() ? 'estilo-card ativo' : 'estilo-card';
+  card.dataset.mapa = id;
+  card.setAttribute('role', 'button');
+  card.setAttribute('tabindex', '0');
+  card.setAttribute('aria-pressed', String(id === getEstiloMapa()));
+
+  const swatch = document.createElement('span');
+  swatch.className = 'estilo-card__swatch';
+  swatch.style.background = cfg.swatch;
+
+  const rotulo = document.createElement('span');
+  rotulo.className = 'estilo-card__rotulo';
+  rotulo.textContent = cfg.label;
+
+  const favAtivo = favoritos.includes(id);
+  const btnFav = document.createElement('button');
+  btnFav.type = 'button';
+  btnFav.className = favAtivo ? 'estilo-card__fav ativo' : 'estilo-card__fav';
+  btnFav.title = favAtivo ? 'Remove from favorites' : 'Pin to favorites';
+  btnFav.setAttribute('aria-label', btnFav.title);
+  btnFav.appendChild(criarIconeEstrela(favAtivo));
+  btnFav.addEventListener('click', (evento) => {
+    evento.stopPropagation();
+    alternarFavoritoMapa(id);
+    renderizarEstilosMapa();
   });
+
+  const selecionar = () => {
+    if (!definirEstiloMapa(id)) return;
+    if (rotuloMapaEstilo) rotuloMapaEstilo.textContent = cfg.label;
+    renderizarEstilosMapa();
+  };
+
+  card.addEventListener('click', selecionar);
+  card.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Enter' || evento.key === ' ') {
+      evento.preventDefault();
+      selecionar();
+    }
+  });
+
+  card.append(swatch, rotulo, btnFav);
+  return card;
+}
+
+function renderizarEstilosMapa() {
+  if (!gridFavoritosMapa || !gridEstilosMapa) return;
+  const favoritos = lerFavoritosMapa();
+  gridFavoritosMapa.replaceChildren(...favoritos.map((id) => criarCardEstilo(id, favoritos)));
+  gridEstilosMapa.replaceChildren(
+    ...Object.keys(ESTILOS_MAPA).map((id) => criarCardEstilo(id, favoritos)),
+  );
+  const atualCfg = ESTILOS_MAPA[getEstiloMapa()];
+  if (rotuloMapaEstilo && atualCfg) rotuloMapaEstilo.textContent = atualCfg.label;
+}
+
+function definirPopoverEstilos(aberto) {
+  if (!popoverEstilosMapa || !btnMapaEstilos) return;
+  if (aberto) renderizarEstilosMapa();
+  popoverEstilosMapa.hidden = !aberto;
+  btnMapaEstilos.setAttribute('aria-expanded', String(aberto));
+}
+
+btnMapaEstilos?.addEventListener('click', (evento) => {
+  evento.stopPropagation();
+  definirPopoverEstilos(Boolean(popoverEstilosMapa?.hidden));
 });
+
+document.addEventListener('click', (evento) => {
+  if (!popoverEstilosMapa || popoverEstilosMapa.hidden) return;
+  if (!popoverEstilosMapa.contains(evento.target) && !btnMapaEstilos?.contains(evento.target)) {
+    definirPopoverEstilos(false);
+  }
+});
+
+window.addEventListener('keydown', (evento) => {
+  if (evento.key === 'Escape' && popoverEstilosMapa && !popoverEstilosMapa.hidden) {
+    definirPopoverEstilos(false);
+  }
+});
+
+renderizarEstilosMapa();
 
 document.getElementById('btn-camada-ruas')?.addEventListener('click', async (evento) => {
   const botao = evento.currentTarget;
