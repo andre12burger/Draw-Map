@@ -29,13 +29,15 @@ export function atualizarEstatisticas({
   const tempo = elemento('tempo-estimado');
   const curvas = elemento('contador-curvas');
   const overlap = elemento('taxa-overlap');
+  const elevacao = elemento('elevacao-ganho');
   const listaCues = elemento('lista-cues');
 
-  if (tempo || curvas || overlap || listaCues) {
+  if (tempo || curvas || overlap || elevacao || listaCues) {
     const m = calcularMetricasRota(segmentosRota, perfilRota, modosTraco);
     if (tempo) tempo.textContent = m.tempoEstimadoMin > 0 ? `~${m.tempoEstimadoMin} min` : '—';
     if (curvas) curvas.textContent = String(m.curvas);
     if (overlap) overlap.textContent = `${m.sobreposicaoPct}%`;
+    if (elevacao) elevacao.textContent = String(Math.round(m.ganhoElevacaoM || 0));
 
     if (listaCues) {
       if (m.indicesCurvas.length === 0) {

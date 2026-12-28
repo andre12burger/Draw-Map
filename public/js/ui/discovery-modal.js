@@ -39,14 +39,17 @@ function registrarRecente(item) {
   }
 }
 
-function criarSvgPreviewPontos(points, closed = false) {
+function criarSvgPreviewPontos(points, closed = false, aspectRatio = 1) {
+  const aspect = Math.max(1, Math.min(6, Number(aspectRatio) || 1));
+  const w = 100 * aspect;
+  const h = 100;
+  const pad = 10;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '-8 -8 116 116');
+  svg.setAttribute('viewBox', `${-pad} ${-pad} ${(w + pad * 2).toFixed(1)} ${h + pad * 2}`);
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('class', 'descoberta-card__svg');
-  const ptsStr = points
-    .map(([x, y]) => `${(x * 100).toFixed(1)},${(y * 100).toFixed(1)}`)
-    .join(' ');
+  const ptsStr = points.map(([x, y]) => `${(x * w).toFixed(1)},${(y * h).toFixed(1)}`).join(' ');
   const el = document.createElementNS(
     'http://www.w3.org/2000/svg',
     closed ? 'polygon' : 'polyline',
@@ -54,7 +57,7 @@ function criarSvgPreviewPontos(points, closed = false) {
   el.setAttribute('points', ptsStr);
   el.setAttribute('fill', 'none');
   el.setAttribute('stroke', '#0f766e');
-  el.setAttribute('stroke-width', '4');
+  el.setAttribute('stroke-width', String(Math.max(4, Math.min(10, 4 * (aspect / 1.5)))));
   el.setAttribute('stroke-linejoin', 'round');
   el.setAttribute('stroke-linecap', 'round');
   svg.appendChild(el);
@@ -256,7 +259,7 @@ export function inicializarDiscoveryModal({ aoSelecionarShape, aoAplicarForma })
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'descoberta-card';
-      btn.appendChild(criarSvgPreviewPontos(def.points, false));
+      btn.appendChild(criarSvgPreviewPontos(def.points, false, def.aspectRatio));
 
       const span = document.createElement('span');
       span.className = 'descoberta-card__rotulo';

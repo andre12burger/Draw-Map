@@ -34,6 +34,10 @@
   --warn-soft: #fff8e6;
   --danger: #b42318;
   --danger-soft: #fef2f2;
+  --route-start: #15803d;
+  --route-end: #b91c1c;
+  --paint: #d97706;
+  --fav-star: #b45309;
 
   /* Spacing (4px base grid) */
   --space-1: 4px;
@@ -248,7 +252,7 @@ input {
    Top Bar (Brand + Search + Map Layers)
    ========================================================================== */
 .barra-superior {
-  position: absolute;
+  position: fixed;
   top: var(--space-3);
   left: var(--space-3);
   right: var(--space-3);
@@ -434,7 +438,7 @@ input {
    Docked Left Sidebar + Attached Collapse Handle
    ========================================================================== */
 .painel-contexto {
-  position: absolute;
+  position: fixed;
   top: 64px;
   left: var(--space-3);
   bottom: 78px;
@@ -811,12 +815,25 @@ input {
 /* ==========================================================================
    Shapes Studio Panel
    ========================================================================== */
+.painel-forma {
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.painel-forma .painel-cabecalho {
+  padding-bottom: var(--space-1);
+}
+
+.painel-forma .painel-acordeao {
+  padding-top: var(--space-2);
+}
+
 .forma-opcoes {
   flex-shrink: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-1);
-  max-height: 192px;
+  max-height: 158px;
   overflow-y: auto;
   padding-right: 2px;
   scrollbar-width: thin;
@@ -827,8 +844,8 @@ input {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: var(--space-2) 4px;
+  gap: 2px;
+  padding: 5px 4px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -843,8 +860,8 @@ input {
 }
 
 .forma-opcao svg {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
 }
 
 .forma-opcao polygon,
@@ -900,7 +917,7 @@ input {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  padding: 6px var(--space-3);
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
 }
@@ -937,7 +954,7 @@ input {
 
 .forma-medidas > div,
 .forma-fidelidade > div {
-  padding: var(--space-2);
+  padding: 6px var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--surface-subtle);
 }
@@ -1110,7 +1127,7 @@ input {
    Bottom Floating Studio Dock
    ========================================================================== */
 .barra-inferior {
-  position: absolute;
+  position: fixed;
   bottom: var(--space-4);
   left: 50%;
   transform: translateX(-50%);
@@ -1404,20 +1421,20 @@ input {
 }
 
 .marcador-inicio {
-  background: #15803d;
+  background: var(--route-start);
   border-radius: 50%;
 }
 
 .marcador-fim {
-  background: #b91c1c;
+  background: var(--route-end);
   border-radius: 5px;
 }
 
 .marcador-loop {
-  background: #15803d;
+  background: var(--route-start);
   border-radius: 50%;
   box-shadow:
-    0 0 0 2px #b91c1c,
+    0 0 0 2px var(--route-end),
     var(--shadow-md);
 }
 
@@ -1495,6 +1512,10 @@ input {
   gap: 6px;
 }
 
+#mapa-favoritos-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .estilo-card {
   position: relative;
   display: flex;
@@ -1553,7 +1574,7 @@ input {
 }
 
 .estilo-card__fav.ativo {
-  color: #b45309;
+  color: var(--fav-star);
 }
 
 .estilo-card__fav svg {
@@ -1588,36 +1609,51 @@ input {
 }
 
 /* ==========================================================================
-   Independent Layer Visibility Toggles (Image / Drawing / Route)
+   Unified Overlays Popover (Image / Drawing / Route — lives in top-right bar)
    ========================================================================== */
-.controle-visibilidade {
-  position: fixed;
-  left: var(--space-3);
-  bottom: 44px;
-  z-index: var(--z-chrome);
+.popover-overlays {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: var(--z-popover);
+  width: 176px;
+  padding: var(--space-2);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
+.popover-overlays[hidden] {
+  display: none;
+}
+
 .chip-vis {
-  padding: 5px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink-muted);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
-  box-shadow: var(--shadow-sm);
-  opacity: 0.72;
+}
+
+.chip-vis:hover {
+  background: var(--surface-subtle);
 }
 
 .chip-vis.ativo {
   color: var(--ink);
   border-color: var(--border-strong);
-  opacity: 1;
 }
 
 .chip-vis[data-vis='desenho'].ativo {
@@ -1626,6 +1662,37 @@ input {
 
 .chip-vis[data-vis='rota'].ativo {
   border-left: 3px solid var(--accent);
+}
+
+.chip-vis__kbd {
+  font-size: 10px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpis-rota-limpa {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.kpi-meta-rodape {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-full {
+  grid-column: 1 / -1;
+}
+
+.meta-dev-linha {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 #map.oculta-imagem .leaflet-reference-image-pane {
@@ -1757,8 +1824,8 @@ input {
 }
 
 .descoberta-card__svg {
-  width: 82px;
-  height: 46px;
+  width: 100%;
+  height: 48px;
 }
 
 .descoberta-card__rotulo {
@@ -2002,13 +2069,36 @@ input {
 }
 
 @media (max-width: 640px) {
+  .barra-superior {
+    top: var(--space-2);
+    left: var(--space-2);
+    right: var(--space-2);
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .marca {
+    padding: 0 10px;
+  }
+
+  .marca__texto {
+    display: none;
+  }
+
+  .controle-camadas {
+    grid-column: 1 / -1;
+    justify-self: end;
+    height: 36px;
+  }
+
   .painel-contexto {
     top: auto;
     left: var(--space-2);
     right: var(--space-2);
     bottom: 68px;
     width: auto;
-    max-height: 52vh;
+    height: min(44vh, 360px);
+    max-height: calc(100vh - 180px);
   }
 
   .painel-contexto.recolhido {
@@ -2016,7 +2106,7 @@ input {
   }
 
   .painel-aba {
-    top: -30px;
+    top: -28px;
     left: 50%;
     transform: translateX(-50%);
     width: 48px;
@@ -2024,6 +2114,27 @@ input {
     border-left: 1px solid var(--border);
     border-bottom: 0;
     border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
+
+  .barra-inferior {
+    left: var(--space-2);
+    right: var(--space-2);
+    bottom: var(--space-2);
+    transform: none;
+    width: auto;
+    max-width: none;
+    justify-content: flex-start;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .leaflet-bottom.leaflet-right {
+    top: 100px;
+    bottom: auto;
+  }
+
+  .leaflet-control-scale {
+    display: none !important;
   }
 }
 

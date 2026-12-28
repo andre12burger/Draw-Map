@@ -289,24 +289,24 @@ mapa.on('click', async (evento) => {
 
 document.getElementById('btn-limpar')?.addEventListener('click', () => {
   if (limparTudo()) {
-    mostrarToast('Desenho apagado.', {
+    mostrarToast('Drawing cleared.', {
       tipo: 'info',
       duracao: 6000,
       acao: {
         rotulo: 'Undo',
         onClick: () => {
           if (estaOcupado()) {
-            mostrarToast('Aguarde o cálculo atual antes de desfazer.', { tipo: 'aviso' });
+            mostrarToast('Wait for the current calculation before undoing.', { tipo: 'aviso' });
             return;
           }
           if (desfazer()) {
-            mostrarToast('Desenho restaurado.', { tipo: 'sucesso', duracao: 1800 });
+            mostrarToast('Drawing restored.', { tipo: 'sucesso', duracao: 1800 });
           }
         },
       },
     });
   } else if (!estaOcupado()) {
-    mostrarToast('Não há nada para apagar.', { tipo: 'aviso', duracao: 2000 });
+    mostrarToast('Nothing to clear.', { tipo: 'aviso', duracao: 2000 });
   }
 });
 
@@ -336,11 +336,11 @@ document.querySelector('[data-ferramenta="forma"]')?.addEventListener('click', (
 
 document.getElementById('btn-desfazer')?.addEventListener('click', () => {
   if (estaOcupado()) {
-    mostrarToast('Aguarde o cálculo atual antes de desfazer.', { tipo: 'aviso' });
+    mostrarToast('Wait for the current calculation before undoing.', { tipo: 'aviso' });
     return;
   }
   const restaurado = desfazer();
-  mostrarToast(restaurado ? 'Último passo desfeito.' : 'Nada para desfazer.', {
+  mostrarToast(restaurado ? 'Last step undone.' : 'Nothing to undo.', {
     tipo: restaurado ? 'sucesso' : 'aviso',
     duracao: 1800,
   });
@@ -348,11 +348,11 @@ document.getElementById('btn-desfazer')?.addEventListener('click', () => {
 
 document.getElementById('btn-refazer')?.addEventListener('click', () => {
   if (estaOcupado()) {
-    mostrarToast('Aguarde o cálculo atual antes de refazer.', { tipo: 'aviso' });
+    mostrarToast('Wait for the current calculation before redoing.', { tipo: 'aviso' });
     return;
   }
   const refeito = refazer();
-  mostrarToast(refeito ? 'Passo refeito.' : 'Nada para refazer.', {
+  mostrarToast(refeito ? 'Step redone.' : 'Nothing to redo.', {
     tipo: refeito ? 'sucesso' : 'aviso',
     duracao: 1800,
   });
@@ -540,7 +540,35 @@ document.getElementById('btn-remover-imagem')?.addEventListener('click', () => {
   mostrarToast('Imagem de referência removida.', { tipo: 'info', duracao: 1500 });
 });
 
-// --- Toggles independentes: Image (Q) / Drawing (W) / Route (E) -------------
+// --- Overlays popover (top-right bar) & toggles: Image (Q) / Drawing (W) / Route (E)
+
+const btnOverlays = document.getElementById('btn-overlays');
+const popoverOverlays = document.getElementById('popover-overlays');
+
+function definirPopoverOverlays(aberto) {
+  if (!popoverOverlays || !btnOverlays) return;
+  if (aberto) definirPopoverEstilos(false);
+  popoverOverlays.hidden = !aberto;
+  btnOverlays.setAttribute('aria-expanded', String(aberto));
+}
+
+btnOverlays?.addEventListener('click', (evento) => {
+  evento.stopPropagation();
+  definirPopoverOverlays(Boolean(popoverOverlays?.hidden));
+});
+
+document.addEventListener('click', (evento) => {
+  if (!popoverOverlays || popoverOverlays.hidden) return;
+  if (!popoverOverlays.contains(evento.target) && !btnOverlays?.contains(evento.target)) {
+    definirPopoverOverlays(false);
+  }
+});
+
+window.addEventListener('keydown', (evento) => {
+  if (evento.key === 'Escape' && popoverOverlays && !popoverOverlays.hidden) {
+    definirPopoverOverlays(false);
+  }
+});
 
 const mapaContainer = mapa.getContainer();
 const visibilidade = { imagem: true, desenho: true, rota: true };
@@ -769,7 +797,10 @@ function renderizarEstilosMapa() {
 
 function definirPopoverEstilos(aberto) {
   if (!popoverEstilosMapa || !btnMapaEstilos) return;
-  if (aberto) renderizarEstilosMapa();
+  if (aberto) {
+    definirPopoverOverlays(false);
+    renderizarEstilosMapa();
+  }
   popoverEstilosMapa.hidden = !aberto;
   btnMapaEstilos.setAttribute('aria-expanded', String(aberto));
 }

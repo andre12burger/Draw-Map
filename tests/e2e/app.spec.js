@@ -292,3 +292,71 @@ test('Clear All exibe toast com botão Undo que restaura o desenho', async ({ pa
 
   await expect(page.locator('#contador-pontos')).toHaveText('2');
 });
+
+async function verificarLayoutSemColisoes(page) {
+  return page.evaluate(() => {
+    const sels = [
+      '#barra-superior',
+      '#painel-contexto',
+      '#barra-inferior',
+      '.leaflet-control-scale',
+      '.leaflet-control-zoom',
+    ];
+    const rects = [];
+    for (const s of sels) {
+      const el = document.querySelector(s);
+      if (!el || el.hidden) continue;
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      rects.push({ s, x1: r.left, y1: r.top, x2: r.right, y2: r.bottom });
+    }
+    const overlaps = [];
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        const a = rects[i];
+        const b = rects[j];
+        const ix = Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1));
+        const iy = Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
+        if (ix > 2 && iy > 2) overlaps.push(`${a.s} <-> ${b.s}`);
+      }
+    }
+    const offscreen = rects
+      .filter(
+        (r) =>
+          r.x1 < -1 || r.y1 < -1 || r.x2 > window.innerWidth + 1 || r.y2 > window.innerHeight + 1,
+      )
+      .map((r) => r.s);
+    const secao = Array.from(document.querySelectorAll('.painel-secao')).find(
+      (el) => !el.hidden && getComputedStyle(el).display !== 'none',
+    );
+    const overflowX = secao ? secao.scrollWidth - secao.clientWidth : 0;
+    return { overlaps, offscreen, overflowX };
+  });
+}
+
+test('layout desktop (1280×800) e mobile (390×844) sem colisões nem barras cortadas', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const deskRoute = await verificarLayoutSemColisoes(page);
+  expect(deskRoute.overlaps).toEqual([]);
+  expect(deskRoute.offscreen).toEqual([]);
+  expect(deskRoute.overflowX).toBeLessThanOrEqual(2);
+
+  await page.locator('[data-ferramenta="forma"]').click();
+  await page.waitForTimeout(150);
+  const deskShape = await verificarLayoutSemColisoes(page);
+  expect(deskShape.overlaps).toEqual([]);
+  expect(deskShape.offscreen).toEqual([]);
+  expect(deskShape.overflowX).toBeLessThanOrEqual(2);
+
+  await page.locator('[data-ferramenta="rua"]').click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  const mob = await verificarLayoutSemColisoes(page);
+  expect(mob.overlaps).toEqual([]);
+  expect(mob.offscreen).toEqual([]);
+  expect(mob.overflowX).toBeLessThanOrEqual(2);
+});

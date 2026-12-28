@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=14" />
+    <link rel="stylesheet" href="css/style.css?v=15" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -113,6 +113,71 @@
         <button type="button" id="btn-camada-barreiras" class="chip-camada" aria-pressed="false">
           Barriers
         </button>
+        <span class="chip-divisor" aria-hidden="true"></span>
+        <button
+          type="button"
+          id="btn-overlays"
+          class="chip-camada chip-camada--estilos"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="popover-overlays"
+          title="Show or hide image, drawing, and route overlays"
+        >
+          <span>Layers</span>
+          <svg
+            class="icone icone--chevron"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6"></path>
+          </svg>
+        </button>
+        <div
+          id="popover-overlays"
+          class="popover-overlays"
+          role="menu"
+          aria-label="Overlay visibility"
+          hidden
+        >
+          <button
+            type="button"
+            id="btn-vis-imagem"
+            class="chip-vis ativo"
+            data-vis="imagem"
+            aria-pressed="true"
+            title="Show/hide reference image (Q)"
+          >
+            <span>Image</span>
+            <span class="chip-vis__kbd">Q</span>
+          </button>
+          <button
+            type="button"
+            id="btn-vis-desenho"
+            class="chip-vis ativo"
+            data-vis="desenho"
+            aria-pressed="true"
+            title="Show/hide drawing mold and points (W)"
+          >
+            <span>Drawing</span>
+            <span class="chip-vis__kbd">W</span>
+          </button>
+          <button
+            type="button"
+            id="btn-vis-rota"
+            class="chip-vis ativo"
+            data-vis="rota"
+            aria-pressed="true"
+            title="Show/hide street-snapped route (E)"
+          >
+            <span>Route</span>
+            <span class="chip-vis__kbd">E</span>
+          </button>
+        </div>
         <div
           id="popover-estilos-mapa"
           class="popover-estilos-mapa"
@@ -162,7 +227,7 @@
           <span class="painel-etiqueta" id="painel-perfil-rotulo">Walking</span>
         </div>
 
-        <div class="kpis-rota estatisticas" aria-label="Route statistics">
+        <div class="kpis-rota-limpa estatisticas" aria-label="Route statistics">
           <div class="kpi-item">
             <span class="kpi-item__rotulo">Distance</span>
             <strong class="kpi-item__valor"><span id="distancia-total">0.00</span> km</strong>
@@ -172,10 +237,6 @@
             <strong class="kpi-item__valor" id="tempo-estimado">—</strong>
           </div>
           <div class="kpi-item">
-            <span class="kpi-item__rotulo">Points</span>
-            <strong class="kpi-item__valor" id="contador-pontos">0</strong>
-          </div>
-          <div class="kpi-item">
             <span class="kpi-item__rotulo">Turns</span>
             <strong class="kpi-item__valor" id="contador-curvas">0</strong>
           </div>
@@ -183,10 +244,10 @@
             <span class="kpi-item__rotulo">Overlap</span>
             <strong class="kpi-item__valor" id="taxa-overlap">0%</strong>
           </div>
-          <div class="kpi-item">
-            <span class="kpi-item__rotulo">Requests</span>
-            <strong class="kpi-item__valor" id="contador-api">0</strong>
-          </div>
+        </div>
+        <div class="kpi-meta-rodape">
+          <span><span id="contador-pontos">0</span> pts</span>
+          <span>D+ <span id="elevacao-ganho">0</span> m</span>
         </div>
 
         <div
@@ -274,10 +335,10 @@
             <button
               type="button"
               id="btn-otimizar-rpp"
-              class="btn btn-contorno btn-mini"
+              class="btn btn-contorno btn-mini btn-full"
               title="Run Rural Postman Problem solver to reduce overlap and distance"
             >
-              Optimize
+              Optimize route (RPP)
             </button>
           </div>
           <div id="banner-rpp" class="banner-fantasma" role="status" aria-live="polite" hidden>
@@ -298,16 +359,24 @@
           </label>
         </div>
 
-        <div class="painel-bloco" role="group" aria-label="Import route">
-          <div class="painel-bloco__cabecalho">
-            <span class="painel-bloco__titulo">Import route</span>
+        <div class="painel-bloco" role="group" aria-label="Import route or image">
+          <span class="painel-bloco__titulo">Import</span>
+          <div class="linha-acoes-dupla">
             <button
               type="button"
               id="btn-importar-rota"
               class="btn btn-contorno btn-mini"
               title="Import an existing .gpx, .tcx, or .geojson route"
             >
-              Import
+              Route GPX
+            </button>
+            <button
+              type="button"
+              id="btn-imagem"
+              class="btn btn-contorno btn-mini"
+              title="Upload an image or .svg file to trace"
+            >
+              Image / SVG
             </button>
           </div>
           <input
@@ -316,20 +385,6 @@
             accept=".gpx,.tcx,.geojson,.json,application/gpx+xml,application/geo+json,application/json,application/xml"
             hidden
           />
-        </div>
-
-        <div class="painel-bloco" role="group" aria-label="Reference image">
-          <div class="painel-bloco__cabecalho">
-            <span class="painel-bloco__titulo">Reference / SVG</span>
-            <button
-              type="button"
-              id="btn-imagem"
-              class="btn btn-contorno btn-mini"
-              title="Upload an image or .svg file to trace"
-            >
-              Upload
-            </button>
-          </div>
           <input type="file" id="input-imagem" accept="image/*,.svg" hidden />
           <div id="controlo-opacidade" class="controlo-opacidade" hidden>
             <label for="input-opacidade">Opacity</label>
@@ -370,9 +425,11 @@
             <li><b>Middle-click drag:</b> pan in any tool</li>
             <li><b>Right-click line:</b> insert waypoint</li>
             <li><b>1 / 2 / 3 / 4:</b> Points / Free / Pencil / Shape</li>
+            <li><b>Q / W / E:</b> toggle Image / Drawing / Route</li>
             <li><b>Space:</b> pan in Pencil mode</li>
             <li><b>Ctrl + Z / Y:</b> undo / redo</li>
           </ul>
+          <p class="meta-dev-linha">Routing calls: <span id="contador-api">0</span></p>
         </details>
       </section>
 
@@ -524,20 +581,8 @@
           </button>
         </div>
 
-        <form id="form-texto-forma" class="campo-texto-forma">
-          <label class="sr-only" for="input-texto-forma">Single-stroke text</label>
-          <input
-            type="text"
-            id="input-texto-forma"
-            maxlength="16"
-            placeholder="Text (e.g. 2026)"
-            autocomplete="off"
-          />
-          <button type="submit" class="btn btn-contorno btn-mini">Apply</button>
-        </form>
-
         <button type="button" id="btn-abrir-descoberta" class="btn btn-contorno btn-mini">
-          Browse icons &amp; lettering
+          Browse shapes, icons &amp; lettering
         </button>
 
         <p id="forma-resumo" class="forma-resumo">Star · 2.0 km × 2.0 km · 0°</p>
@@ -588,39 +633,41 @@
           Move, rotate or resize: route updates when you release.
         </p>
 
-        <label class="campo-check" for="chk-modo-misto">
-          <input type="checkbox" id="chk-modo-misto" />
-          <span>Mixed mode (Pause jumps on streets)</span>
-        </label>
-
-        <div class="spots-config" role="group" aria-label="Spots search range">
-          <div class="spots-config__linha">
-            <label for="input-spot-min-km">Min km</label>
-            <input
-              type="number"
-              id="input-spot-min-km"
-              min="0.2"
-              max="40"
-              step="0.2"
-              placeholder="auto"
-            />
-            <label for="input-spot-max-km">Max km</label>
-            <input
-              type="number"
-              id="input-spot-max-km"
-              min="0.4"
-              max="60"
-              step="0.2"
-              placeholder="auto"
-            />
+        <details class="painel-acordeao">
+          <summary>Spots &amp; mixed options</summary>
+          <div class="spots-config" role="group" aria-label="Spots search range">
+            <label class="campo-check" for="chk-modo-misto">
+              <input type="checkbox" id="chk-modo-misto" />
+              <span>Mixed mode (Pause jumps on streets)</span>
+            </label>
+            <div class="spots-config__linha">
+              <label for="input-spot-min-km">Min km</label>
+              <input
+                type="number"
+                id="input-spot-min-km"
+                min="0.2"
+                max="40"
+                step="0.2"
+                placeholder="auto"
+              />
+              <label for="input-spot-max-km">Max km</label>
+              <input
+                type="number"
+                id="input-spot-max-km"
+                min="0.4"
+                max="60"
+                step="0.2"
+                placeholder="auto"
+              />
+            </div>
+            <div class="spots-config__linha">
+              <label for="input-spot-rot">Rot °</label>
+              <input type="number" id="input-spot-rot" min="0" max="45" step="5" value="20" />
+              <label for="input-spot-stretch">Stretch %</label>
+              <input type="number" id="input-spot-stretch" min="0" max="30" step="5" value="10" />
+            </div>
           </div>
-          <div class="spots-config__linha">
-            <label for="input-spot-rot">Rot °</label>
-            <input type="number" id="input-spot-rot" min="0" max="45" step="5" value="20" />
-            <label for="input-spot-stretch">Stretch %</label>
-            <input type="number" id="input-spot-stretch" min="0" max="30" step="5" value="10" />
-          </div>
-        </div>
+        </details>
 
         <section id="secao-spots" class="secao-spots" hidden aria-label="Spot variations">
           <div class="painel-bloco__cabecalho">
@@ -1097,44 +1144,6 @@
     </div>
 
     <div
-      id="controle-visibilidade"
-      class="controle-visibilidade"
-      role="group"
-      aria-label="Layer visibility"
-    >
-      <button
-        type="button"
-        id="btn-vis-imagem"
-        class="chip-vis ativo"
-        data-vis="imagem"
-        aria-pressed="true"
-        title="Show/hide reference image (Q)"
-      >
-        Image
-      </button>
-      <button
-        type="button"
-        id="btn-vis-desenho"
-        class="chip-vis ativo"
-        data-vis="desenho"
-        aria-pressed="true"
-        title="Show/hide drawing mold and points (W)"
-      >
-        Drawing
-      </button>
-      <button
-        type="button"
-        id="btn-vis-rota"
-        class="chip-vis ativo"
-        data-vis="rota"
-        aria-pressed="true"
-        title="Show/hide street-snapped route (E)"
-      >
-        Route
-      </button>
-    </div>
-
-    <div
       id="modal-descoberta"
       class="modal-exportar-backdrop"
       role="dialog"
@@ -1314,6 +1323,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=15"></script>
+    <script type="module" src="js/main.js?v=16"></script>
   </body>
 </html>
