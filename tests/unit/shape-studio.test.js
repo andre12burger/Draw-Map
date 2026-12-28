@@ -16,6 +16,8 @@ vi.mock('../../public/js/ui/toast.js', () => ({
 const mockRuasLocais = vi.fn(() => []);
 vi.mock('../../public/js/map/layers.js', () => ({
   obterRuasLocais: () => mockRuasLocais(),
+  obterGrafoLocal: () => null,
+  rotearLocalSeCoberto: () => null,
   carregarRuasSilencioso: vi.fn(async () => mockRuasLocais()),
 }));
 
@@ -27,6 +29,7 @@ import {
   aplicarTextoComoForma,
   atualizarAlvo,
   calcularWaypointsDaForma,
+  extrairSegmentosMistos,
   fecharEstudioForma,
   inicializarEstudioForma,
   perimetroDaForma,
@@ -275,5 +278,23 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
     expect(ativa).not.toBeNull();
     expect(ativa.shape.id).toBe('svg-custom-triangulo');
     expect(document.getElementById('forma-resumo').textContent).toContain('Custom Triangle');
+  });
+
+  it('extrairSegmentosMistos converte desvios longos (>=2.2x) em saltos pausa ancorados em ruas', () => {
+    const wps = [
+      [-32.04, -52.12],
+      [-32.04, -52.118],
+    ];
+    const rotaDesvio = [
+      [-32.04, -52.12, 0],
+      [-32.038, -52.12, 0],
+      [-32.038, -52.118, 0],
+      [-32.04, -52.118, 0],
+    ];
+    const misto = extrairSegmentosMistos(wps, rotaDesvio);
+    expect(misto.modos).toEqual(['pausa']);
+    expect(misto.pontos).toHaveLength(2);
+    expect(misto.pontos[0]).toEqual(rotaDesvio[0]);
+    expect(misto.pontos[1]).toEqual(rotaDesvio[3]);
   });
 });

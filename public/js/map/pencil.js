@@ -21,7 +21,7 @@ import { douglasPeucker, haversine, reconstruirAlcas, resample, totalLength } fr
 import { rotearPontos } from '../services/api.js';
 import { ehCampoEditavel } from '../core/utils.js';
 import { mostrarToast } from '../ui/toast.js';
-import { carregarRuasSilencioso, snapGrafoLocal } from './layers.js';
+import { carregarRuasSilencioso, rotearLocalSeCoberto, snapGrafoLocal } from './layers.js';
 
 /** Limiares do gesto (exportados para testes). */
 export const CONFIG_LAPIS = Object.freeze({
@@ -160,11 +160,15 @@ async function executarPreview() {
 
   try {
     const perfil = getCampo('perfilRota') === 'foot' ? 'foot' : 'bike';
-    const resultado = await rotearPontos(waypoints, {
-      perfil,
-      timeout: 5000,
-      sinal: controlador.signal,
-    });
+    // Tenta primeiro Dijkstra local sobre o grafo viário carregado (60fps, 0 HTTP).
+    const rotaLocal = rotearLocalSeCoberto(waypoints);
+    const resultado =
+      rotaLocal ??
+      (await rotearPontos(waypoints, {
+        perfil,
+        timeout: 5000,
+        sinal: controlador.signal,
+      }));
 
     if (versaoAtual !== versaoPreview || !desenhando) return;
     // rotearPontos devolve diretamente Array<[lat, lng, 0]> (não { coordinates }).
@@ -211,6 +215,34 @@ async function executarPreview() {
 function agendarPreview() {
   if (getCampo('perfilUi') === 'free') return;
   if (!arrastou || pontosDecalque.length < 2) return;
+
+  // Caminho local instantâneo (0 HTTP): atualiza a prévia síncrona durante o drag!
+  const waypointsLocais = amostrarPreviewLapis(pontosDecalque);
+  const rotaLocal = rotearLocalSeCoberto(waypointsLocais);
+  if (rotaLocal && rotaLocal.length >= 2) {
+    const perfil = getCampo('perfilRota') === 'foot' ? 'foot' : 'bike';
+    ultimaPreviewRota = {
+      coords: rotaLocal,
+      perfil,
+      ts: Date.now(),
+      ultimoBruto: pontosDecalque[pontosDecalque.length - 1],
+    };
+    const mapa = getMap();
+    const { pesoLinha } = obterEstilosDinamicos();
+    if (!polylinePreview) {
+      polylinePreview = L.polyline(rotaLocal, {
+        color: '#e53935',
+        weight: pesoLinha + 1,
+        opacity: 0.82,
+        className: 'lapis-preview-rua',
+        interactive: false,
+      }).addTo(mapa);
+      if (polylineDecalque?.bringToFront) polylineDecalque.bringToFront();
+    } else {
+      polylinePreview.setLatLngs(rotaLocal);
+    }
+    return;
+  }
 
   if (previewEmAndamento) {
     previewPendente = true;

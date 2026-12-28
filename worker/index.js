@@ -610,14 +610,18 @@ function extrairGeometrias(dados) {
       .map((p) => [Number(p.lat), Number(p.lon)])
       .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
     if (coords.length < 2) continue;
-    linhas.push({
+    const item = {
       tipo: el.tags?.waterway
         ? 'waterway'
         : el.tags?.railway
           ? 'railway'
           : el.tags?.highway || 'road',
       coords,
-    });
+    };
+    if (Array.isArray(el.nodes) && el.nodes.length === coords.length) {
+      item.nodes = el.nodes.map((n) => String(n));
+    }
+    linhas.push(item);
   }
   return linhas;
 }
@@ -1038,7 +1042,7 @@ async function handleOverpass(url, request, cfg, tipo) {
         way["highway"~"motorway|trunk"](${validacao.bbox});
       );out geom 250;`
       : `[out:json][timeout:10];(
-        way["highway"~"residential|unclassified|tertiary|secondary|primary|living_street|pedestrian|footway|path|cycleway|service"](${validacao.bbox});
+        way["highway"~"residential|unclassified|tertiary|secondary|primary|living_street|pedestrian|footway|path|cycleway|service"]["access"!~"^(private|no)$"](${validacao.bbox});
       );out geom 400;`;
 
   try {

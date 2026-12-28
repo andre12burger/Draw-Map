@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=13" />
+    <link rel="stylesheet" href="css/style.css?v=14" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -253,6 +253,43 @@
             >
               Remove last
             </button>
+            <button
+              type="button"
+              id="btn-selecionar-trecho"
+              class="btn btn-contorno btn-mini"
+              aria-pressed="false"
+              title="Drag a box on the map to select and edit waypoints in batch"
+            >
+              Select
+            </button>
+            <button
+              type="button"
+              id="btn-pintar-ruas"
+              class="btn btn-contorno btn-mini"
+              aria-pressed="false"
+              title="Click street segments to mark them mandatory for RPP"
+            >
+              Paint
+            </button>
+            <button
+              type="button"
+              id="btn-otimizar-rpp"
+              class="btn btn-contorno btn-mini"
+              title="Run Rural Postman Problem solver to reduce overlap and distance"
+            >
+              Optimize
+            </button>
+          </div>
+          <div id="banner-rpp" class="banner-fantasma" role="status" aria-live="polite" hidden>
+            <span id="banner-rpp-info" class="banner-fantasma__rotulo"></span>
+            <div class="linha-acoes-compacta">
+              <button type="button" id="btn-aplicar-rpp" class="btn btn-primario btn-mini" hidden>
+                Apply
+              </button>
+              <button type="button" id="btn-fechar-rpp" class="btn btn-contorno btn-mini">
+                Close
+              </button>
+            </div>
           </div>
           <label class="campo-slider" for="input-fidelidade">
             <span>Comfort</span>
@@ -550,6 +587,55 @@
         <p id="forma-status" class="forma-status" role="status" aria-live="polite">
           Move, rotate or resize: route updates when you release.
         </p>
+
+        <label class="campo-check" for="chk-modo-misto">
+          <input type="checkbox" id="chk-modo-misto" />
+          <span>Mixed mode (Pause jumps on streets)</span>
+        </label>
+
+        <div class="spots-config" role="group" aria-label="Spots search range">
+          <div class="spots-config__linha">
+            <label for="input-spot-min-km">Min km</label>
+            <input
+              type="number"
+              id="input-spot-min-km"
+              min="0.2"
+              max="40"
+              step="0.2"
+              placeholder="auto"
+            />
+            <label for="input-spot-max-km">Max km</label>
+            <input
+              type="number"
+              id="input-spot-max-km"
+              min="0.4"
+              max="60"
+              step="0.2"
+              placeholder="auto"
+            />
+          </div>
+          <div class="spots-config__linha">
+            <label for="input-spot-rot">Rot °</label>
+            <input type="number" id="input-spot-rot" min="0" max="45" step="5" value="20" />
+            <label for="input-spot-stretch">Stretch %</label>
+            <input type="number" id="input-spot-stretch" min="0" max="30" step="5" value="10" />
+          </div>
+        </div>
+
+        <section id="secao-spots" class="secao-spots" hidden aria-label="Spot variations">
+          <div class="painel-bloco__cabecalho">
+            <span class="painel-bloco__titulo">Spots</span>
+            <button
+              type="button"
+              id="btn-spots-numbers"
+              class="btn btn-contorno btn-mini"
+              aria-pressed="false"
+            >
+              Numbers
+            </button>
+          </div>
+          <div id="lista-spots" class="spots-grade"></div>
+        </section>
 
         <div class="linha-acoes-compacta">
           <button type="button" id="btn-melhor-local" class="btn btn-contorno">
@@ -1206,10 +1292,28 @@
       </div>
     </div>
 
+    <div
+      id="barra-selecao"
+      class="barra-selecao"
+      role="toolbar"
+      aria-label="Selection actions"
+      hidden
+    >
+      <span id="selecao-info" class="barra-selecao__info">0 selected</span>
+      <button type="button" id="btn-sel-street" class="btn btn-contorno btn-mini">Street</button>
+      <button type="button" id="btn-sel-free" class="btn btn-contorno btn-mini">Free</button>
+      <button type="button" id="btn-sel-pause" class="btn btn-contorno btn-mini">Pause</button>
+      <button type="button" id="btn-sel-reverse" class="btn btn-contorno btn-mini">Reverse</button>
+      <button type="button" id="btn-sel-delete" class="btn btn-perigo-sutil btn-mini">
+        Delete
+      </button>
+      <button type="button" id="btn-sel-clear" class="btn btn-contorno btn-mini">Done</button>
+    </div>
+
     <div id="menu-contexto-mapa" class="menu-contexto" role="menu" hidden></div>
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=14"></script>
+    <script type="module" src="js/main.js?v=15"></script>
   </body>
 </html>

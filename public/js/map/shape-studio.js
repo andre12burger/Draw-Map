@@ -36,11 +36,17 @@ import {
   inicializarPainelForma,
   mostrarPainelForma,
   obterAlvoKm,
+  renderizarListaSpots,
   FORMAS_PAINEL,
 } from '../ui/shape-panel.js';
 import { importarRota } from './draw.js';
 import { getMap } from './map.js';
-import { carregarRuasSilencioso, obterRuasLocais } from './layers.js';
+import {
+  carregarRuasSilencioso,
+  obterGrafoLocal,
+  obterRuasLocais,
+  rotearLocalSeCoberto,
+} from './layers.js';
 import { criarFormaTexto } from '../core/text-shape.js';
 import {
   SHAPE_DEFAULT_SIZE_M,
@@ -75,6 +81,97 @@ let temporizador = null;
 let estadoCalculo = 'idle';
 let mensagem = '';
 let aoSairDoModo = () => {};
+let modoMistoAtivo = false;
+let spotsAtuais = [];
+let rotaModos = null;
+
+export function definirModoMisto(ativo) {
+  modoMistoAtivo = Boolean(ativo);
+  if (formaId && rota && rota.length >= 2) {
+    recalcularModosMistos();
+  }
+}
+
+export function obterModoMisto() {
+  return modoMistoAtivo;
+}
+
+/**
+ * Avalia cada segmento entre waypoints consecutivos e converte desvios longos
+ * (`d_street / d_air >= 2.2` e `d_air >= 80 m`) em saltos `pausa` cujas pontas
+ * `A` e `B` já estão ancoradas em ruas públicas reais (saída do roteador).
+ * @param {Array<[number,number]>} waypoints
+ * @param {Array<[number,number,number]>} rotaPts
+ * @returns {{pontos:Array<[number,number,number]>, modos:Array<'rua'|'pausa'>}}
+ */
+export function extrairSegmentosMistos(waypoints, rotaPts) {
+  if (
+    !Array.isArray(waypoints) ||
+    waypoints.length < 2 ||
+    !Array.isArray(rotaPts) ||
+    rotaPts.length < 2
+  ) {
+    return { pontos: rotaPts || [], modos: [] };
+  }
+
+  // Encontra índice mais próximo de cada waypoint na rota roteada (monotônico).
+  const indices = [0];
+  let cursor = 0;
+  for (let i = 1; i < waypoints.length - 1; i += 1) {
+    let melhorIdx = cursor;
+    let melhorD = Infinity;
+    for (let j = cursor + 1; j < rotaPts.length; j += 1) {
+      const d = haversine(waypoints[i], rotaPts[j]);
+      if (d < melhorD) {
+        melhorD = d;
+        melhorIdx = j;
+      }
+    }
+    if (melhorIdx > cursor) {
+      indices.push(melhorIdx);
+      cursor = melhorIdx;
+    }
+  }
+  indices.push(rotaPts.length - 1);
+
+  const pontosSaida = [rotaPts[0]];
+  const modosSaida = [];
+
+  for (let k = 0; k < indices.length - 1; k += 1) {
+    const ini = indices[k];
+    const fim = indices[k + 1];
+    const a = rotaPts[ini];
+    const b = rotaPts[fim];
+    const dAir = haversine(a, b);
+    let dStreet = 0;
+    for (let j = ini + 1; j <= fim; j += 1) {
+      dStreet += haversine(rotaPts[j - 1], rotaPts[j]);
+    }
+    const usarPausa = dAir >= 80 && dStreet / dAir >= 2.2;
+    if (usarPausa) {
+      pontosSaida.push(b);
+      modosSaida.push('pausa');
+    } else {
+      for (let j = ini + 1; j <= fim; j += 1) {
+        pontosSaida.push(rotaPts[j]);
+        modosSaida.push('rua');
+      }
+    }
+  }
+
+  return { pontos: pontosSaida, modos: modosSaida };
+}
+
+function recalcularModosMistos() {
+  const forma = formaId ? getForma(formaId) : null;
+  if (!modoMistoAtivo || !forma || !Array.isArray(rota) || rota.length < 2) {
+    rotaModos = null;
+    return;
+  }
+  const wps = calcularWaypointsDaForma(forma);
+  const { modos } = extrairSegmentosMistos(wps, rota);
+  rotaModos = modos.some((m) => m === 'pausa') ? modos : null;
+}
 
 function limitar(valor, minimo, maximo) {
   return Math.min(maximo, Math.max(minimo, valor));
@@ -296,7 +393,6 @@ export async function ajustarForma() {
   controlador = new AbortController();
 
   const waypoints = calcularWaypointsDaForma(forma);
-
   if (waypoints.length < 3) {
     estadoCalculo = 'erro';
     mensagem = 'The shape is too small to snap to streets. Increase the target distance.';
@@ -313,7 +409,8 @@ export async function ajustarForma() {
   rota = null;
   publicar();
 
-  const resultado = await rotearWaypoints(waypoints, controlador.signal);
+  const rotaLocal = rotearLocalSeCoberto(waypoints);
+  const resultado = rotaLocal ?? (await rotearWaypoints(waypoints, controlador.signal));
   if (meu !== versao) return null;
 
   if (!resultado) {
@@ -327,8 +424,11 @@ export async function ajustarForma() {
   }
 
   rota = resultado;
+  recalcularModosMistos();
   estadoCalculo = 'pronto';
-  mensagem = 'Route fitted to the streets. Click “Use route” to keep it.';
+  mensagem = rotaLocal
+    ? 'Fitted instantly on local road graph. Click “Use route” to keep it.'
+    : 'Route fitted to the streets. Click “Use route” to keep it.';
   desenharRota();
   publicar();
   return resultado;
@@ -551,43 +651,147 @@ export async function procurarMelhorEncaixe() {
         : [];
   const anguloMalha = detectarAnguloMalha(fontesAngulo);
 
-  const candidatos = [
-    { rotation: base.rotation, center: base.center },
-    ...(anguloMalha !== null
-      ? [
-          { rotation: anguloMalha, center: base.center },
-          { rotation: anguloMalha, center: deslocarCentro(base.center, base.size * 0.1, 45) },
-        ]
-      : [
-          { rotation: base.rotation + 12, center: base.center },
-          { rotation: base.rotation - 12, center: base.center },
-        ]),
-    { rotation: base.rotation + 20, center: deslocarCentro(base.center, base.size * 0.12, 225) },
-    { rotation: base.rotation - 20, center: deslocarCentro(base.center, base.size * 0.12, 135) },
+  const local = obterGrafoLocal();
+  const minKmRaw = Number(document.getElementById('input-spot-min-km')?.value);
+  const maxKmRaw = Number(document.getElementById('input-spot-max-km')?.value);
+  const rotMaxRaw = Number(document.getElementById('input-spot-rot')?.value);
+  const stretchMaxRaw = Number(document.getElementById('input-spot-stretch')?.value);
+
+  const minKm =
+    Number.isFinite(minKmRaw) && minKmRaw >= 0.2 ? minKmRaw : Math.max(0.4, alvoKm * 0.7);
+  const maxKm =
+    Number.isFinite(maxKmRaw) && maxKmRaw >= minKm ? maxKmRaw : Math.max(minKm, alvoKm * 1.45);
+  const rotMax = Number.isFinite(rotMaxRaw) ? rotMaxRaw : 20;
+  const stretchMax = Number.isFinite(stretchMaxRaw) ? stretchMaxRaw / 100 : 0.1;
+
+  const perimetroBase = Math.max(100, perimetroDaForma(base));
+  const escalaParaKm = (km) =>
+    limitar(base.size * ((km * 1000) / perimetroBase), SHAPE_MIN_SIZE_M, TAMANHO_MAX_M);
+  const midKm = (minKm + maxKm) / 2;
+
+  const offsets = [
+    {
+      label: 'Where it was',
+      size: base.size,
+      rotation: base.rotation,
+      scaleX: base.scaleX ?? 1,
+      center: base.center,
+    },
+    {
+      label: 'Spot 1',
+      size: escalaParaKm(minKm),
+      rotation: anguloMalha ?? base.rotation,
+      scaleX: 1,
+      center: base.center,
+    },
+    {
+      label: 'Spot 2',
+      size: escalaParaKm(midKm),
+      rotation: anguloMalha ?? base.rotation,
+      scaleX: 1,
+      center: base.center,
+    },
+    {
+      label: 'Spot 3',
+      size: escalaParaKm(maxKm),
+      rotation: anguloMalha ?? base.rotation,
+      scaleX: 1,
+      center: base.center,
+    },
+    {
+      label: 'Spot 4',
+      size: base.size,
+      rotation: (anguloMalha ?? base.rotation) + rotMax,
+      scaleX: 1 + stretchMax,
+      center: deslocarCentro(base.center, base.size * 0.14, 45),
+    },
+    {
+      label: 'Spot 5',
+      size: base.size,
+      rotation: (anguloMalha ?? base.rotation) - rotMax,
+      scaleX: Math.max(0.7, 1 - stretchMax),
+      center: deslocarCentro(base.center, base.size * 0.14, 225),
+    },
+    {
+      label: 'Spot 6',
+      size: escalaParaKm(midKm),
+      rotation: (anguloMalha ?? base.rotation) + Math.round(rotMax * 0.5),
+      scaleX: 1,
+      center: deslocarCentro(base.center, base.size * 0.18, 135),
+    },
+    {
+      label: 'Spot 7',
+      size: escalaParaKm(midKm),
+      rotation: (anguloMalha ?? base.rotation) - Math.round(rotMax * 0.5),
+      scaleX: 1,
+      center: deslocarCentro(base.center, base.size * 0.18, 315),
+    },
   ];
 
-  let melhor = null;
+  // Se houver grafo local, expandimos para 10 candidatos (0 chamadas HTTP).
+  if (local) {
+    offsets.push(
+      {
+        label: 'Spot 8',
+        size: escalaParaKm(maxKm),
+        rotation: (anguloMalha ?? base.rotation) + rotMax,
+        scaleX: 1,
+        center: deslocarCentro(base.center, base.size * 0.22, 0),
+      },
+      {
+        label: 'Spot 9',
+        size: escalaParaKm(minKm),
+        rotation: (anguloMalha ?? base.rotation) - rotMax,
+        scaleX: 1,
+        center: deslocarCentro(base.center, base.size * 0.22, 180),
+      },
+    );
+  }
+
+  const resultados = [];
 
   try {
-    for (const candidato of candidatos) {
-      if (meu !== versao) return false;
-
-      atualizarForma(formaId, { rotation: candidato.rotation, center: candidato.center });
+    const avaliarCandidato = async (cand) => {
+      if (meu !== versao) return null;
+      atualizarForma(formaId, {
+        rotation: cand.rotation,
+        center: cand.center,
+        size: cand.size,
+        scaleX: cand.scaleX,
+      });
       const forma = getForma(formaId);
       const waypoints = calcularWaypointsDaForma(forma);
-      if (waypoints.length < 3) continue;
+      const molde = paresDaForma(forma);
+      if (waypoints.length < 3) return null;
 
-      const resultado = await rotearWaypoints(waypoints, controlador.signal);
+      const res =
+        rotearLocalSeCoberto(waypoints) ?? (await rotearWaypoints(waypoints, controlador.signal));
+      if (!res || res.length < 2) return null;
+
+      const distanciaKm = totalLength(res) / 1000;
+      const fid = calcularFidelidadeMolde(molde, res);
+      const desvio = fidelityMetrics(res, molde).mediaM;
+      const overlapPct = Math.round(Math.max(0, 100 - fid.matchPct * 0.6));
+      const score = fid.matchPct - desvio * 0.05 - Math.abs(distanciaKm - alvoKm) * 4;
+      return {
+        label: cand.label,
+        score,
+        rotation: cand.rotation,
+        center: cand.center,
+        size: cand.size,
+        scaleX: cand.scaleX,
+        rota: res,
+        molde,
+        distanciaKm,
+        matchPct: fid.matchPct,
+        overlapPct,
+      };
+    };
+
+    for (const cand of offsets) {
       if (meu !== versao) return false;
-      if (!resultado) continue;
-
-      const distancia = totalLength(resultado) / 1000;
-      const desvio = fidelityMetrics(resultado, paresDaForma(forma)).mediaM;
-      const score = Math.abs(distancia - alvoKm) / Math.max(alvoKm, ALVO_MIN_KM) + desvio / 800;
-
-      if (!melhor || score < melhor.score) {
-        melhor = { score, rotation: candidato.rotation, center: candidato.center, rota: resultado };
-      }
+      const avaliado = await avaliarCandidato(cand);
+      if (avaliado) resultados.push(avaliado);
     }
   } finally {
     if (meu === versao) controlador = null;
@@ -595,22 +799,49 @@ export async function procurarMelhorEncaixe() {
 
   if (meu !== versao) return false;
 
+  const baseline = resultados.find((r) => r.label === 'Where it was') || null;
+  const outros = resultados
+    .filter((r) => r.label !== 'Where it was')
+    .sort((a, b) => b.score - a.score);
+  const ordenados = baseline ? [baseline, ...outros] : outros;
+  const melhor = outros[0] ?? baseline;
+
   if (!melhor) {
-    atualizarForma(formaId, { rotation: base.rotation, center: base.center });
+    atualizarForma(formaId, {
+      rotation: base.rotation,
+      center: base.center,
+      size: base.size,
+      scaleX: base.scaleX ?? 1,
+    });
     estadoCalculo = 'erro';
     mensagem = 'No better fit found nearby. Try moving the shape.';
+    spotsAtuais = [];
+    renderizarListaSpots([], () => {});
     publicar();
     mostrarToast('No better fit found nearby.', { tipo: 'aviso' });
     return false;
   }
 
-  atualizarForma(formaId, { rotation: melhor.rotation, center: melhor.center });
-  rota = melhor.rota;
-  estadoCalculo = 'pronto';
-  mensagem = 'Better fit found. Fine-tune it with the green handles.';
-  desenharRota();
-  publicar();
-  mostrarToast('Better fit found.', { tipo: 'sucesso', duracao: 2000 });
+  spotsAtuais = ordenados;
+  const aplicarSpot = (spot) => {
+    if (!formaId || !spot) return;
+    atualizarForma(formaId, {
+      rotation: spot.rotation,
+      center: spot.center,
+      size: spot.size,
+      scaleX: spot.scaleX,
+    });
+    rota = spot.rota;
+    recalcularModosMistos();
+    estadoCalculo = 'pronto';
+    mensagem = `Better fit found — ${spot.label}: ${spot.matchPct}% match · ${spot.distanciaKm.toFixed(1)} km`;
+    desenharRota();
+    publicar();
+  };
+
+  renderizarListaSpots(spotsAtuais, aplicarSpot, melhor.label);
+  aplicarSpot(melhor);
+  mostrarToast(`Found ${spotsAtuais.length} spot variations.`, { tipo: 'sucesso', duracao: 2000 });
   return true;
 }
 
@@ -626,9 +857,19 @@ export async function usarRotaAtual() {
   if (estadoCalculo === 'calculando' || estadoCalculo === 'ajustando') return false;
 
   const nome = FORMAS_PAINEL[formaNome] ?? 'shape';
-  const incorporada = await importarRota(rota);
+  const forma = formaId ? getForma(formaId) : null;
+  let incorporada;
+
+  if (modoMistoAtivo && forma) {
+    const wps = calcularWaypointsDaForma(forma);
+    const { pontos, modos } = extrairSegmentosMistos(wps, rota);
+    incorporada = await importarRota(pontos, { modosSegmentos: modos });
+  } else {
+    incorporada = await importarRota(rota);
+  }
   if (!incorporada) return false;
 
+  void rotaModos;
   fecharEstudioForma();
   mostrarToast(`${nome} route added to the drawing.`, {
     tipo: 'sucesso',

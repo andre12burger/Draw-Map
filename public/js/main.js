@@ -35,24 +35,37 @@ import {
   alternarModoSegmento,
   aoArrastarPonto,
   aoInserirPonto,
+  apararAntes,
+  apararDepois,
   definirInicio,
+  definirModoIntervalo,
   desfazer,
+  dividirNoPonto,
   enfileirarPonto,
   estaOcupado,
   fecharLoop,
   idaEVolta,
+  inverterIntervalo,
   inverterRota,
   limparTudo,
   refazer,
+  removerIntervalo,
   removerPonto,
   removerUltimoPonto,
 } from './map/draw.js';
 import { inicializarPencil } from './map/pencil.js';
 import {
   aplicarFormaPersonalizada,
+  definirModoMisto,
   inicializarEstudioForma,
   selecionarForma,
 } from './map/shape-studio.js';
+import {
+  alternarModoPintarRuas,
+  aplicarSolucaoRpp,
+  descartarSolucaoRpp,
+  otimizarRotaAtual,
+} from './map/paint-optimizer.js';
 import {
   definirOpacidade,
   inicializarImagemReferencia,
@@ -208,6 +221,26 @@ configurarHandlers({
         },
       });
     }
+    if (indice < estado.coordenadasNiveis.length - 1) {
+      itens.push({
+        rotulo: 'Split here (insert Pause)',
+        acao: () => {
+          if (dividirNoPonto(indice)) {
+            mostrarToast('Route split with a Pause jump.', { tipo: 'info', duracao: 2000 });
+          }
+        },
+      });
+      itens.push({
+        rotulo: 'Trim after this point',
+        acao: () => apararDepois(indice),
+      });
+    }
+    if (indice > 0) {
+      itens.push({
+        rotulo: 'Trim before this point',
+        acao: () => apararAntes(indice),
+      });
+    }
     itens.push({
       rotulo: 'Remove point',
       perigo: true,
@@ -239,6 +272,7 @@ mapa.on('zoomend', atualizarEstilos);
 
 mapa.on('click', async (evento) => {
   fecharMenuContexto();
+  if (modoSelecao) return;
   const ferramenta = getCampo('ferramentaAtiva');
   if (ferramenta === 'lapis' || ferramenta === 'forma') return;
 
@@ -813,6 +847,150 @@ document.getElementById('btn-fechar-loop')?.addEventListener('click', async () =
 document.getElementById('btn-remover-ultimo')?.addEventListener('click', () => {
   if (removerUltimoPonto()) mostrarToast('Último ponto removido.', { tipo: 'info', duracao: 1500 });
   else mostrarToast('Nenhum ponto para remover.', { tipo: 'aviso', duracao: 1500 });
+});
+
+// --- Modo Misto, Paint/RPP & Selection Box ----------------------------------
+
+document.getElementById('chk-modo-misto')?.addEventListener('change', (evento) => {
+  definirModoMisto(Boolean(evento.target.checked));
+});
+
+const btnPintarRuas = document.getElementById('btn-pintar-ruas');
+btnPintarRuas?.addEventListener('click', async () => {
+  const ativo = await alternarModoPintarRuas();
+  btnPintarRuas.classList.toggle('ativo', ativo);
+  btnPintarRuas.setAttribute('aria-pressed', String(ativo));
+});
+
+document.getElementById('btn-otimizar-rpp')?.addEventListener('click', () => {
+  void otimizarRotaAtual();
+});
+
+document.getElementById('btn-aplicar-rpp')?.addEventListener('click', async () => {
+  await aplicarSolucaoRpp();
+  if (btnPintarRuas) {
+    btnPintarRuas.classList.remove('ativo');
+    btnPintarRuas.setAttribute('aria-pressed', 'false');
+  }
+});
+
+document.getElementById('btn-fechar-rpp')?.addEventListener('click', () => {
+  descartarSolucaoRpp();
+  const banner = document.getElementById('banner-rpp');
+  if (banner) banner.hidden = true;
+});
+
+// Retângulo de seleção em bloco (Select)
+const btnSelect = document.getElementById('btn-selecionar-trecho');
+const barraSelecao = document.getElementById('barra-selecao');
+const infoSelecao = document.getElementById('selecao-info');
+let modoSelecao = false;
+let inicioCaixa = null;
+let retanguloSelecao = null;
+let intervaloSelecionado = null;
+
+function limparSelecaoCaixa() {
+  if (retanguloSelecao) {
+    mapa.removeLayer(retanguloSelecao);
+    retanguloSelecao = null;
+  }
+  inicioCaixa = null;
+  intervaloSelecionado = null;
+  if (barraSelecao) barraSelecao.hidden = true;
+}
+
+function alternarModoSelecao() {
+  modoSelecao = !modoSelecao;
+  if (btnSelect) {
+    btnSelect.classList.toggle('ativo', modoSelecao);
+    btnSelect.setAttribute('aria-pressed', String(modoSelecao));
+  }
+  if (modoSelecao) {
+    mapa.dragging.disable();
+    mostrarToast('Drag a rectangle over waypoints to select a section.', {
+      tipo: 'info',
+      duracao: 2500,
+    });
+  } else {
+    mapa.dragging.enable();
+    limparSelecaoCaixa();
+  }
+}
+
+btnSelect?.addEventListener('click', alternarModoSelecao);
+
+mapa.on('mousedown', (evento) => {
+  if (!modoSelecao || evento.originalEvent?.button !== 0) return;
+  inicioCaixa = evento.latlng;
+  if (retanguloSelecao) mapa.removeLayer(retanguloSelecao);
+  retanguloSelecao = L.rectangle([inicioCaixa, inicioCaixa], {
+    color: '#0f766e',
+    weight: 2,
+    dashArray: '4, 4',
+    fillOpacity: 0.12,
+    interactive: false,
+  }).addTo(mapa);
+});
+
+mapa.on('mousemove', (evento) => {
+  if (!modoSelecao || !inicioCaixa || !retanguloSelecao) return;
+  retanguloSelecao.setBounds(L.latLngBounds(inicioCaixa, evento.latlng));
+});
+
+mapa.on('mouseup', (evento) => {
+  if (!modoSelecao || !inicioCaixa) return;
+  const bounds = L.latLngBounds(inicioCaixa, evento.latlng);
+  inicioCaixa = null;
+
+  const coords = getEstado().coordenadasNiveis;
+  const hits = [];
+  for (let i = 0; i < coords.length; i += 1) {
+    if (bounds.contains([coords[i].lat, coords[i].lng])) hits.push(i);
+  }
+  if (hits.length === 0) {
+    limparSelecaoCaixa();
+    return;
+  }
+  intervaloSelecionado = { min: hits[0], max: hits[hits.length - 1] };
+  if (infoSelecao) {
+    infoSelecao.textContent = `${intervaloSelecionado.max - intervaloSelecionado.min + 1} pts (#${intervaloSelecionado.min + 1}–#${intervaloSelecionado.max + 1})`;
+  }
+  if (barraSelecao) barraSelecao.hidden = false;
+});
+
+document.getElementById('btn-sel-street')?.addEventListener('click', async () => {
+  if (!intervaloSelecionado) return;
+  await definirModoIntervalo(intervaloSelecionado.min, intervaloSelecionado.max, 'rua');
+  limparSelecaoCaixa();
+});
+document.getElementById('btn-sel-free')?.addEventListener('click', async () => {
+  if (!intervaloSelecionado) return;
+  await definirModoIntervalo(intervaloSelecionado.min, intervaloSelecionado.max, 'livre');
+  limparSelecaoCaixa();
+});
+document.getElementById('btn-sel-pause')?.addEventListener('click', async () => {
+  if (!intervaloSelecionado) return;
+  await definirModoIntervalo(intervaloSelecionado.min, intervaloSelecionado.max, 'pausa');
+  limparSelecaoCaixa();
+});
+document.getElementById('btn-sel-reverse')?.addEventListener('click', () => {
+  if (!intervaloSelecionado) return;
+  inverterIntervalo(intervaloSelecionado.min, intervaloSelecionado.max);
+  limparSelecaoCaixa();
+});
+document.getElementById('btn-sel-delete')?.addEventListener('click', async () => {
+  if (!intervaloSelecionado) return;
+  await removerIntervalo(intervaloSelecionado.min, intervaloSelecionado.max);
+  limparSelecaoCaixa();
+});
+document.getElementById('btn-sel-clear')?.addEventListener('click', () => {
+  modoSelecao = false;
+  if (btnSelect) {
+    btnSelect.classList.remove('ativo');
+    btnSelect.setAttribute('aria-pressed', 'false');
+  }
+  mapa.dragging.enable();
+  limparSelecaoCaixa();
 });
 
 document.getElementById('input-fidelidade')?.addEventListener('input', (evento) => {

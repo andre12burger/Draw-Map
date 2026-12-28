@@ -19,14 +19,19 @@ import {
   alternarModoSegmento,
   aoArrastarPonto,
   aoInserirPonto,
+  apararAntes,
+  apararDepois,
   definirInicio,
   desfazer,
+  dividirNoPonto,
   enfileirarPonto,
   estaOcupado,
   idaEVolta,
   importarRota,
+  inverterIntervalo,
   limparTudo,
   processarLoteLapis,
+  removerIntervalo,
   removerPonto,
 } from '../../public/js/map/draw.js';
 import { buscarRota, buscarRotaLote, obterPontoRua } from '../../public/js/services/api.js';
@@ -369,5 +374,45 @@ describe('draw — arrasto, lote e limpeza', () => {
     buscarRota.mockResolvedValueOnce(rota(p2, p1));
     expect(await alternarModoSegmento(1)).toBe(true);
     expect(getEstado().modosTraco[1]).toBe('livre');
+  });
+
+  it('divide, apara, inverte e remove intervalos em bloco', async () => {
+    const p3 = { lat: -32.05, lng: -52.25 };
+    const p4 = { lat: -32.06, lng: -52.3 };
+    commitEstado({
+      coordenadasNiveis: [p1, p2, p3, p4],
+      segmentosRota: [[[p1.lat, p1.lng]], rota(p1, p2), rota(p2, p3), rota(p3, p4)],
+      modosTraco: ['rua', 'rua', 'rua', 'rua'],
+      distanciaTotal: 0,
+      contadorPontos: 4,
+    });
+
+    expect(dividirNoPonto(1)).toBe(true);
+    expect(getEstado().modosTraco[2]).toBe('pausa');
+
+    expect(inverterIntervalo(0, 2)).toBe(true);
+    expect(getEstado().coordenadasNiveis[0]).toEqual(p3);
+
+    expect(apararAntes(1)).toBe(true);
+    expect(getEstado().coordenadasNiveis).toHaveLength(3);
+
+    expect(apararDepois(1)).toBe(true);
+    expect(getEstado().coordenadasNiveis).toHaveLength(2);
+
+    expect(await removerIntervalo(1, 1)).toBe(true);
+    expect(getEstado().coordenadasNiveis).toHaveLength(1);
+  });
+
+  it('importa rota em Modo Misto preservando saltos pausa e suporta substituir', async () => {
+    const ok = await importarRota(
+      [
+        [-32.03, -52.1],
+        [-32.035, -52.12],
+        [-32.04, -52.14],
+      ],
+      { modosSegmentos: ['rua', 'pausa'], substituir: true },
+    );
+    expect(ok).toBe(true);
+    expect(getEstado().modosTraco).toEqual(['rua', 'rua', 'pausa']);
   });
 });

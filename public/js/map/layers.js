@@ -8,12 +8,14 @@
 
 import { getMap } from './map.js';
 import { mostrarToast } from '../ui/toast.js';
+import { construirGrafoViario, rotearMultiPontoLocal } from '../core/road-graph.js';
 
 let camadaBarreiras = null;
 let camadaRuas = null;
 let barreirasAtivo = false;
 let ruasAtivo = false;
 let segmentosGrafoLocal = [];
+let grafoViarioLocal = null;
 
 const COR_BARREIRA = {
   waterway: '#7c3aed',
@@ -51,9 +53,56 @@ export function obterRuasLocais() {
   return segmentosGrafoLocal;
 }
 
+export function obterGrafoLocal() {
+  return grafoViarioLocal;
+}
+
+function atualizarGrafoLocal(lista) {
+  segmentosGrafoLocal = lista;
+  grafoViarioLocal = lista.length > 0 ? construirGrafoViario(lista) : null;
+}
+
+/**
+ * Tenta rotear `pontos` 100% localmente no grafo viário do viewport (0 HTTP).
+ * @param {Array<{lat:number,lng:number}|[number,number]>} pontos
+ * @returns {Array<[number,number,number]>|null}
+ */
+export function rotearLocalSeCoberto(pontos) {
+  if (!grafoViarioLocal || !Array.isArray(pontos) || pontos.length < 2) return null;
+  return rotearMultiPontoLocal(grafoViarioLocal, pontos, { maxSnapM: 90 });
+}
+
+/**
+ * Carrega as ruas de um bbox justo (usado pelo otimizador RPP em rotas grandes).
+ * @param {{south:number,west:number,north:number,east:number}} bbox
+ * @returns {Promise<ReturnType<typeof construirGrafoViario>|null>}
+ */
+export async function carregarGrafoParaBbox(bbox) {
+  if (
+    !bbox ||
+    bbox.north - bbox.south > 0.25 ||
+    bbox.east - bbox.west > 0.25 ||
+    bbox.south >= bbox.north ||
+    bbox.west >= bbox.east
+  ) {
+    return null;
+  }
+  try {
+    const resp = await fetch(`/api/roads?${queryBbox(bbox)}`, opcoesTimeout());
+    if (!resp.ok) return null;
+    const dados = await resp.json();
+    const lista = Array.isArray(dados?.roads) ? dados.roads : [];
+    if (lista.length === 0) return null;
+    atualizarGrafoLocal(lista);
+    return grafoViarioLocal;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Carrega os trechos de rua do viewport atual em memória (sem ativar o overlay
- * visual), usado pelo botão "Align grid" e auto-alinhamento de formas.
+ * visual), usado pelo botão "Align grid", Pencil local e auto-alinhamento de formas.
  * @returns {Promise<Array<{coords:Array<[number, number]>}>>}
  */
 export async function carregarRuasSilencioso() {
@@ -66,7 +115,7 @@ export async function carregarRuasSilencioso() {
     if (!resp.ok) return [];
     const dados = await resp.json();
     const lista = Array.isArray(dados?.roads) ? dados.roads : [];
-    if (lista.length > 0) segmentosGrafoLocal = lista;
+    if (lista.length > 0) atualizarGrafoLocal(lista);
     return lista;
   } catch {
     return [];
@@ -155,7 +204,7 @@ export async function alternarCamadaRuas() {
     }
 
     const lista = Array.isArray(dados?.roads) ? dados.roads : [];
-    segmentosGrafoLocal = lista;
+    atualizarGrafoLocal(lista);
     const grupo = L.layerGroup();
     for (const item of lista) {
       if (!Array.isArray(item?.coords) || item.coords.length < 2) continue;

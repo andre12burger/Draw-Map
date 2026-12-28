@@ -491,13 +491,14 @@ export async function processarLoteLapis(pontosBrutos, modoLivre = false) {
 }
 
 /**
- * Incorpora uma geometria já roteada (ex.: Auto-Fit da forma) ao desenho
- * oficial. Não re-roteia o laço: apenas conecta o traçado existente ao início
- * da rota com um trecho de rua, quando necessário.
+ * Incorpora uma geometria já roteada (ex.: Auto-Fit da forma, RPP ou Pencil local)
+ * ao desenho oficial. Aceita `modosSegmentos` opcional para preservar saltos `pausa`
+ * do Modo Misto (cujas pontas já estão ancoradas em vias públicas).
  * @param {Array<[number,number]|{lat:number,lng:number}>} pontos
+ * @param {{modosSegmentos?:Array<'rua'|'livre'|'pausa'>, substituir?:boolean}} [opcoes]
  * @returns {Promise<boolean>}
  */
-export async function importarRota(pontos) {
+export async function importarRota(pontos, { modosSegmentos = null, substituir = false } = {}) {
   if (!Array.isArray(pontos)) return false;
 
   const normalizados = pontos
@@ -513,10 +514,51 @@ export async function importarRota(pontos) {
 
   try {
     const estado = getEstado();
+    if (substituir) {
+      estado.coordenadasNiveis = [];
+      estado.segmentosRota = [];
+      estado.modosTraco = [];
+    }
     const coordenadas = estado.coordenadasNiveis;
     const rota = normalizados.map((ponto) => [ponto.lat, ponto.lng]);
     const inicio = normalizados[0];
     const fim = normalizados[normalizados.length - 1];
+
+    // Se vierem modos por segmento (Modo Misto), separa trechos rua vs pausa corretamente.
+    if (
+      Array.isArray(modosSegmentos) &&
+      modosSegmentos.length === normalizados.length - 1 &&
+      modosSegmentos.some((m) => m === 'pausa' || m === 'livre')
+    ) {
+      if (coordenadas.length === 0) {
+        coordenadas.push(inicio);
+        estado.segmentosRota.push([[inicio.lat, inicio.lng]]);
+        estado.modosTraco.push('rua');
+      } else {
+        const ultimo = coordenadas[coordenadas.length - 1];
+        const conexao = await buscarRota(ultimo, inicio, { modoLivre: false });
+        if (conexao) {
+          conexao[0] = [ultimo.lat, ultimo.lng];
+          coordenadas.push(inicio);
+          estado.segmentosRota.push(conexao);
+          estado.modosTraco.push('rua');
+        }
+      }
+
+      for (let i = 0; i < modosSegmentos.length; i += 1) {
+        const a = normalizados[i];
+        const b = normalizados[i + 1];
+        coordenadas.push(b);
+        estado.segmentosRota.push([
+          [a.lat, a.lng],
+          [b.lat, b.lng],
+        ]);
+        estado.modosTraco.push(modosSegmentos[i]);
+      }
+
+      aplicar(estado);
+      return true;
+    }
 
     if (coordenadas.length === 0) {
       coordenadas.push(inicio);
@@ -861,4 +903,188 @@ export async function alternarModoSegmento(indice) {
   } finally {
     finalizar();
   }
+}
+
+/**
+ * Divide logicamente a rota no ponto `indice` convertendo o trecho seguinte em
+ * `pausa` (gera salto separado / `<trkseg>` sem quebrar o modelo linear).
+ * @param {number} indice
+ * @returns {boolean}
+ */
+export function dividirNoPonto(indice) {
+  if (ocupado) return false;
+  const estado = getEstado();
+  if (!Number.isInteger(indice) || indice < 0 || indice >= estado.coordenadasNiveis.length - 1) {
+    return false;
+  }
+  const segIdx = indice + 1;
+  const a = estado.coordenadasNiveis[indice];
+  const b = estado.coordenadasNiveis[segIdx];
+  estado.modosTraco[segIdx] = 'pausa';
+  estado.segmentosRota[segIdx] = [
+    [a.lat, a.lng],
+    [b.lat, b.lng],
+  ];
+  aplicar(estado);
+  return true;
+}
+
+/**
+ * Remove todos os pontos anteriores a `indice`.
+ * @param {number} indice
+ * @returns {boolean}
+ */
+export function apararAntes(indice) {
+  if (ocupado) return false;
+  const estado = getEstado();
+  if (!Number.isInteger(indice) || indice <= 0 || indice >= estado.coordenadasNiveis.length) {
+    return false;
+  }
+  estado.coordenadasNiveis = estado.coordenadasNiveis.slice(indice);
+  estado.segmentosRota = estado.segmentosRota.slice(indice);
+  estado.modosTraco = estado.modosTraco.slice(indice);
+  const primeiro = estado.coordenadasNiveis[0];
+  estado.segmentosRota[0] = [[primeiro.lat, primeiro.lng]];
+  estado.modosTraco[0] = 'rua';
+  aplicar(estado);
+  return true;
+}
+
+/**
+ * Remove todos os pontos posteriores a `indice`.
+ * @param {number} indice
+ * @returns {boolean}
+ */
+export function apararDepois(indice) {
+  if (ocupado) return false;
+  const estado = getEstado();
+  if (!Number.isInteger(indice) || indice < 0 || indice >= estado.coordenadasNiveis.length - 1) {
+    return false;
+  }
+  estado.coordenadasNiveis = estado.coordenadasNiveis.slice(0, indice + 1);
+  estado.segmentosRota = estado.segmentosRota.slice(0, indice + 1);
+  estado.modosTraco = estado.modosTraco.slice(0, indice + 1);
+  aplicar(estado);
+  return true;
+}
+
+/**
+ * Remove um intervalo inclusivo `[inicio..fim]` e religa os extremos se existirem.
+ * @param {number} inicio
+ * @param {number} fim
+ * @returns {Promise<boolean>}
+ */
+export async function removerIntervalo(inicio, fim) {
+  if (!iniciar('Removendo trecho selecionado...')) return false;
+  try {
+    const estado = getEstado();
+    const n = estado.coordenadasNiveis.length;
+    const a = Math.max(0, Math.min(inicio, fim));
+    const b = Math.min(n - 1, Math.max(inicio, fim));
+    if (a > b || n === 0) return false;
+
+    if (a === 0 && b === n - 1) {
+      estado.coordenadasNiveis = [];
+      estado.segmentosRota = [];
+      estado.modosTraco = [];
+      aplicar(estado);
+      return true;
+    }
+
+    if (a === 0) {
+      estado.coordenadasNiveis = estado.coordenadasNiveis.slice(b + 1);
+      estado.segmentosRota = estado.segmentosRota.slice(b + 1);
+      estado.modosTraco = estado.modosTraco.slice(b + 1);
+      const p0 = estado.coordenadasNiveis[0];
+      estado.segmentosRota[0] = [[p0.lat, p0.lng]];
+      estado.modosTraco[0] = 'rua';
+      aplicar(estado);
+      return true;
+    }
+
+    if (b === n - 1) {
+      estado.coordenadasNiveis = estado.coordenadasNiveis.slice(0, a);
+      estado.segmentosRota = estado.segmentosRota.slice(0, a);
+      estado.modosTraco = estado.modosTraco.slice(0, a);
+      aplicar(estado);
+      return true;
+    }
+
+    const ant = estado.coordenadasNiveis[a - 1];
+    const prox = estado.coordenadasNiveis[b + 1];
+    const ponte = await buscarRota(ant, prox, { modoLivre: false });
+    if (!ponte) {
+      mostrarToast('Não foi possível religar o trecho após remover.', { tipo: 'erro' });
+      return false;
+    }
+    ponte[0] = [ant.lat, ant.lng];
+    const qtd = b - a + 1;
+    estado.coordenadasNiveis.splice(a, qtd);
+    estado.segmentosRota.splice(a, qtd + 1, ponte);
+    estado.modosTraco.splice(a, qtd + 1, 'rua');
+    aplicar(estado);
+    return true;
+  } finally {
+    finalizar();
+  }
+}
+
+/**
+ * Altera o modo (`'rua' | 'livre' | 'pausa'`) de todos os trechos em `(inicio..fim]`.
+ * @param {number} inicio
+ * @param {number} fim
+ * @param {'rua'|'livre'|'pausa'} modo
+ * @returns {Promise<boolean>}
+ */
+export async function definirModoIntervalo(inicio, fim, modo) {
+  if (!iniciar(`Aplicando modo ${modo}...`)) return false;
+  try {
+    const estado = getEstado();
+    const n = estado.coordenadasNiveis.length;
+    const a = Math.max(1, Math.min(inicio, fim));
+    const b = Math.min(n - 1, Math.max(inicio, fim));
+    if (a > b) return false;
+
+    for (let i = a; i <= b; i += 1) {
+      const ant = estado.coordenadasNiveis[i - 1];
+      const dest = estado.coordenadasNiveis[i];
+      const trecho = await buscarRota(ant, dest, { modoLivre: modo !== 'rua' });
+      if (!trecho) continue;
+      if (modo === 'rua') trecho[0] = [ant.lat, ant.lng];
+      estado.modosTraco[i] = modo;
+      estado.segmentosRota[i] = trecho;
+    }
+    aplicar(estado);
+    return true;
+  } finally {
+    finalizar();
+  }
+}
+
+/**
+ * Inverte localmente a ordem de um subtrecho `[inicio..fim]`.
+ * @param {number} inicio
+ * @param {number} fim
+ * @returns {boolean}
+ */
+export function inverterIntervalo(inicio, fim) {
+  if (ocupado) return false;
+  const estado = getEstado();
+  const n = estado.coordenadasNiveis.length;
+  const a = Math.max(0, Math.min(inicio, fim));
+  const b = Math.min(n - 1, Math.max(inicio, fim));
+  if (b - a < 1) return false;
+
+  const coordsSub = estado.coordenadasNiveis.slice(a, b + 1).reverse();
+  const segsSub = estado.segmentosRota
+    .slice(a + 1, b + 1)
+    .reverse()
+    .map((s) => (Array.isArray(s) ? s.slice().reverse() : []));
+  const modosSub = estado.modosTraco.slice(a + 1, b + 1).reverse();
+
+  estado.coordenadasNiveis.splice(a, b - a + 1, ...coordsSub);
+  estado.segmentosRota.splice(a + 1, b - a, ...segsSub);
+  estado.modosTraco.splice(a + 1, b - a, ...modosSub);
+  aplicar(estado);
+  return true;
 }

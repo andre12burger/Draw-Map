@@ -305,3 +305,136 @@ export function atualizarPainelForma({
     botaoAlinhar.setAttribute('aria-busy', String(ocupado));
   }
 }
+
+let spotsEmNumeros = false;
+let ultimosSpots = [];
+let ultimoCallbackSpot = () => {};
+let ultimoSpotAtivo = '';
+
+function criarMiniSvgSpot(molde, rota) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 72');
+  svg.setAttribute('class', 'spot-card__svg');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const todos = [...(molde || []), ...(rota || [])];
+  if (todos.length < 2) return svg;
+
+  let minLat = 90;
+  let maxLat = -90;
+  let minLng = 180;
+  let maxLng = -180;
+  for (const p of todos) {
+    if (p[0] < minLat) minLat = p[0];
+    if (p[0] > maxLat) maxLat = p[0];
+    if (p[1] < minLng) minLng = p[1];
+    if (p[1] > maxLng) maxLng = p[1];
+  }
+  const cos = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
+  const w = Math.max(1e-6, (maxLng - minLng) * cos);
+  const h = Math.max(1e-6, maxLat - minLat);
+  const s = 58 / Math.max(w, h);
+  const ox = (100 - w * s) / 2;
+  const oy = (72 - h * s) / 2;
+  const proj = (pts) =>
+    pts
+      .map(
+        (p) =>
+          `${(ox + (p[1] - minLng) * cos * s).toFixed(1)},${(oy + (maxLat - p[0]) * s).toFixed(1)}`,
+      )
+      .join(' ');
+
+  if (Array.isArray(molde) && molde.length >= 2) {
+    const pm = document.createElementNS(ns, 'polyline');
+    pm.setAttribute('points', proj(molde));
+    pm.setAttribute('fill', 'none');
+    pm.setAttribute('stroke', '#0f766e');
+    pm.setAttribute('stroke-width', '2');
+    pm.setAttribute('stroke-dasharray', '3 2');
+    pm.setAttribute('opacity', '0.7');
+    svg.appendChild(pm);
+  }
+  if (Array.isArray(rota) && rota.length >= 2) {
+    const pr = document.createElementNS(ns, 'polyline');
+    pr.setAttribute('points', proj(rota));
+    pr.setAttribute('fill', 'none');
+    pr.setAttribute('stroke', '#d9382e');
+    pr.setAttribute('stroke-width', '2.5');
+    pr.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(pr);
+  }
+  return svg;
+}
+
+/**
+ * Renderiza a lista de candidatos do motor `Spots` (tabela `Numbers` ou grade
+ * de miniaturas SVG, sem requisições extra de tiles).
+ */
+export function renderizarListaSpots(spots, aoSelecionar, ativoLabel = '') {
+  ultimosSpots = Array.isArray(spots) ? spots : [];
+  if (typeof aoSelecionar === 'function') ultimoCallbackSpot = aoSelecionar;
+  if (ativoLabel) ultimoSpotAtivo = ativoLabel;
+
+  const secao = elemento('secao-spots');
+  const container = elemento('lista-spots');
+  const btnNumbers = elemento('btn-spots-numbers');
+  if (!secao || !container) return;
+
+  if (ultimosSpots.length === 0) {
+    secao.hidden = true;
+    container.replaceChildren();
+    return;
+  }
+
+  secao.hidden = false;
+  container.className = spotsEmNumeros ? 'spots-tabela' : 'spots-grade';
+  if (btnNumbers) {
+    btnNumbers.classList.toggle('ativo', spotsEmNumeros);
+    btnNumbers.setAttribute('aria-pressed', String(spotsEmNumeros));
+    btnNumbers.onclick = () => {
+      spotsEmNumeros = !spotsEmNumeros;
+      renderizarListaSpots(ultimosSpots, ultimoCallbackSpot, ultimoSpotAtivo);
+    };
+  }
+
+  const els = ultimosSpots.map((spot) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className =
+      spot.label === ultimoSpotAtivo
+        ? spotsEmNumeros
+          ? 'spot-row ativo'
+          : 'spot-card ativo'
+        : spotsEmNumeros
+          ? 'spot-row'
+          : 'spot-card';
+
+    if (spotsEmNumeros) {
+      const nome = document.createElement('strong');
+      nome.textContent = spot.label;
+      const match = document.createElement('span');
+      match.textContent = `${spot.matchPct}%`;
+      const ov = document.createElement('span');
+      ov.textContent = `${spot.overlapPct}%`;
+      const dist = document.createElement('span');
+      dist.textContent = `${formatarKm(spot.distanciaKm)} km`;
+      btn.append(nome, match, ov, dist);
+    } else {
+      btn.appendChild(criarMiniSvgSpot(spot.molde, spot.rota));
+      const leg = document.createElement('span');
+      leg.className = 'spot-card__legenda';
+      leg.textContent = `${spot.label} · ${formatarKm(spot.distanciaKm)} km`;
+      btn.appendChild(leg);
+    }
+
+    btn.addEventListener('click', () => {
+      ultimoSpotAtivo = spot.label;
+      ultimoCallbackSpot(spot);
+      renderizarListaSpots(ultimosSpots, ultimoCallbackSpot, spot.label);
+    });
+    return btn;
+  });
+
+  container.replaceChildren(...els);
+}
