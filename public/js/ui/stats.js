@@ -1,43 +1,88 @@
 /**
  * @file ui/stats.js
- * @description Atualização dos painéis de distância, pontos, requisições e status.
+ * @description Atualização dos painéis de distância, pontos, requisições,
+ * diâmetro, elevação D+ (Terrarium quando disponível), cues e status.
  */
 
-import { formatarNumero } from '../core/utils.js';
 import { calcularMetricasRota } from '../core/metrics.js';
+import { formatarDistanciaUnidade, formatarElevacao, getSettings } from '../core/settings.js';
+
+let elevacaoTerrariumM = null;
+
+export function definirElevacaoTerrarium(metros) {
+  elevacaoTerrariumM = Number.isFinite(Number(metros)) ? Math.round(Number(metros)) : null;
+  const el = elemento('elevacao-ganho');
+  if (el && elevacaoTerrariumM !== null) {
+    el.textContent = formatarElevacao(elevacaoTerrariumM, getSettings().units);
+  }
+}
 
 function elemento(id) {
   return document.getElementById(id);
 }
 
+function formatarCueTexto(curva, wording, markRevisits) {
+  const ang = curva.angulo;
+  const repetida =
+    markRevisits && curva.totalPassagens > 1
+      ? ` (${curva.passagemNumero} of ${curva.totalPassagens})`
+      : '';
+  if (wording === 'terse') return `${ang}°${repetida}`;
+  if (wording === 'brief') return `Turn ${ang}°${repetida}`;
+  return `Turn ${ang}° on street${repetida}`;
+}
+
 /**
- * @param {{distanciaTotal:number, contadorPontos:number, segmentosRota?:Array, perfilRota?:string}} estado
+ * @param {{distanciaTotal:number, contadorPontos:number, segmentosRota?:Array, perfilRota?:string, modosTraco?:Array}} estado
  */
 export function atualizarEstatisticas({
   distanciaTotal,
   contadorPontos,
   segmentosRota = [],
-  perfilRota = 'bike',
+  perfilRota = 'foot',
   modosTraco = [],
 }) {
+  const settings = getSettings();
+  const units = settings.units;
   const distancia = elemento('distancia-total');
+  const unidadeDist = elemento('distancia-unidade');
   const pontos = elemento('contador-pontos');
 
-  if (distancia) distancia.textContent = formatarNumero(distanciaTotal);
+  const fator = units === 'mi' ? 0.621371 : 1;
+  if (distancia) distancia.textContent = (Number(distanciaTotal || 0) * fator).toFixed(2);
+  if (unidadeDist) unidadeDist.textContent = units === 'mi' ? 'mi' : 'km';
   if (pontos) pontos.textContent = String(Number(contadorPontos) || 0);
 
   const tempo = elemento('tempo-estimado');
   const curvas = elemento('contador-curvas');
   const overlap = elemento('taxa-overlap');
   const elevacao = elemento('elevacao-ganho');
+  const diametro = elemento('diametro-rota');
   const listaCues = elemento('lista-cues');
 
-  if (tempo || curvas || overlap || elevacao || listaCues) {
-    const m = calcularMetricasRota(segmentosRota, perfilRota, modosTraco);
+  if (tempo || curvas || overlap || elevacao || diametro || listaCues) {
+    const m = calcularMetricasRota(segmentosRota, perfilRota, modosTraco, {
+      cruisingSpeedKmh: settings.cruisingSpeedKmh,
+      walkingPaceMinKm: settings.walkingPaceMinKm,
+    });
     if (tempo) tempo.textContent = m.tempoEstimadoMin > 0 ? `~${m.tempoEstimadoMin} min` : '—';
     if (curvas) curvas.textContent = String(m.curvas);
     if (overlap) overlap.textContent = `${m.sobreposicaoPct}%`;
-    if (elevacao) elevacao.textContent = String(Math.round(m.ganhoElevacaoM || 0));
+    if (diametro) diametro.textContent = formatarDistanciaUnidade(m.diametroKm, units, 1);
+
+    const dPlus = m.ganhoElevacaoM > 0 ? m.ganhoElevacaoM : (elevacaoTerrariumM ?? 0);
+    if (elevacao) elevacao.textContent = formatarElevacao(dPlus, units);
+
+    const toggleKpi = (attr, visivel) => {
+      const card = document.querySelector(`[data-kpi="${attr}"]`);
+      if (card) card.hidden = !visivel;
+    };
+    toggleKpi('distance', settings.statsVisible.distance);
+    toggleKpi('time', settings.statsVisible.time);
+    toggleKpi('turns', settings.statsVisible.turns);
+    toggleKpi('overlap', settings.statsVisible.overlap);
+    toggleKpi('diameter', settings.statsVisible.diameter);
+    toggleKpi('climbing', settings.statsVisible.climbing);
 
     if (listaCues) {
       if (m.indicesCurvas.length === 0) {
@@ -55,18 +100,18 @@ export function atualizarEstatisticas({
 
           const km = document.createElement('span');
           km.className = 'cue-km';
-          km.textContent = `${(c.distanciaM / 1000).toFixed(2)} km`;
+          km.textContent = formatarDistanciaUnidade(c.distanciaM / 1000, units, 2);
 
           const desc = document.createElement('span');
           desc.className = 'cue-desc';
-          desc.textContent = `Turn ${c.angulo}°`;
+          desc.textContent = formatarCueTexto(c, settings.directionsWording, settings.markRevisits);
 
           item.append(km, desc);
 
-          if (c.repetida) {
+          if (c.repetida && settings.markRevisits) {
             const badge = document.createElement('span');
             badge.className = 'cue-badge';
-            badge.textContent = 'Repeat';
+            badge.textContent = `${c.passagemNumero}/${c.totalPassagens}`;
             item.append(badge);
           }
 
@@ -89,7 +134,6 @@ export function atualizarContadorApi(total) {
 /**
  * Atualiza a faixa compacta com a distância e o tempo reais estimados pelas
  * ruas para rotas que contenham trechos `Free` (linha reta).
- * @param {{temTrechosLivres:boolean, calculando:boolean, falhou:boolean, distanciaRealKm:number|null, tempoRealMin:number|null}} metricas
  */
 export function atualizarBannerFantasma(metricas) {
   const banner = elemento('banner-rota-fantasma');
@@ -112,7 +156,7 @@ export function atualizarBannerFantasma(metricas) {
   if (metricas.distanciaRealKm !== null && Number.isFinite(metricas.distanciaRealKm)) {
     const sufixo = metricas.falhou ? ' (partial)' : '';
     const minTexto = metricas.tempoRealMin ? ` · ~${metricas.tempoRealMin} min` : '';
-    valor.textContent = `~${formatarNumero(metricas.distanciaRealKm)} km${minTexto}${sufixo}`;
+    valor.textContent = `~${formatarDistanciaUnidade(metricas.distanciaRealKm, getSettings().units, 2)}${minTexto}${sufixo}`;
     if (tempo && metricas.tempoRealMin) {
       tempo.textContent = `~${metricas.tempoRealMin} min`;
     }
@@ -124,8 +168,6 @@ export function atualizarBannerFantasma(metricas) {
 
 /**
  * Mensagem de status acessível (aria-live) e indicador de ocupado.
- * @param {string} texto
- * @param {{ocupado?:boolean}} [opcoes]
  */
 export function definirStatus(texto = '', { ocupado = false } = {}) {
   const status = elemento('status');

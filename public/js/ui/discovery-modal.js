@@ -18,6 +18,15 @@ let abaAtiva = 'shapes';
 let estiloLetra = 'any';
 let espacamentoLetra = 0.35;
 let controladorBusca = null;
+let abrirExterno = null;
+
+/**
+ * Abre o modal de descoberta diretamente em uma aba/termo (usado pela omnibox).
+ * @param {{aba?:'shapes'|'icons'|'lettering', termo?:string}} [opcoes]
+ */
+export function abrirDiscoveryModal(opcoes = {}) {
+  abrirExterno?.(opcoes);
+}
 
 function lerRecentes() {
   try {
@@ -283,12 +292,24 @@ export function inicializarDiscoveryModal({ aoSelecionarShape, aoAplicarForma })
     gridLetras.replaceChildren(...cards);
   };
 
-  const abrir = (abaInicial = 'icons') => {
+  const abrir = (abaInicial = 'icons', termo = '') => {
     modal.hidden = false;
     trocarAba(abaInicial);
-    if (abaInicial === 'icons') inputIcones?.focus();
-    else if (abaInicial === 'lettering') inputLetras?.focus();
+    if (abaInicial === 'icons') {
+      if (inputIcones && termo) {
+        inputIcones.value = termo;
+        void buscarIcones(termo);
+      }
+      inputIcones?.focus();
+    } else if (abaInicial === 'lettering') {
+      if (inputLetras && termo) {
+        inputLetras.value = termo.slice(0, 16);
+        renderizarLetras();
+      }
+      inputLetras?.focus();
+    }
   };
+  abrirExterno = ({ aba = 'icons', termo = '' } = {}) => abrir(aba, termo);
 
   btnAbrir?.addEventListener('click', () => abrir('icons'));
   btnFechar?.addEventListener('click', fechar);

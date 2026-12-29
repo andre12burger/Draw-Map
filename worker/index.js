@@ -107,6 +107,10 @@ const cacheRuas = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 60 });
 const cacheIconesBusca = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 200 });
 const cacheIconesSvg = new CacheTTL({ ttlMs: 24 * 60 * 60 * 1000, maxEntradas: 400 });
 const ICONIFY_BASE = 'https://api.iconify.design';
+const TERRARIUM_BASE = 'https://elevation-tiles-prod.s3.us-east-1.amazonaws.com/v2/terrarium';
+const REGEX_TERRAIN_PATH = /^\/api\/terrain\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.png$/;
+const MAX_TERRAIN_ZOOM = 15;
+const MAX_TERRAIN_BYTES = 512 * 1024;
 const REGEX_ICON_ID = /^[a-z0-9-]+:[a-z0-9-]+$/;
 const MAX_SVG_BYTES = 32_768;
 const cooldownAte = new Map();
@@ -180,10 +184,10 @@ function obterConfig(env = {}) {
       ? 'https://routing.openstreetmap.de'
       : String(env.OSRM_FALLBACK_URL).trim();
 
-  const overpassUrl = env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter';
+  const overpassUrl = env.OVERPASS_URL || 'https://lz4.overpass-api.de/api/interpreter';
   const overpassFallbackUrls = listaUrls(
     env.OVERPASS_FALLBACK_URLS,
-    'https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.kumi.systems/api/interpreter',
+    'https://overpass-api.de/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter',
   ).filter((url) => url !== overpassUrl);
 
   return {
@@ -1160,6 +1164,55 @@ async function handleIconsSvg(url, request, cfg) {
   }
 }
 
+async function handleTerrain(match, request, cfg) {
+  const z = Number.parseInt(match[1], 10);
+  const x = Number.parseInt(match[2], 10);
+  const y = Number.parseInt(match[3], 10);
+  const maxIdx = 2 ** z;
+  if (
+    !Number.isInteger(z) ||
+    z < 0 ||
+    z > MAX_TERRAIN_ZOOM ||
+    !Number.isInteger(x) ||
+    !Number.isInteger(y) ||
+    x < 0 ||
+    y < 0 ||
+    x >= maxIdx ||
+    y >= maxIdx
+  ) {
+    return respostaJson({ erro: 'Coordenadas de tile inválidas.' }, 400);
+  }
+  const endpoint = `${TERRARIUM_BASE}/${z}/${x}/${y}.png`;
+  try {
+    const res = await fetch(endpoint, {
+      headers: { 'User-Agent': cfg.userAgent },
+      signal: request.signal
+        ? AbortSignal.any([AbortSignal.timeout(6_000), request.signal])
+        : AbortSignal.timeout(6_000),
+    });
+    if (!res.ok) {
+      throw new ErroUpstream('Tiles de elevação indisponíveis.', {
+        status: res.status === 404 ? 404 : 502,
+        statusExterno: res.status,
+      });
+    }
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength === 0 || buf.byteLength > MAX_TERRAIN_BYTES) {
+      throw new ErroUpstream('Tile de elevação inválido.', { status: 502 });
+    }
+    return new Response(buf, {
+      status: 200,
+      headers: {
+        ...HEADERS_SEGURANCA,
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=604800',
+      },
+    });
+  } catch (erro) {
+    return respostaErroUpstream(erro, 'tile Terrarium');
+  }
+}
+
 export function resetarCachesWorker() {
   cacheRota.entradas.clear();
   cachePontos.entradas.clear();
@@ -1212,6 +1265,10 @@ export default {
     }
     if (request.method === 'GET' && url.pathname === '/api/icons/svg') {
       return handleIconsSvg(url, request, cfg);
+    }
+    if (request.method === 'GET') {
+      const terrainMatch = REGEX_TERRAIN_PATH.exec(url.pathname);
+      if (terrainMatch) return handleTerrain(terrainMatch, request, cfg);
     }
 
     return respostaJson({ erro: 'Endpoint não encontrado.' }, 404);

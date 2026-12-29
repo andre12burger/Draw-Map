@@ -17,6 +17,9 @@ const MAX_BBOX_GRAUS = 0.25;
 const TIMEOUT_OVERPASS_MS = config.upstreamTimeoutMs;
 const TIMEOUT_OVERPASS_COM_FALLBACK_MS = 4_500;
 const COOLDOWN_OVERPASS_MS = 60_000;
+const TERRARIUM_BASE_URL = 'https://elevation-tiles-prod.s3.us-east-1.amazonaws.com/v2/terrarium';
+const MAX_TERRAIN_ZOOM = 15;
+const MAX_TERRAIN_BYTES = 512 * 1024;
 
 const cacheBarreiras = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 100 });
 const cacheRuas = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 60 });
@@ -228,6 +231,53 @@ function criarRotasOsm() {
           .json(resposta);
       } catch (erro) {
         return responderErroUpstream(res, erro, 'ruas Overpass');
+      }
+    }),
+  );
+
+  router.get(
+    '/terrain/:z/:x/:y.png',
+    asyncHandler(async (req, res) => {
+      const z = Number.parseInt(req.params.z, 10);
+      const x = Number.parseInt(req.params.x, 10);
+      const y = Number.parseInt(req.params.y, 10);
+      const maxIdx = 2 ** z;
+      if (
+        !Number.isInteger(z) ||
+        z < 0 ||
+        z > MAX_TERRAIN_ZOOM ||
+        !Number.isInteger(x) ||
+        !Number.isInteger(y) ||
+        x < 0 ||
+        y < 0 ||
+        x >= maxIdx ||
+        y >= maxIdx
+      ) {
+        return res.status(400).json({ erro: 'Coordenadas de tile inválidas.' });
+      }
+
+      const endpoint = `${TERRARIUM_BASE_URL}/${z}/${x}/${y}.png`;
+      try {
+        const resposta = await fetch(endpoint, {
+          headers: { 'User-Agent': config.userAgent },
+          signal: AbortSignal.timeout(6_000),
+        });
+        if (!resposta.ok) {
+          throw new ErroUpstream('Tiles de elevação indisponíveis.', {
+            status: resposta.status === 404 ? 404 : 502,
+            statusExterno: resposta.status,
+          });
+        }
+        const buf = Buffer.from(await resposta.arrayBuffer());
+        if (buf.byteLength === 0 || buf.byteLength > MAX_TERRAIN_BYTES) {
+          throw new ErroUpstream('Tile de elevação inválido.', { status: 502 });
+        }
+        return res
+          .set('Content-Type', 'image/png')
+          .set('Cache-Control', 'public, max-age=604800')
+          .send(buf);
+      } catch (erro) {
+        return responderErroUpstream(erro, 'tile Terrarium');
       }
     }),
   );

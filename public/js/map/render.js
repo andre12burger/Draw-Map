@@ -7,6 +7,8 @@
 
 import { getMap, obterEstilosDinamicos } from './map.js';
 import { calcularMarcadoresKm, distanciaMetros } from './distance.js';
+import { calcularMetricasRota } from '../core/metrics.js';
+import { getSettings } from '../core/settings.js';
 import { atualizarEstatisticas } from '../ui/stats.js';
 
 const SVG_INICIO =
@@ -17,6 +19,7 @@ const SVG_SETA =
   '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10 8 5l4 5"></path></svg>';
 
 let camadasLinhas = [];
+let camadasSobreposicao = [];
 let camadasMarcadores = [];
 let marcadoresKm = [];
 let marcadoresSetas = [];
@@ -226,6 +229,7 @@ function criarIconeKm(numero, tamanho, tamanhoFonte) {
 }
 
 function estiloLinha(modo, pesoLinha) {
+  const corRota = getSettings().colors?.route || '#e53935';
   if (modo === 'pausa') {
     return {
       color: '#6c7774',
@@ -234,7 +238,7 @@ function estiloLinha(modo, pesoLinha) {
       dashArray: '3, 7',
     };
   }
-  const estilo = { color: '#e53935', weight: pesoLinha, opacity: 0.85 };
+  const estilo = { color: corRota, weight: pesoLinha, opacity: 0.88 };
   if (modo === 'livre') {
     estilo.dashArray = `${pesoLinha * 2}, ${pesoLinha * 2}`;
   }
@@ -296,19 +300,42 @@ function removerCamadas() {
   removerAlcaLinha();
   camadasMarcadores.forEach((marcador) => marcador && mapa.removeLayer(marcador));
   camadasLinhas.forEach((linha) => linha && mapa.removeLayer(linha));
+  camadasSobreposicao.forEach((linha) => linha && mapa.removeLayer(linha));
   marcadoresKm.forEach((marcador) => mapa.removeLayer(marcador));
   marcadoresSetas.forEach((marcador) => mapa.removeLayer(marcador));
 
   camadasMarcadores = [];
   camadasLinhas = [];
+  camadasSobreposicao = [];
   marcadoresKm = [];
   marcadoresSetas = [];
+}
+
+function atualizarSobreposicao(segmentos, modosTraco, pesoLinha) {
+  const mapa = getMap();
+  camadasSobreposicao.forEach((l) => mapa.removeLayer(l));
+  camadasSobreposicao = [];
+  if (!getSettings().showOverlapOrange) return;
+
+  const { trechosSobrepostos } = calcularMetricasRota(segmentos, 'foot', modosTraco);
+  for (const trecho of trechosSobrepostos) {
+    if (!Array.isArray(trecho) || trecho.length < 2) continue;
+    const linha = L.polyline(trecho, {
+      color: '#f97316',
+      weight: Math.max(3, pesoLinha + 1),
+      opacity: 0.82,
+      interactive: false,
+      className: 'rota-overlap',
+    }).addTo(mapa);
+    camadasSobreposicao.push(linha);
+  }
 }
 
 function atualizarSetasDirecao(segmentos, modosTraco = []) {
   const mapa = getMap();
   marcadoresSetas.forEach((marcador) => mapa.removeLayer(marcador));
   marcadoresSetas = [];
+  if (!getSettings().routeArrows) return;
 
   const zoom = mapa.getZoom() || 14;
   const espacoMetros = Math.max(55, Math.round(220 * 2 ** (15 - zoom)));
@@ -407,6 +434,7 @@ export function redesenhar(estado) {
       camadasLinhas[indice] = null;
     }
     atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm, modos);
+    atualizarSobreposicao(segmentos, modos, pesoLinha);
     atualizarSetasDirecao(segmentos, modos);
     ultimoEstado = estado;
     atualizarEstatisticas(estado);
@@ -438,6 +466,7 @@ export function redesenhar(estado) {
   });
 
   atualizarMarcadoresKm(segmentos, tamanhoMarcador, tamanhoFonteKm, modos);
+  atualizarSobreposicao(segmentos, modos, pesoLinha);
   atualizarSetasDirecao(segmentos, modos);
   atualizarEstatisticas(estado);
 }
@@ -473,5 +502,6 @@ export function atualizarEstilos() {
     marcador.setIcon(criarIconeKm(marcador._km, tamanhoMarcador, tamanhoFonteKm));
   }
 
+  atualizarSobreposicao(ultimoEstado.segmentosRota || [], modos, pesoLinha);
   atualizarSetasDirecao(ultimoEstado.segmentosRota || [], modos);
 }

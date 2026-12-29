@@ -50,10 +50,10 @@ const osrmFallbackUrl =
     ? 'https://routing.openstreetmap.de'
     : String(process.env.OSRM_FALLBACK_URL).trim();
 
-const overpassUrl = process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter';
+const overpassUrl = process.env.OVERPASS_URL || 'https://lz4.overpass-api.de/api/interpreter';
 const overpassFallbackUrls = listaUrls(
   process.env.OVERPASS_FALLBACK_URLS,
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.kumi.systems/api/interpreter',
+  'https://overpass-api.de/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter',
 ).filter((url) => url !== overpassUrl);
 
 const config = Object.freeze({

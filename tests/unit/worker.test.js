@@ -192,9 +192,35 @@ describe('worker/index (Cloudflare Workers)', () => {
     );
     expect(r.status).toBe(200);
     expect((await r.json()).roads).toHaveLength(1);
-    expect(chamadas).toHaveLength(2);
-    expect(chamadas[0]).toContain('overpass-api.de');
-    expect(chamadas[1]).toContain('maps.mail.ru');
+    expect(chamadas).toHaveLength(3);
+    expect(chamadas[0]).toContain('lz4.overpass-api.de');
+    expect(chamadas[1]).toContain('overpass-api.de');
+    expect(chamadas[2]).toContain('maps.mail.ru');
+  });
+
+  it('proxy de tiles Terrarium valida zoom/bounds e devolve image/png cacheado', async () => {
+    const bad = await worker.fetch(new Request('https://draw-map.example/api/terrain/19/0/0.png'));
+    expect(bad.status).toBe(400);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        expect(String(url)).toContain(
+          'elevation-tiles-prod.s3.us-east-1.amazonaws.com/v2/terrarium/12/1454/2428.png',
+        );
+        return new Response(new Uint8Array([137, 80, 78, 71]), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      }),
+    );
+
+    const ok = await worker.fetch(
+      new Request('https://draw-map.example/api/terrain/12/1454/2428.png'),
+    );
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('content-type')).toBe('image/png');
+    expect(ok.headers.get('cache-control')).toContain('max-age=604800');
   });
 
   it('repassa Retry-After em /api/roads quando Overpass retorna 429 e devolve 404 para rotas inexistentes', async () => {

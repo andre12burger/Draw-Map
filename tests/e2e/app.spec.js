@@ -185,7 +185,7 @@ test('“Find a better spot” procura um novo encaixe', async ({ page }) => {
 
 test('busca de endereço mostra sugestões e centraliza o mapa', async ({ page }) => {
   await page.locator('#input-endereco').fill('Praça Saraiva');
-  const sugestao = page.locator('.sugestao-item').first();
+  const sugestao = page.locator('.sugestao-item--lugar').first();
   await expect(sugestao).toBeVisible();
   await expect(sugestao).toContainText('Praça Saraiva');
 
@@ -299,6 +299,7 @@ async function verificarLayoutSemColisoes(page) {
       '#barra-superior',
       '#painel-contexto',
       '#barra-inferior',
+      '#controle-show-hide',
       '.leaflet-control-scale',
       '.leaflet-control-zoom',
     ];
@@ -359,4 +360,24 @@ test('layout desktop (1280×800) e mobile (390×844) sem colisões nem barras co
   expect(mob.overlaps).toEqual([]);
   expect(mob.offscreen).toEqual([]);
   expect(mob.overflowX).toBeLessThanOrEqual(2);
+});
+
+test('omnibox Search, Show/Hide fixos e modal Settings pesquisável funcionam', async ({ page }) => {
+  await page.locator('#input-endereco').click();
+  await expect(page.locator('#sugestoes-endereco')).toContainText('Try one of these');
+  await expect(page.locator('#sugestoes-endereco')).toContainText('My location');
+  await page.keyboard.press('Escape');
+
+  await page.locator('[data-vis="rota"]').click();
+  await expect(page.locator('[data-vis="rota"]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#toast-camada')).toContainText('Route hidden');
+  await page.keyboard.press('e');
+  await expect(page.locator('[data-vis="rota"]')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.keyboard.press(',');
+  await expect(page.locator('#modal-settings')).toBeVisible();
+  await page.fill('#input-search-settings', 'cursor');
+  await expect(page.locator('#set-coord-display')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#modal-settings')).toBeHidden();
 });

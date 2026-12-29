@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=15" />
+    <link rel="stylesheet" href="css/style.css?v=16" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -107,77 +107,59 @@
           </svg>
         </button>
         <span class="chip-divisor" aria-hidden="true"></span>
-        <button type="button" id="btn-camada-ruas" class="chip-camada" aria-pressed="false">
+        <button
+          type="button"
+          id="btn-camada-cobertura"
+          class="chip-camada"
+          aria-pressed="false"
+          title="Show/hide navigable street coverage (C)"
+        >
+          Coverage
+        </button>
+        <button
+          type="button"
+          id="btn-camada-ruas"
+          class="chip-camada"
+          aria-pressed="false"
+          title="Show/hide roads layer (R)"
+        >
           Roads
         </button>
-        <button type="button" id="btn-camada-barreiras" class="chip-camada" aria-pressed="false">
+        <button
+          type="button"
+          id="btn-camada-barreiras"
+          class="chip-camada"
+          aria-pressed="false"
+          title="Show/hide barriers layer (B)"
+        >
           Barriers
         </button>
         <span class="chip-divisor" aria-hidden="true"></span>
         <button
           type="button"
-          id="btn-overlays"
-          class="chip-camada chip-camada--estilos"
-          aria-haspopup="menu"
-          aria-expanded="false"
-          aria-controls="popover-overlays"
-          title="Show or hide image, drawing, and route overlays"
+          id="btn-abrir-settings"
+          class="chip-camada chip-camada--icone"
+          aria-haspopup="dialog"
+          aria-controls="modal-settings"
+          title="Settings (,)"
+          aria-label="Open settings"
         >
-          <span>Layers</span>
           <svg
-            class="icone icone--chevron"
+            class="icone"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            stroke-width="2"
+            stroke-width="1.8"
             stroke-linecap="round"
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <path d="m6 9 6 6 6-6"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.42 1.15H21a2 2 0 1 1 0 4h-.09c-.66.13-1.17.55-1.51 1.15z"
+            ></path>
           </svg>
         </button>
-        <div
-          id="popover-overlays"
-          class="popover-overlays"
-          role="menu"
-          aria-label="Overlay visibility"
-          hidden
-        >
-          <button
-            type="button"
-            id="btn-vis-imagem"
-            class="chip-vis ativo"
-            data-vis="imagem"
-            aria-pressed="true"
-            title="Show/hide reference image (Q)"
-          >
-            <span>Image</span>
-            <span class="chip-vis__kbd">Q</span>
-          </button>
-          <button
-            type="button"
-            id="btn-vis-desenho"
-            class="chip-vis ativo"
-            data-vis="desenho"
-            aria-pressed="true"
-            title="Show/hide drawing mold and points (W)"
-          >
-            <span>Drawing</span>
-            <span class="chip-vis__kbd">W</span>
-          </button>
-          <button
-            type="button"
-            id="btn-vis-rota"
-            class="chip-vis ativo"
-            data-vis="rota"
-            aria-pressed="true"
-            title="Show/hide street-snapped route (E)"
-          >
-            <span>Route</span>
-            <span class="chip-vis__kbd">E</span>
-          </button>
-        </div>
         <div
           id="popover-estilos-mapa"
           class="popover-estilos-mapa"
@@ -227,27 +209,37 @@
           <span class="painel-etiqueta" id="painel-perfil-rotulo">Walking</span>
         </div>
 
-        <div class="kpis-rota-limpa estatisticas" aria-label="Route statistics">
-          <div class="kpi-item">
+        <div class="kpis-rota-limpa estatisticas" id="kpis-rota" aria-label="Route statistics">
+          <div class="kpi-item" data-kpi="distance">
             <span class="kpi-item__rotulo">Distance</span>
-            <strong class="kpi-item__valor"><span id="distancia-total">0.00</span> km</strong>
+            <strong class="kpi-item__valor">
+              <span id="distancia-total">0.00</span> <span id="distancia-unidade">km</span>
+            </strong>
           </div>
-          <div class="kpi-item">
+          <div class="kpi-item" data-kpi="time">
             <span class="kpi-item__rotulo">Est. time</span>
             <strong class="kpi-item__valor" id="tempo-estimado">—</strong>
           </div>
-          <div class="kpi-item">
+          <div class="kpi-item" data-kpi="turns">
             <span class="kpi-item__rotulo">Turns</span>
             <strong class="kpi-item__valor" id="contador-curvas">0</strong>
           </div>
-          <div class="kpi-item">
+          <div class="kpi-item" data-kpi="overlap">
             <span class="kpi-item__rotulo">Overlap</span>
             <strong class="kpi-item__valor" id="taxa-overlap">0%</strong>
+          </div>
+          <div class="kpi-item" data-kpi="diameter" hidden>
+            <span class="kpi-item__rotulo">Diameter</span>
+            <strong class="kpi-item__valor" id="diametro-rota">0.0 km</strong>
+          </div>
+          <div class="kpi-item" data-kpi="climbing" hidden>
+            <span class="kpi-item__rotulo">Climbing</span>
+            <strong class="kpi-item__valor" id="elevacao-kpi">0 m</strong>
           </div>
         </div>
         <div class="kpi-meta-rodape">
           <span><span id="contador-pontos">0</span> pts</span>
-          <span>D+ <span id="elevacao-ganho">0</span> m</span>
+          <span>D+ <span id="elevacao-ganho">0 m</span></span>
         </div>
 
         <div
@@ -672,14 +664,43 @@
         <section id="secao-spots" class="secao-spots" hidden aria-label="Spot variations">
           <div class="painel-bloco__cabecalho">
             <span class="painel-bloco__titulo">Spots</span>
-            <button
-              type="button"
-              id="btn-spots-numbers"
-              class="btn btn-contorno btn-mini"
-              aria-pressed="false"
-            >
-              Numbers
-            </button>
+            <div class="spots-header-acoes">
+              <button
+                type="button"
+                id="btn-spots-numbers"
+                class="btn btn-contorno btn-mini"
+                aria-pressed="false"
+                title="Toggle table numbers view"
+              >
+                Numbers
+              </button>
+              <button
+                type="button"
+                id="btn-spots-kebab"
+                class="btn-fantasma"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="popover-spots-kebab"
+                title="Spots auto-search options"
+                aria-label="Spots options"
+              >
+                <svg class="icone" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <circle cx="12" cy="5" r="1.8"></circle>
+                  <circle cx="12" cy="12" r="1.8"></circle>
+                  <circle cx="12" cy="19" r="1.8"></circle>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div id="popover-spots-kebab" class="popover-spots-kebab" role="menu" hidden>
+            <label class="campo-check">
+              <input type="checkbox" id="chk-spots-auto-update" />
+              <span>Re-search when map moves or shape changes</span>
+            </label>
+            <label class="campo-check">
+              <input type="checkbox" id="chk-spots-auto-open" checked />
+              <span>Open automatically after drawing or new image</span>
+            </label>
           </div>
           <div id="lista-spots" class="spots-grade"></div>
         </section>
@@ -1319,10 +1340,344 @@
       <button type="button" id="btn-sel-clear" class="btn btn-contorno btn-mini">Done</button>
     </div>
 
+    <div
+      id="controle-show-hide"
+      class="controle-show-hide"
+      role="group"
+      aria-label="Show or hide overlays"
+    >
+      <button
+        type="button"
+        id="btn-vis-imagem"
+        class="btn-vis-pilha ativo"
+        data-vis="imagem"
+        aria-pressed="true"
+        title="Show/hide Image (Q · Shift+Q solo)"
+        aria-label="Show or hide Image"
+      >
+        <svg
+          class="icone"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+          <path d="m21 15-5-5L5 21"></path>
+        </svg>
+      </button>
+      <button
+        type="button"
+        id="btn-vis-desenho"
+        class="btn-vis-pilha ativo"
+        data-vis="desenho"
+        aria-pressed="true"
+        title="Show/hide Drawing (W · Shift+W solo)"
+        aria-label="Show or hide Drawing"
+      >
+        <svg
+          class="icone"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <polygon points="12 2 22 12 12 22 2 12"></polygon>
+        </svg>
+      </button>
+      <button
+        type="button"
+        id="btn-vis-rota"
+        class="btn-vis-pilha ativo"
+        data-vis="rota"
+        aria-pressed="true"
+        title="Show/hide Route (E · Shift+E solo)"
+        aria-label="Show or hide Route"
+      >
+        <svg
+          class="icone"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="6" cy="18" r="2.5"></circle>
+          <circle cx="18" cy="6" r="2.5"></circle>
+          <path d="M8.5 18H11a3 3 0 0 0 3-3V9a3 3 0 0 1 1.5-2.6"></path>
+        </svg>
+      </button>
+      <div id="toast-camada" class="toast-camada" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <div id="coord-cursor" class="coord-cursor" aria-live="off" hidden>0.00000, 0.00000</div>
+
+    <div
+      id="modal-settings"
+      class="modal-exportar-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="titulo-modal-settings"
+      hidden
+    >
+      <div class="modal-settings">
+        <div class="menu-exportar__cabecalho">
+          <h2 id="titulo-modal-settings" class="painel-titulo">Settings</h2>
+          <button
+            type="button"
+            id="btn-fechar-settings"
+            class="btn-fantasma"
+            title="Close settings"
+            aria-label="Close settings"
+          >
+            <svg
+              class="icone"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18"></path>
+              <path d="m6 6 12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <label class="sr-only" for="input-search-settings">Search settings</label>
+        <input
+          type="search"
+          id="input-search-settings"
+          class="settings-search"
+          placeholder="Search settings…"
+          autocomplete="off"
+        />
+        <p id="settings-search-empty" class="cue-vazio" hidden>No matching settings found.</p>
+
+        <div class="settings-body">
+          <h3 class="settings-group-heading">Route preferences</h3>
+          <div class="settings-row">
+            <div class="settings-row__topo">
+              <label for="set-follow-lines">Follow your lines</label>
+              <span id="set-follow-label" class="painel-etiqueta">Balanced</span>
+            </div>
+            <input type="range" id="set-follow-lines" min="1" max="3" step="1" value="2" />
+            <p id="set-follow-desc" class="settings-desc">
+              Balances clean streets with staying close to your drawn shape.
+            </p>
+          </div>
+
+          <h3 class="settings-group-heading">Your route</h3>
+          <div class="settings-row">
+            <span class="settings-row__titulo">Visible stats</span>
+            <div class="settings-checks-grid">
+              <label class="campo-check">
+                <input type="checkbox" id="set-stat-distance" checked />
+                <span>Distance</span>
+              </label>
+              <label class="campo-check">
+                <input type="checkbox" id="set-stat-time" checked />
+                <span>Est. time</span>
+              </label>
+              <label class="campo-check">
+                <input type="checkbox" id="set-stat-turns" checked />
+                <span>Turns</span>
+              </label>
+              <label class="campo-check">
+                <input type="checkbox" id="set-stat-overlap" checked />
+                <span>Overlap</span>
+              </label>
+              <label class="campo-check">
+                <input type="checkbox" id="set-stat-diameter" />
+                <span>Diameter</span>
+              </label>
+              <label class="campo-check">
+                <input type="checkbox" id="set-stat-climbing" />
+                <span>Climbing (D+)</span>
+              </label>
+            </div>
+          </div>
+          <div class="settings-row settings-row--inline">
+            <label for="set-cruising-speed">Cruising speed (Cycling)</label>
+            <span class="settings-num-wrap">
+              <input type="number" id="set-cruising-speed" min="5" max="60" step="0.5" value="18" />
+              <span id="set-speed-unit">km/h</span>
+            </span>
+          </div>
+          <div class="settings-row settings-row--inline">
+            <label for="set-walking-pace">Walking pace</label>
+            <span class="settings-num-wrap">
+              <input type="number" id="set-walking-pace" min="3" max="20" step="0.5" value="6.5" />
+              <span id="set-pace-unit">min/km</span>
+            </span>
+          </div>
+          <label class="settings-row campo-check" for="set-route-arrows">
+            <input type="checkbox" id="set-route-arrows" checked />
+            <span>Route arrows showing direction along the path</span>
+          </label>
+          <label class="settings-row campo-check" for="set-overlap-orange">
+            <input type="checkbox" id="set-overlap-orange" checked />
+            <span>Highlight repeated road segments in orange</span>
+          </label>
+
+          <h3 class="settings-group-heading">Drawing &amp; Spots</h3>
+          <label class="settings-row campo-check" for="set-spots-auto-open">
+            <input type="checkbox" id="set-spots-auto-open" checked />
+            <span>Open Spots automatically after drawing or new image</span>
+          </label>
+          <label class="settings-row campo-check" for="set-spots-auto-update">
+            <input type="checkbox" id="set-spots-auto-update" />
+            <span>Re-search Spots automatically when map moves</span>
+          </label>
+
+          <h3 class="settings-group-heading">Units &amp; directions</h3>
+          <div class="settings-row settings-row--inline">
+            <span>Distance units</span>
+            <span class="settings-radios">
+              <label class="campo-check">
+                <input type="radio" name="set-units" value="km" checked />
+                <span>km / m</span>
+              </label>
+              <label class="campo-check">
+                <input type="radio" name="set-units" value="mi" />
+                <span>mi / ft</span>
+              </label>
+            </span>
+          </div>
+          <div class="settings-row settings-row--inline">
+            <span>Directions wording</span>
+            <span class="settings-radios">
+              <label class="campo-check">
+                <input type="radio" name="set-wording" value="verbose" checked />
+                <span>Verbose</span>
+              </label>
+              <label class="campo-check">
+                <input type="radio" name="set-wording" value="brief" />
+                <span>Brief</span>
+              </label>
+              <label class="campo-check">
+                <input type="radio" name="set-wording" value="terse" />
+                <span>Terse</span>
+              </label>
+            </span>
+          </div>
+          <label class="settings-row campo-check" for="set-mark-revisits">
+            <input type="checkbox" id="set-mark-revisits" checked />
+            <span>Mark repeated turns with pass count (e.g. 2 of 3)</span>
+          </label>
+
+          <details class="settings-advanced">
+            <summary>Colors &amp; map display</summary>
+            <div class="settings-row settings-color-row">
+              <label for="set-color-route">Route</label>
+              <span class="settings-color-ctrl">
+                <input type="color" id="set-color-route" value="#e53935" />
+                <button type="button" class="btn btn-texto btn-mini" data-reset-color="route">
+                  Reset
+                </button>
+              </span>
+            </div>
+            <div class="settings-row settings-color-row">
+              <label for="set-color-drawing">Drawing mold</label>
+              <span class="settings-color-ctrl">
+                <input type="color" id="set-color-drawing" value="#0f766e" />
+                <button type="button" class="btn btn-texto btn-mini" data-reset-color="drawing">
+                  Reset
+                </button>
+              </span>
+            </div>
+            <div class="settings-row settings-color-row">
+              <label for="set-image-tint-enabled">
+                <input type="checkbox" id="set-image-tint-enabled" />
+                <span>Tint image</span>
+              </label>
+              <span class="settings-color-ctrl">
+                <input type="color" id="set-color-image" value="#000000" />
+                <button type="button" class="btn btn-texto btn-mini" data-reset-color="image">
+                  Reset
+                </button>
+              </span>
+            </div>
+            <div class="settings-row settings-color-row">
+              <label for="set-color-coverage">Coverage</label>
+              <span class="settings-color-ctrl">
+                <input type="color" id="set-color-coverage" value="#3caa3c" />
+                <button type="button" class="btn btn-texto btn-mini" data-reset-color="coverage">
+                  Reset
+                </button>
+              </span>
+            </div>
+            <div class="settings-row settings-color-row">
+              <label for="set-color-roads">Roads</label>
+              <span class="settings-color-ctrl">
+                <input type="color" id="set-color-roads" value="#0f766e" />
+                <button type="button" class="btn btn-texto btn-mini" data-reset-color="roads">
+                  Reset
+                </button>
+              </span>
+            </div>
+            <div class="settings-row settings-color-row">
+              <label for="set-color-barriers">Barriers</label>
+              <span class="settings-color-ctrl">
+                <input type="color" id="set-color-barriers" value="#7c3aed" />
+                <button type="button" class="btn btn-texto btn-mini" data-reset-color="barriers">
+                  Reset
+                </button>
+              </span>
+            </div>
+            <label class="settings-row campo-check" for="set-scale-bar">
+              <input type="checkbox" id="set-scale-bar" checked />
+              <span>Show scale bar</span>
+            </label>
+            <label class="settings-row campo-check" for="set-coord-display">
+              <input type="checkbox" id="set-coord-display" />
+              <span>Show cursor coordinates (lat, lng)</span>
+            </label>
+          </details>
+
+          <h3 class="settings-group-heading">Start over</h3>
+          <div class="settings-row">
+            <button type="button" id="btn-settings-reset" class="btn btn-perigo-sutil btn-mini">
+              Reset settings…
+            </button>
+            <p class="settings-desc">Restores default preferences without erasing your route.</p>
+            <div id="settings-reset-confirm" class="settings-reset-confirm" hidden>
+              <span>Restore all defaults?</span>
+              <button
+                type="button"
+                id="btn-settings-reset-cancel"
+                class="btn btn-contorno btn-mini"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                id="btn-settings-reset-confirm"
+                class="btn btn-perigo-sutil btn-mini"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div id="menu-contexto-mapa" class="menu-contexto" role="menu" hidden></div>
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=16"></script>
+    <script type="module" src="js/main.js?v=17"></script>
   </body>
 </html>

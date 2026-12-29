@@ -12,10 +12,30 @@ import { construirGrafoViario, rotearMultiPontoLocal } from '../core/road-graph.
 
 let camadaBarreiras = null;
 let camadaRuas = null;
+let camadaCobertura = null;
 let barreirasAtivo = false;
 let ruasAtivo = false;
+let coberturaAtivo = false;
 let segmentosGrafoLocal = [];
 let grafoViarioLocal = null;
+let coresCamadas = {
+  coverage: '#3caa3c',
+  roads: '#0f766e',
+  barriers: '#7c3aed',
+};
+
+export function definirCoresCamadas(novas = {}) {
+  coresCamadas = { ...coresCamadas, ...novas };
+  if (camadaRuas?.eachLayer) {
+    camadaRuas.eachLayer((l) => l.setStyle?.({ color: coresCamadas.roads }));
+  }
+  if (camadaCobertura?.eachLayer) {
+    camadaCobertura.eachLayer((l) => l.setStyle?.({ color: coresCamadas.coverage }));
+  }
+  if (camadaBarreiras?.eachLayer) {
+    camadaBarreiras.eachLayer((l) => l.setStyle?.({ color: coresCamadas.barriers }));
+  }
+}
 
 const COR_BARREIRA = {
   waterway: '#7c3aed',
@@ -209,7 +229,7 @@ export async function alternarCamadaRuas() {
     for (const item of lista) {
       if (!Array.isArray(item?.coords) || item.coords.length < 2) continue;
       L.polyline(item.coords, {
-        color: '#0f766e',
+        color: coresCamadas.roads || '#0f766e',
         weight: 2,
         opacity: 0.45,
         interactive: false,
@@ -218,12 +238,62 @@ export async function alternarCamadaRuas() {
 
     camadaRuas = grupo.addTo(mapa);
     ruasAtivo = true;
-    mostrarToast(`${lista.length} trechos de rua destacados.`, { tipo: 'info', duracao: 2000 });
+    mostrarToast(`${lista.length} street segments highlighted.`, { tipo: 'info', duracao: 2000 });
     return true;
   } catch {
-    mostrarToast('Erro ao consultar ruas.', { tipo: 'erro' });
+    mostrarToast('Failed to query street network.', { tipo: 'erro' });
     return false;
   }
+}
+
+/**
+ * Alterna a camada `Coverage` (C): sombreia a região coberta por ruas
+ * navegáveis usando o grafo local (halo translúcido em torno das vias).
+ * @returns {Promise<boolean>}
+ */
+export async function alternarCamadaCobertura() {
+  const mapa = getMap();
+  if (coberturaAtivo) {
+    coberturaAtivo = false;
+    if (camadaCobertura) {
+      mapa.removeLayer(camadaCobertura);
+      camadaCobertura = null;
+    }
+    return false;
+  }
+
+  let lista = segmentosGrafoLocal;
+  if (lista.length === 0) {
+    const bbox = bboxAtual();
+    if (bbox.north - bbox.south > 0.25 || bbox.east - bbox.west > 0.25) {
+      mostrarToast('Zoom in to compute street coverage.', { tipo: 'aviso' });
+      return false;
+    }
+    lista = await carregarRuasSilencioso();
+  }
+
+  if (lista.length === 0) {
+    mostrarToast('No road data available for coverage in this area.', { tipo: 'aviso' });
+    return false;
+  }
+
+  const grupo = L.layerGroup();
+  for (const item of lista) {
+    if (!Array.isArray(item?.coords) || item.coords.length < 2) continue;
+    L.polyline(item.coords, {
+      color: coresCamadas.coverage || '#3caa3c',
+      weight: 24,
+      opacity: 0.14,
+      lineCap: 'round',
+      lineJoin: 'round',
+      interactive: false,
+    }).addTo(grupo);
+  }
+  camadaCobertura = grupo.addTo(mapa);
+  if (camadaCobertura.bringToBack) camadaCobertura.bringToBack();
+  coberturaAtivo = true;
+  mostrarToast(`Coverage shown across ${lista.length} segments.`, { tipo: 'info', duracao: 2000 });
+  return true;
 }
 
 /**

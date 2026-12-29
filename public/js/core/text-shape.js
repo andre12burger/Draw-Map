@@ -126,15 +126,15 @@ const GLIFOS = Object.freeze({
     [0.95, 0],
   ],
   O: [
+    [0.25, 1],
+    [0, 0.75],
+    [0, 0.25],
     [0.25, 0],
     [0.75, 0],
     [1, 0.25],
     [1, 0.75],
     [0.75, 1],
     [0.25, 1],
-    [0, 0.75],
-    [0, 0.25],
-    [0.25, 0],
   ],
   P: [
     [0, 1],
@@ -430,23 +430,24 @@ export function criarFormaTexto(texto, { estilo = 'sans', espacamento = 0.35 } =
       glifo = gerarContornoDuplo(glifo, 0.055);
     }
 
-    // Conecta letras vizinhas pela linha de base inferior (y = 1), evitando
-    // saltos diagonais no meio da palavra (como nos GPX reais de GPS Art).
-    const primeiro = glifo[0];
+    // Conecta letras vizinhas usando o ponto mais baixo apenas na transição
+    // externa (sem criar hastes verticais dentro de `O` ou transformar `V` em `M`).
     if (pontosBrutos.length > 0) {
-      const anterior = pontosBrutos[pontosBrutos.length - 1];
-      if (Math.abs(anterior[1] - 1) > 0.05) {
-        pontosBrutos.push([anterior[0], 1]);
+      const primeiro = glifo[0];
+      const baseAnterior = pontosBrutos[pontosBrutos.length - 1];
+      const yCon = Math.max(baseAnterior[1], primeiro[1], 0.92);
+      if (Math.abs(baseAnterior[1] - yCon) > 0.15 && Math.abs(primeiro[1] - yCon) > 0.15) {
+        pontosBrutos.push([offsetX - espaco * 0.5, yCon]);
+      } else {
+        const inicioX = offsetX + primeiro[0] * larguraGlifo;
+        if (Math.abs(baseAnterior[1] - 1) <= 0.08 && Math.abs(primeiro[1] - 1) <= 0.08) {
+          pontosBrutos.push([inicioX, 1]);
+        }
       }
-      pontosBrutos.push([offsetX + primeiro[0] * larguraGlifo, 1]);
     }
 
     for (const [gx, gy] of glifo) {
       pontosBrutos.push([offsetX + gx * larguraGlifo, gy]);
-    }
-    const ultimo = glifo[glifo.length - 1];
-    if (idx < limpo.length - 1 && Math.abs(ultimo[1] - 1) > 0.05) {
-      pontosBrutos.push([offsetX + ultimo[0] * larguraGlifo, 1]);
     }
 
     offsetX += larguraGlifo + (estiloValido === 'script' ? espaco * 0.5 : espaco);

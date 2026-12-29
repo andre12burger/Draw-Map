@@ -64,26 +64,38 @@ function chaveCelula(ponto, precisao = 0.0002) {
  * @param {string} [perfilRota='bike']
  * @returns {{distanciaM:number, distanciaKm:number, curvas:number, sobreposicaoPct:number, tempoEstimadoMin:number, ganhoElevacaoM:number, indicesCurvas:Array<{indice:number, lat:number, lng:number, distanciaM:number, angulo:number, repetida:boolean}>}}
  */
-export function calcularMetricasRota(segmentosRota, perfilRota = 'bike', modosTraco = []) {
+export function calcularMetricasRota(
+  segmentosRota,
+  perfilRota = 'bike',
+  modosTraco = [],
+  opcoes = {},
+) {
   const pontos = achatarSegmentos(segmentosRota, modosTraco);
   if (pontos.length < 2) {
     return {
       distanciaM: 0,
       distanciaKm: 0,
+      diametroKm: 0,
       curvas: 0,
       sobreposicaoPct: 0,
       tempoEstimadoMin: 0,
       ganhoElevacaoM: 0,
       indicesCurvas: [],
+      trechosSobrepostos: [],
     };
   }
 
   let distanciaM = 0;
   let distanciaSobrepostaM = 0;
   let ganhoElevacaoM = 0;
+  let minLat = pontos[0][0];
+  let maxLat = pontos[0][0];
+  let minLng = pontos[0][1];
+  let maxLng = pontos[0][1];
   const visitadas = new Set();
-  const celulasCurva = new Set();
+  const contagemCelulaCurva = new Map();
   const indicesCurvas = [];
+  const trechosSobrepostos = [];
 
   const precisaoOverlap = LIMIAR_OVERLAP_M / 111_320;
   visitadas.add(chaveCelula(pontos[0], precisaoOverlap));
@@ -91,6 +103,10 @@ export function calcularMetricasRota(segmentosRota, perfilRota = 'bike', modosTr
   for (let i = 1; i < pontos.length; i += 1) {
     const anterior = pontos[i - 1];
     const atual = pontos[i];
+    if (atual[0] < minLat) minLat = atual[0];
+    if (atual[0] > maxLat) maxLat = atual[0];
+    if (atual[1] < minLng) minLng = atual[1];
+    if (atual[1] > maxLng) maxLng = atual[1];
     const dist = haversine(anterior, atual);
     distanciaM += dist;
 
@@ -102,6 +118,19 @@ export function calcularMetricasRota(segmentosRota, perfilRota = 'bike', modosTr
     const chave = chaveCelula(atual, precisaoOverlap);
     if (visitadas.has(chave)) {
       distanciaSobrepostaM += dist;
+      const ultimoTrecho = trechosSobrepostos[trechosSobrepostos.length - 1];
+      if (
+        ultimoTrecho &&
+        ultimoTrecho[ultimoTrecho.length - 1][0] === anterior[0] &&
+        ultimoTrecho[ultimoTrecho.length - 1][1] === anterior[1]
+      ) {
+        ultimoTrecho.push([atual[0], atual[1]]);
+      } else {
+        trechosSobrepostos.push([
+          [anterior[0], anterior[1]],
+          [atual[0], atual[1]],
+        ]);
+      }
     } else {
       visitadas.add(chave);
     }
@@ -114,22 +143,40 @@ export function calcularMetricasRota(segmentosRota, perfilRota = 'bike', modosTr
         const ang = diferencaAngular(rumoGraus(anterior, atual), rumoGraus(atual, proximo));
         if (ang >= LIMIAR_CURVA_GRAUS) {
           const chaveCurva = chaveCelula(atual, LIMIAR_OVERLAP_M / 111_320);
-          const repetida = celulasCurva.has(chaveCurva);
-          celulasCurva.add(chaveCurva);
+          const passadaAtual = (contagemCelulaCurva.get(chaveCurva) ?? 0) + 1;
+          contagemCelulaCurva.set(chaveCurva, passadaAtual);
           indicesCurvas.push({
             indice: i,
             lat: atual[0],
             lng: atual[1],
             distanciaM,
             angulo: Math.round(ang),
-            repetida,
+            chaveCurva,
+            passagemNumero: passadaAtual,
+            totalPassagens: passadaAtual,
+            repetida: passadaAtual > 1,
           });
         }
       }
     }
   }
 
-  const velocidadeKmh = VELOCIDADE_KMH[perfilRota] ?? VELOCIDADE_KMH.bike;
+  for (const c of indicesCurvas) {
+    const total = contagemCelulaCurva.get(c.chaveCurva) ?? 1;
+    c.totalPassagens = total;
+    c.repetida = total > 1;
+  }
+
+  const diametroKm = haversine([minLat, minLng], [maxLat, maxLng]) / 1000;
+  const velocidadePadrao = VELOCIDADE_KMH[perfilRota] ?? VELOCIDADE_KMH.bike;
+  const velocidadeKmh =
+    perfilRota === 'foot' || perfilRota === 'running'
+      ? Number(opcoes.walkingPaceMinKm) > 0
+        ? 60 / Number(opcoes.walkingPaceMinKm)
+        : velocidadePadrao
+      : Number(opcoes.cruisingSpeedKmh) > 0
+        ? Number(opcoes.cruisingSpeedKmh)
+        : velocidadePadrao;
   const distanciaKm = distanciaM / 1000;
   const tempoBaseS = (distanciaKm / velocidadeKmh) * 3600;
   const tempoTotalS = tempoBaseS + indicesCurvas.length * PENALIDADE_CURVA_S;
@@ -137,11 +184,13 @@ export function calcularMetricasRota(segmentosRota, perfilRota = 'bike', modosTr
   return {
     distanciaM: Math.round(distanciaM),
     distanciaKm,
+    diametroKm,
     curvas: indicesCurvas.length,
     sobreposicaoPct: distanciaM > 0 ? Math.round((distanciaSobrepostaM / distanciaM) * 100) : 0,
     tempoEstimadoMin: Math.max(1, Math.round(tempoTotalS / 60)),
     ganhoElevacaoM: Math.round(ganhoElevacaoM),
     indicesCurvas,
+    trechosSobrepostos,
   };
 }
 

@@ -29,7 +29,12 @@ import {
   alternarVisibilidadeFantasma,
   configurarCallbackFantasma,
 } from './map/ghost-route.js';
-import { alternarCamadaBarreiras, alternarCamadaRuas } from './map/layers.js';
+import {
+  alternarCamadaBarreiras,
+  alternarCamadaCobertura,
+  alternarCamadaRuas,
+  definirCoresCamadas,
+} from './map/layers.js';
 import { atualizarEstilos, configurarHandlers, redesenhar } from './map/render.js';
 import {
   alternarModoSegmento,
@@ -81,12 +86,26 @@ import { baixarPNG } from './export/png.js';
 import { extrairContornoBinario } from './core/image-tracer.js';
 import { importarFormaSvg } from './core/svg-parser.js';
 import { definirPerfilRotaApi, inscreverContadorRequisicoes } from './services/api.js';
-import { atualizarBannerFantasma, atualizarContadorApi } from './ui/stats.js';
+import { calcularGanhoElevacaoTerrarium } from './core/elevation.js';
+import {
+  atualizarSettings,
+  getSettings,
+  inicializarSettings,
+  inscreverSettings,
+} from './core/settings.js';
+import {
+  atualizarBannerFantasma,
+  atualizarContadorApi,
+  atualizarEstatisticas,
+  definirElevacaoTerrarium,
+} from './ui/stats.js';
 import { configurarTratamentoGlobal, mostrarToast } from './ui/toast.js';
-import { inicializarDiscoveryModal } from './ui/discovery-modal.js';
+import { abrirDiscoveryModal, inicializarDiscoveryModal } from './ui/discovery-modal.js';
+import { inicializarSettingsModal } from './ui/settings-modal.js';
 import { ehCampoEditavel } from './core/utils.js';
 
 configurarTratamentoGlobal();
+inicializarSettings();
 
 const estadoInicial = inicializarEstado();
 const mapa = getMap();
@@ -261,11 +280,34 @@ function atualizarBotoesHistorico() {
 
 configurarCallbackFantasma(atualizarBannerFantasma);
 
+let temporizadorTerrarium = null;
+let chaveTerrariumAtual = '';
+
+function agendarElevacaoTerrarium(estado) {
+  const segs = Array.isArray(estado?.segmentosRota) ? estado.segmentosRota : [];
+  if (segs.length < 2) {
+    chaveTerrariumAtual = '';
+    definirElevacaoTerrarium(0);
+    return;
+  }
+  const chave = `${segs.length}:${Number(estado?.distanciaTotal || 0).toFixed(3)}`;
+  if (chave === chaveTerrariumAtual) return;
+  chaveTerrariumAtual = chave;
+  clearTimeout(temporizadorTerrarium);
+  temporizadorTerrarium = setTimeout(async () => {
+    const ganho = await calcularGanhoElevacaoTerrarium(segs, estado.modosTraco || []);
+    if (ganho !== null && chave === chaveTerrariumAtual) {
+      definirElevacaoTerrarium(ganho);
+    }
+  }, 900);
+}
+
 // O observer redesenha sempre que o estado muda (clique, drag, undo, clear).
 inscrever((estado) => {
   redesenhar(estado);
   atualizarBotoesHistorico();
   agendarRotaFantasma(estado);
+  agendarElevacaoTerrarium(estado);
 });
 
 mapa.on('zoomend', atualizarEstilos);
@@ -404,8 +446,47 @@ inicializarDiscoveryModal({
     definirPainelAberto(true);
   },
 });
+function irParaMinhaLocalizacao() {
+  if (!navigator.geolocation) {
+    mostrarToast('Geolocation is unavailable in this browser.', { tipo: 'aviso' });
+    return;
+  }
+  mostrarToast('Finding your location…', { tipo: 'info', duracao: 1800 });
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const { latitude, longitude } = pos.coords;
+      mapa.flyTo([latitude, longitude], Math.max(mapa.getZoom(), 14), {
+        animate: true,
+        duration: 1.0,
+      });
+    },
+    () => {
+      mostrarToast('Location permission denied or unavailable.', { tipo: 'aviso' });
+    },
+    { enableHighAccuracy: true, timeout: 8_000, maximumAge: 60_000 },
+  );
+}
+
 inicializarToolbar();
-inicializarBusca();
+inicializarBusca({
+  aoBuscarIcones: (termo) => abrirDiscoveryModal({ aba: 'icons', termo }),
+  aoAbrirLettering: (termo) => abrirDiscoveryModal({ aba: 'lettering', termo }),
+  aoSelecionarShape: (id) => {
+    definirFerramenta('forma');
+    selecionarForma(id);
+    definirPainelAberto(true);
+  },
+  aoIrMinhaLocalizacao: irParaMinhaLocalizacao,
+});
+inicializarSettingsModal({
+  aoAplicarFollow: (nivel) => {
+    const slider = document.getElementById('input-fidelidade');
+    if (slider) slider.value = String(nivel);
+    if (nivel === 1) definirPerfilRotaApi('trekking');
+    else if (nivel === 3) definirPerfilRotaApi('shortest');
+    else definirPerfilRotaApi(getCampo('perfilRota'));
+  },
+});
 inicializarPencil();
 inicializarPreview();
 inicializarExportacao();
@@ -540,61 +621,203 @@ document.getElementById('btn-remover-imagem')?.addEventListener('click', () => {
   mostrarToast('Imagem de referência removida.', { tipo: 'info', duracao: 1500 });
 });
 
-// --- Overlays popover (top-right bar) & toggles: Image (Q) / Drawing (W) / Route (E)
-
-const btnOverlays = document.getElementById('btn-overlays');
-const popoverOverlays = document.getElementById('popover-overlays');
-
-function definirPopoverOverlays(aberto) {
-  if (!popoverOverlays || !btnOverlays) return;
-  if (aberto) definirPopoverEstilos(false);
-  popoverOverlays.hidden = !aberto;
-  btnOverlays.setAttribute('aria-expanded', String(aberto));
-}
-
-btnOverlays?.addEventListener('click', (evento) => {
-  evento.stopPropagation();
-  definirPopoverOverlays(Boolean(popoverOverlays?.hidden));
-});
-
-document.addEventListener('click', (evento) => {
-  if (!popoverOverlays || popoverOverlays.hidden) return;
-  if (!popoverOverlays.contains(evento.target) && !btnOverlays?.contains(evento.target)) {
-    definirPopoverOverlays(false);
-  }
-});
-
-window.addEventListener('keydown', (evento) => {
-  if (evento.key === 'Escape' && popoverOverlays && !popoverOverlays.hidden) {
-    definirPopoverOverlays(false);
-  }
-});
+// --- Fixed Show/Hide stack (bottom-left): Image (Q) / Drawing (W) / Route (E)
+// + Shift+Q/W/E solo, A toggle all, Shift+A show all & center, 0 hide all
 
 const mapaContainer = mapa.getContainer();
 const visibilidade = { imagem: true, desenho: true, rota: true };
+const toastCamada = document.getElementById('toast-camada');
+let timerToastCamada = null;
 
-function alternarVisibilidade(chave) {
-  if (!(chave in visibilidade)) return;
-  visibilidade[chave] = !visibilidade[chave];
-  mapaContainer.classList.toggle(`oculta-${chave}`, !visibilidade[chave]);
+const NOMES_CAMADA = Object.freeze({
+  imagem: { label: 'Image', key: 'Q' },
+  desenho: { label: 'Drawing', key: 'W' },
+  rota: { label: 'Route', key: 'E' },
+});
+
+function sincronizarBotaoCamada(chave) {
   const btn = document.querySelector(`[data-vis="${chave}"]`);
-  if (btn) {
-    btn.classList.toggle('ativo', visibilidade[chave]);
-    btn.setAttribute('aria-pressed', String(visibilidade[chave]));
+  if (!btn) return;
+  const visivel = visibilidade[chave];
+  btn.classList.toggle('ativo', visivel);
+  btn.classList.toggle('oculta', !visivel);
+  btn.setAttribute('aria-pressed', String(visivel));
+}
+
+function mostrarAvisoCamada(mensagem) {
+  if (!toastCamada) return;
+  clearTimeout(timerToastCamada);
+  toastCamada.textContent = mensagem;
+  toastCamada.hidden = false;
+  timerToastCamada = setTimeout(() => {
+    toastCamada.hidden = true;
+  }, 3200);
+}
+
+function definirVisibilidade(chave, visivel, { silenciarAviso = false } = {}) {
+  if (!(chave in visibilidade)) return;
+  visibilidade[chave] = Boolean(visivel);
+  mapaContainer.classList.toggle(`oculta-${chave}`, !visibilidade[chave]);
+  sincronizarBotaoCamada(chave);
+  if (!silenciarAviso) {
+    const meta = NOMES_CAMADA[chave];
+    if (!visibilidade[chave]) {
+      mostrarAvisoCamada(`${meta.label} hidden — click icon or press ${meta.key} to show.`);
+    } else if (toastCamada && !toastCamada.hidden) {
+      toastCamada.hidden = true;
+    }
   }
 }
 
+function alternarVisibilidade(chave) {
+  definirVisibilidade(chave, !visibilidade[chave]);
+}
+
+function isolarVisibilidade(chave) {
+  const soEla =
+    visibilidade[chave] && Object.entries(visibilidade).every(([k, v]) => (k === chave ? v : !v));
+  if (soEla) {
+    for (const k of Object.keys(visibilidade))
+      definirVisibilidade(k, true, { silenciarAviso: true });
+    mostrarAvisoCamada('All overlays shown.');
+    return;
+  }
+  for (const k of Object.keys(visibilidade)) {
+    definirVisibilidade(k, k === chave, { silenciarAviso: true });
+  }
+  mostrarAvisoCamada(
+    `Showing only ${NOMES_CAMADA[chave].label} (Shift+${NOMES_CAMADA[chave].key} restores all).`,
+  );
+}
+
+function centralizarNaRota() {
+  const coords = getEstado().coordenadasNiveis;
+  if (!Array.isArray(coords) || coords.length === 0) return;
+  const bounds = L.latLngBounds(coords.map((p) => [p.lat, p.lng]));
+  if (bounds.isValid()) mapa.fitBounds(bounds, { padding: [56, 56] });
+}
+
 document.querySelectorAll('[data-vis]').forEach((btn) => {
-  btn.addEventListener('click', () => alternarVisibilidade(btn.dataset.vis));
+  btn.addEventListener('click', (evento) => {
+    if (evento.shiftKey) isolarVisibilidade(btn.dataset.vis);
+    else alternarVisibilidade(btn.dataset.vis);
+  });
 });
 
+// Spots kebab (⋮)
+const btnSpotsKebab = document.getElementById('btn-spots-kebab');
+const popoverSpotsKebab = document.getElementById('popover-spots-kebab');
+const chkSpotsAutoUpdate = document.getElementById('chk-spots-auto-update');
+const chkSpotsAutoOpen = document.getElementById('chk-spots-auto-open');
+
+btnSpotsKebab?.addEventListener('click', (evento) => {
+  evento.stopPropagation();
+  const abrir = Boolean(popoverSpotsKebab?.hidden);
+  if (popoverSpotsKebab) popoverSpotsKebab.hidden = !abrir;
+  btnSpotsKebab.setAttribute('aria-expanded', String(abrir));
+});
+document.addEventListener('click', (evento) => {
+  if (!popoverSpotsKebab || popoverSpotsKebab.hidden) return;
+  if (!popoverSpotsKebab.contains(evento.target) && !btnSpotsKebab?.contains(evento.target)) {
+    popoverSpotsKebab.hidden = true;
+    btnSpotsKebab?.setAttribute('aria-expanded', 'false');
+  }
+});
+chkSpotsAutoUpdate?.addEventListener('change', () => {
+  atualizarSettings({ spotsAutoUpdate: Boolean(chkSpotsAutoUpdate.checked) });
+});
+chkSpotsAutoOpen?.addEventListener('change', () => {
+  atualizarSettings({ spotsAutoOpen: Boolean(chkSpotsAutoOpen.checked) });
+});
+
+// Cursor coordinates readout
+const coordCursor = document.getElementById('coord-cursor');
+mapa.on('mousemove', (evento) => {
+  if (!coordCursor || !getSettings().coordDisplay) return;
+  coordCursor.textContent = `${evento.latlng.lat.toFixed(5)}, ${evento.latlng.lng.toFixed(5)}`;
+});
+
+// Apply persisted settings reactively
+function aplicarSettings(s) {
+  definirCoresCamadas({
+    coverage: s.colors.coverage,
+    roads: s.colors.roads,
+    barriers: s.colors.barriers,
+  });
+  document.documentElement.style.setProperty('--fit', s.colors.drawing || '#0f766e');
+  const scaleEl = mapaContainer.querySelector('.leaflet-control-scale');
+  if (scaleEl) scaleEl.hidden = !s.scaleBar;
+  if (coordCursor) coordCursor.hidden = !s.coordDisplay;
+  if (chkSpotsAutoUpdate) chkSpotsAutoUpdate.checked = Boolean(s.spotsAutoUpdate);
+  if (chkSpotsAutoOpen) chkSpotsAutoOpen.checked = Boolean(s.spotsAutoOpen);
+  const sliderFidelidade = document.getElementById('input-fidelidade');
+  if (sliderFidelidade) sliderFidelidade.value = String(s.followLines);
+  const imgPane = mapa.getPane('reference-image');
+  if (imgPane) {
+    imgPane.style.filter = s.colors.image ? 'grayscale(1) contrast(1.4)' : '';
+  }
+  atualizarEstilos();
+  atualizarEstatisticas(getEstado());
+}
+aplicarSettings(getSettings());
+inscreverSettings(aplicarSettings);
+
 window.addEventListener('keydown', (evento) => {
+  const k = evento.key.toLowerCase();
+  if ((evento.ctrlKey || evento.metaKey) && evento.shiftKey && k === 'u') {
+    evento.preventDefault();
+    const prox = getSettings().units === 'km' ? 'mi' : 'km';
+    atualizarSettings({ units: prox });
+    mostrarToast(`Units switched to ${prox === 'mi' ? 'miles / feet' : 'kilometers / meters'}.`, {
+      tipo: 'info',
+      duracao: 1800,
+    });
+    return;
+  }
   if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
   if (ehCampoEditavel(evento.target)) return;
-  const k = evento.key.toLowerCase();
-  if (k === 'q') alternarVisibilidade('imagem');
-  else if (k === 'w') alternarVisibilidade('desenho');
-  else if (k === 'e') alternarVisibilidade('rota');
+
+  if (evento.shiftKey && k === 'l') {
+    evento.preventDefault();
+    irParaMinhaLocalizacao();
+    return;
+  }
+  if (k === 'q') {
+    if (evento.shiftKey) isolarVisibilidade('imagem');
+    else alternarVisibilidade('imagem');
+  } else if (k === 'w') {
+    if (evento.shiftKey) isolarVisibilidade('desenho');
+    else alternarVisibilidade('desenho');
+  } else if (k === 'e') {
+    if (evento.shiftKey) isolarVisibilidade('rota');
+    else alternarVisibilidade('rota');
+  } else if (k === 'a' && !evento.shiftKey) {
+    const todosVisiveis = Object.values(visibilidade).every(Boolean);
+    for (const chave of Object.keys(visibilidade)) {
+      definirVisibilidade(chave, !todosVisiveis, { silenciarAviso: true });
+    }
+    mostrarAvisoCamada(todosVisiveis ? 'All overlays hidden.' : 'All overlays shown.');
+  } else if (k === 'a' && evento.shiftKey) {
+    for (const chave of Object.keys(visibilidade)) {
+      definirVisibilidade(chave, true, { silenciarAviso: true });
+    }
+    centralizarNaRota();
+    mostrarAvisoCamada('All overlays shown and centered.');
+  } else if (k === '0') {
+    for (const chave of Object.keys(visibilidade)) {
+      definirVisibilidade(chave, false, { silenciarAviso: true });
+    }
+    mostrarAvisoCamada('All overlays hidden — press A to restore.');
+  } else if (k === 'c') {
+    document.getElementById('btn-camada-cobertura')?.click();
+  } else if (k === 'r') {
+    document.getElementById('btn-camada-ruas')?.click();
+  } else if (k === 'b') {
+    document.getElementById('btn-camada-barreiras')?.click();
+  } else if (k === 't') {
+    const kpis = document.getElementById('kpis-rota');
+    if (kpis) kpis.hidden = !kpis.hidden;
+  }
 });
 
 const btnExportarMenu = document.getElementById('btn-exportar-menu');
@@ -798,7 +1021,6 @@ function renderizarEstilosMapa() {
 function definirPopoverEstilos(aberto) {
   if (!popoverEstilosMapa || !btnMapaEstilos) return;
   if (aberto) {
-    definirPopoverOverlays(false);
     renderizarEstilosMapa();
   }
   popoverEstilosMapa.hidden = !aberto;
@@ -824,6 +1046,21 @@ window.addEventListener('keydown', (evento) => {
 });
 
 renderizarEstilosMapa();
+
+document.getElementById('btn-camada-cobertura')?.addEventListener('click', async (evento) => {
+  const botao = evento.currentTarget;
+  if (botao.disabled) return;
+  botao.disabled = true;
+  botao.setAttribute('aria-busy', 'true');
+  try {
+    const ativo = await alternarCamadaCobertura();
+    botao.classList.toggle('ativo', ativo);
+    botao.setAttribute('aria-pressed', String(ativo));
+  } finally {
+    botao.disabled = false;
+    botao.setAttribute('aria-busy', 'false');
+  }
+});
 
 document.getElementById('btn-camada-ruas')?.addEventListener('click', async (evento) => {
   const botao = evento.currentTarget;
@@ -1026,6 +1263,7 @@ document.getElementById('btn-sel-clear')?.addEventListener('click', () => {
 
 document.getElementById('input-fidelidade')?.addEventListener('input', (evento) => {
   const valor = Number(evento.target.value);
+  atualizarSettings({ followLines: valor });
   if (valor === 1) definirPerfilRotaApi('trekking');
   else if (valor === 3) definirPerfilRotaApi('shortest');
   else definirPerfilRotaApi(getCampo('perfilRota'));
