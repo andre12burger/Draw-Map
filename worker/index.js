@@ -1323,7 +1323,8 @@ async function handleIconsSearch(url, request, cfg) {
   const { query, translated } = traduzirTermoBusca(qRaw);
   const styleRaw = String(url.searchParams.get('style') ?? 'all').toLowerCase();
   const style = styleRaw === 'outline' || styleRaw === 'solid' ? styleRaw : 'all';
-  const limitBruto = Number(url.searchParams.get('limit'));
+  const limitParam = url.searchParams.get('limit');
+  const limitBruto = limitParam === null || limitParam === '' ? NaN : Number(limitParam);
   const limit = Number.isFinite(limitBruto)
     ? Math.max(1, Math.min(96, Math.trunc(limitBruto)))
     : 64;
@@ -1379,7 +1380,8 @@ async function handleImagesSearch(url, request, cfg) {
     return respostaJson({ erro: 'Informe ao menos 2 caracteres para buscar imagens.' }, 400);
   }
   const silhouette = url.searchParams.get('silhouette') !== '0';
-  const limitBruto = Number(url.searchParams.get('limit'));
+  const limitImgParam = url.searchParams.get('limit');
+  const limitBruto = limitImgParam === null || limitImgParam === '' ? NaN : Number(limitImgParam);
   const limit = Number.isFinite(limitBruto)
     ? Math.max(1, Math.min(36, Math.trunc(limitBruto)))
     : 24;

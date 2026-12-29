@@ -90,7 +90,11 @@ function criarRotasIcons() {
       const { query, translated } = traduzirTermoBusca(qRaw);
       const styleRaw = String(req.query?.style ?? 'all').toLowerCase();
       const style = styleRaw === 'outline' || styleRaw === 'solid' ? styleRaw : 'all';
-      const limitBruto = Number(req.query?.limit);
+      const limitParam = req.query?.limit;
+      const limitBruto =
+        limitParam === undefined || limitParam === null || limitParam === ''
+          ? NaN
+          : Number(limitParam);
       const limit = Number.isFinite(limitBruto)
         ? Math.max(1, Math.min(96, Math.trunc(limitBruto)))
         : 64;
@@ -215,7 +219,11 @@ function criarRotasIcons() {
         return res.status(400).json({ erro: 'Informe ao menos 2 caracteres para buscar imagens.' });
       }
       const silhouette = req.query?.silhouette !== '0';
-      const limitBruto = Number(req.query?.limit);
+      const limitImgParam = req.query?.limit;
+      const limitBruto =
+        limitImgParam === undefined || limitImgParam === null || limitImgParam === ''
+          ? NaN
+          : Number(limitImgParam);
       const limit = Number.isFinite(limitBruto)
         ? Math.max(1, Math.min(36, Math.trunc(limitBruto)))
         : 24;
