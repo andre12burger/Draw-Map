@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=16" />
+    <link rel="stylesheet" href="css/style.css?v=17" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -56,7 +56,8 @@
           <input
             type="search"
             id="input-endereco"
-            placeholder="Search a city or street…"
+            data-i18n-placeholder="search.placeholder"
+            placeholder="Buscar cidade, rua ou forma…"
             role="combobox"
             aria-autocomplete="list"
             aria-expanded="false"
@@ -75,10 +76,12 @@
           type="submit"
           id="btn-buscar-endereco"
           class="busca__submit"
-          aria-label="Search address"
-          title="Search"
+          data-i18n="search.go"
+          data-i18n-aria-label="search.aria"
+          aria-label="Buscar local ou forma"
+          title="Buscar"
         >
-          Go
+          Ir
         </button>
       </form>
 
@@ -112,27 +115,33 @@
           id="btn-camada-cobertura"
           class="chip-camada"
           aria-pressed="false"
-          title="Show/hide navigable street coverage (C)"
+          data-i18n="top.coverage"
+          data-i18n-title="title.coverage"
+          title="Mostrar/ocultar cobertura de ruas (C)"
         >
-          Coverage
+          Cobertura
         </button>
         <button
           type="button"
           id="btn-camada-ruas"
           class="chip-camada"
           aria-pressed="false"
-          title="Show/hide roads layer (R)"
+          data-i18n="top.roads"
+          data-i18n-title="title.roads"
+          title="Mostrar/ocultar camada de ruas (R)"
         >
-          Roads
+          Ruas
         </button>
         <button
           type="button"
           id="btn-camada-barreiras"
           class="chip-camada"
           aria-pressed="false"
-          title="Show/hide barriers layer (B)"
+          data-i18n="top.barriers"
+          data-i18n-title="title.barriers"
+          title="Mostrar/ocultar barreiras (B)"
         >
-          Barriers
+          Barreiras
         </button>
         <span class="chip-divisor" aria-hidden="true"></span>
         <button
@@ -141,8 +150,9 @@
           class="chip-camada chip-camada--icone"
           aria-haspopup="dialog"
           aria-controls="modal-settings"
-          title="Settings (,)"
-          aria-label="Open settings"
+          data-i18n-title="top.settings_title"
+          title="Configurações (,)"
+          aria-label="Abrir configurações"
         >
           <svg
             class="icone"
@@ -160,6 +170,23 @@
             ></path>
           </svg>
         </button>
+        <button
+          type="button"
+          id="btn-idioma"
+          class="btn-idioma"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="popover-idioma"
+          title="Português (Brasil)"
+          aria-label="Mudar idioma: Português (Brasil)"
+        ></button>
+        <div
+          id="popover-idioma"
+          class="popover-idioma"
+          role="menu"
+          aria-label="Idioma da interface"
+          hidden
+        ></div>
         <div
           id="popover-estilos-mapa"
           class="popover-estilos-mapa"
@@ -205,35 +232,37 @@
 
       <section id="painel-rota" class="painel-secao" aria-label="Route details">
         <div class="painel-cabecalho">
-          <h2 class="painel-titulo">Route</h2>
-          <span class="painel-etiqueta" id="painel-perfil-rotulo">Walking</span>
+          <h2 class="painel-titulo" data-i18n="route.title">Rota</h2>
+          <span class="painel-etiqueta" id="painel-perfil-rotulo" data-i18n="dock.walking"
+            >Caminhada</span
+          >
         </div>
 
         <div class="kpis-rota-limpa estatisticas" id="kpis-rota" aria-label="Route statistics">
           <div class="kpi-item" data-kpi="distance">
-            <span class="kpi-item__rotulo">Distance</span>
+            <span class="kpi-item__rotulo" data-i18n="route.distance">Distância</span>
             <strong class="kpi-item__valor">
               <span id="distancia-total">0.00</span> <span id="distancia-unidade">km</span>
             </strong>
           </div>
           <div class="kpi-item" data-kpi="time">
-            <span class="kpi-item__rotulo">Est. time</span>
+            <span class="kpi-item__rotulo" data-i18n="route.time">Tempo est.</span>
             <strong class="kpi-item__valor" id="tempo-estimado">—</strong>
           </div>
           <div class="kpi-item" data-kpi="turns">
-            <span class="kpi-item__rotulo">Turns</span>
+            <span class="kpi-item__rotulo" data-i18n="route.turns">Curvas</span>
             <strong class="kpi-item__valor" id="contador-curvas">0</strong>
           </div>
           <div class="kpi-item" data-kpi="overlap">
-            <span class="kpi-item__rotulo">Overlap</span>
+            <span class="kpi-item__rotulo" data-i18n="route.overlap">Sobreposição</span>
             <strong class="kpi-item__valor" id="taxa-overlap">0%</strong>
           </div>
           <div class="kpi-item" data-kpi="diameter" hidden>
-            <span class="kpi-item__rotulo">Diameter</span>
+            <span class="kpi-item__rotulo" data-i18n="route.diameter">Diâmetro</span>
             <strong class="kpi-item__valor" id="diametro-rota">0.0 km</strong>
           </div>
           <div class="kpi-item" data-kpi="climbing" hidden>
-            <span class="kpi-item__rotulo">Climbing</span>
+            <span class="kpi-item__rotulo" data-i18n="route.climbing">Subida</span>
             <strong class="kpi-item__valor" id="elevacao-kpi">0 m</strong>
           </div>
         </div>
@@ -250,7 +279,7 @@
           hidden
         >
           <div class="banner-fantasma__info">
-            <span class="banner-fantasma__rotulo">Est. on streets</span>
+            <span class="banner-fantasma__rotulo" data-i18n="route.on_streets">Est. nas ruas</span>
             <strong class="banner-fantasma__valor" id="distancia-real">—</strong>
           </div>
           <button
@@ -258,117 +287,145 @@
             id="btn-toggle-fantasma"
             class="btn btn-contorno btn-mini"
             aria-pressed="true"
+            data-i18n="route.hide"
             title="Show or hide the faint street-routed preview under straight lines"
           >
-            Hide
+            Ocultar
           </button>
         </div>
 
         <div class="onboarding-mini" id="onboarding-mini">
-          <span class="onboarding-mini__texto">New here? Test a Heart on real streets.</span>
-          <button type="button" id="btn-demo-coracao" class="btn btn-contorno btn-mini">
-            Try Heart
+          <span class="onboarding-mini__texto" data-i18n="route.onboarding"
+            >Começando? Teste um Coração nas ruas.</span
+          >
+          <button
+            type="button"
+            id="btn-demo-coracao"
+            class="btn btn-contorno btn-mini"
+            data-i18n="route.try_heart"
+          >
+            Testar Coração
           </button>
         </div>
 
         <div class="painel-bloco" role="group" aria-label="Route editing">
-          <span class="painel-bloco__titulo">Edit route</span>
+          <span class="painel-bloco__titulo" data-i18n="route.edit_group">Editar rota</span>
           <div class="linha-acoes-dupla">
             <button
               type="button"
               id="btn-inverter-rota"
               class="btn btn-contorno btn-mini"
-              title="Reverse route direction"
+              data-i18n="route.reverse"
+              title="Inverter sentido da rota"
             >
-              Reverse
+              Inverter
             </button>
             <button
               type="button"
               id="btn-ida-volta"
               class="btn btn-contorno btn-mini"
-              title="Append return leg back to start (Out and Back)"
+              data-i18n="route.out_back"
+              title="Adicionar retorno ao início (ida e volta)"
             >
-              Out &amp; back
+              Ida e volta
             </button>
             <button
               type="button"
               id="btn-fechar-loop"
               class="btn btn-contorno btn-mini"
-              title="Connect last point back to start"
+              data-i18n="route.close_loop"
+              title="Conectar último ponto ao início"
             >
-              Close loop
+              Fechar loop
             </button>
             <button
               type="button"
               id="btn-remover-ultimo"
               class="btn btn-contorno btn-mini"
-              title="Remove last waypoint"
+              data-i18n="route.remove_last"
+              title="Remover último ponto"
             >
-              Remove last
+              Remover últ.
             </button>
             <button
               type="button"
               id="btn-selecionar-trecho"
               class="btn btn-contorno btn-mini"
               aria-pressed="false"
-              title="Drag a box on the map to select and edit waypoints in batch"
+              data-i18n="route.select"
+              title="Arraste uma caixa para selecionar pontos em lote"
             >
-              Select
+              Selecionar
             </button>
             <button
               type="button"
               id="btn-pintar-ruas"
               class="btn btn-contorno btn-mini"
               aria-pressed="false"
-              title="Click street segments to mark them mandatory for RPP"
+              data-i18n="route.paint"
+              title="Marcar ruas obrigatórias para o RPP"
             >
-              Paint
+              Pintar
             </button>
             <button
               type="button"
               id="btn-otimizar-rpp"
               class="btn btn-contorno btn-mini btn-full"
-              title="Run Rural Postman Problem solver to reduce overlap and distance"
+              data-i18n="route.optimize"
+              title="Executar otimizador RPP para reduzir distância e repetição"
             >
-              Optimize route (RPP)
+              Otimizar rota (RPP)
             </button>
           </div>
           <div id="banner-rpp" class="banner-fantasma" role="status" aria-live="polite" hidden>
             <span id="banner-rpp-info" class="banner-fantasma__rotulo"></span>
             <div class="linha-acoes-compacta">
-              <button type="button" id="btn-aplicar-rpp" class="btn btn-primario btn-mini" hidden>
-                Apply
+              <button
+                type="button"
+                id="btn-aplicar-rpp"
+                class="btn btn-primario btn-mini"
+                data-i18n="route.apply"
+                hidden
+              >
+                Aplicar
               </button>
-              <button type="button" id="btn-fechar-rpp" class="btn btn-contorno btn-mini">
-                Close
+              <button
+                type="button"
+                id="btn-fechar-rpp"
+                class="btn btn-contorno btn-mini"
+                data-i18n="route.close"
+              >
+                Fechar
               </button>
             </div>
           </div>
           <label class="campo-slider" for="input-fidelidade">
-            <span>Comfort</span>
+            <span data-i18n="route.comfort">Conforto</span>
             <input type="range" id="input-fidelidade" min="1" max="3" step="1" value="2" />
-            <span>Match</span>
+            <span data-i18n="route.match">Fidelidade</span>
           </label>
         </div>
 
         <div class="painel-bloco" role="group" aria-label="Import route or image">
-          <span class="painel-bloco__titulo">Import</span>
+          <span class="painel-bloco__titulo" data-i18n="route.import_group">Importar</span>
           <div class="linha-acoes-dupla">
             <button
               type="button"
               id="btn-importar-rota"
               class="btn btn-contorno btn-mini"
-              title="Import an existing .gpx, .tcx, or .geojson route"
+              data-i18n="route.import_gpx"
+              title="Importar uma rota .gpx, .tcx ou .geojson"
             >
-              Route GPX
+              Rota GPX
             </button>
             <button
               type="button"
               id="btn-imagem"
               class="btn btn-contorno btn-mini"
-              title="Upload an image or .svg file to trace"
+              data-i18n="route.import_image"
+              title="Enviar imagem ou arquivo .svg para vetorizar"
             >
-              Image / SVG
+              Imagem / SVG
             </button>
           </div>
           <input
@@ -379,38 +436,42 @@
           />
           <input type="file" id="input-imagem" accept="image/*,.svg" hidden />
           <div id="controlo-opacidade" class="controlo-opacidade" hidden>
-            <label for="input-opacidade">Opacity</label>
+            <label for="input-opacidade" data-i18n="route.opacity">Opacidade</label>
             <input type="range" id="input-opacidade" min="0" max="100" step="5" value="50" />
             <div class="linha-acoes-compacta">
               <button
                 type="button"
                 id="btn-vetorizar-imagem"
                 class="btn btn-contorno btn-mini"
+                data-i18n="route.trace"
                 title="Convert silhouette into a Shape mold"
               >
-                Trace shape
+                Vetorizar
               </button>
               <button
                 type="button"
                 id="btn-remover-imagem"
                 class="btn btn-perigo-sutil btn-mini"
+                data-i18n="route.remove"
                 title="Remove reference image"
               >
-                Remove
+                Remover
               </button>
             </div>
           </div>
         </div>
 
         <details class="painel-acordeao">
-          <summary>Turn-by-turn cues</summary>
+          <summary data-i18n="route.cues">Instruções de curva</summary>
           <ul id="lista-cues" class="lista-cues">
-            <li class="cue-vazio">No turns yet. Draw a route to see cues.</li>
+            <li class="cue-vazio" data-i18n="route.cues_empty">
+              Sem curvas ainda. Desenhe uma rota para ver.
+            </li>
           </ul>
         </details>
 
         <details class="painel-acordeao">
-          <summary>Shortcuts</summary>
+          <summary data-i18n="route.shortcuts">Atalhos</summary>
           <ul class="ajuda">
             <li><b>Click:</b> snap to streets</li>
             <li><b>Shift + click:</b> straight free line</li>
@@ -432,7 +493,7 @@
         aria-label="Shape studio"
       >
         <div class="painel-cabecalho">
-          <h2 class="painel-titulo">Shapes</h2>
+          <h2 class="painel-titulo" data-i18n="shapes.title">Formas</h2>
           <button
             type="button"
             id="btn-fechar-forma"
@@ -573,14 +634,19 @@
           </button>
         </div>
 
-        <button type="button" id="btn-abrir-descoberta" class="btn btn-contorno btn-mini">
-          Browse shapes, icons &amp; lettering
+        <button
+          type="button"
+          id="btn-abrir-descoberta"
+          class="btn btn-contorno btn-mini"
+          data-i18n="shapes.browse"
+        >
+          Explorar formas, ícones e letras
         </button>
 
         <p id="forma-resumo" class="forma-resumo">Star · 2.0 km × 2.0 km · 0°</p>
 
         <label class="campo-alvo" for="input-alvo">
-          <span class="campo-alvo__rotulo">Target distance</span>
+          <span class="campo-alvo__rotulo" data-i18n="shapes.target">Distância alvo</span>
           <span class="campo-alvo__valor">
             <input
               type="number"
@@ -597,26 +663,26 @@
 
         <dl class="forma-medidas">
           <div>
-            <dt>Current route</dt>
+            <dt data-i18n="shapes.current">Rota atual</dt>
             <dd id="forma-distancia">—</dd>
           </div>
           <div>
-            <dt>Difference</dt>
+            <dt data-i18n="shapes.diff">Diferença</dt>
             <dd id="forma-diferenca">—</dd>
           </div>
         </dl>
 
         <dl class="forma-fidelidade" aria-label="Shape fidelity metrics">
           <div>
-            <dt>Match</dt>
+            <dt data-i18n="shapes.match">Encaixe</dt>
             <dd id="forma-match">—</dd>
           </div>
           <div>
-            <dt>Avg stray</dt>
+            <dt data-i18n="shapes.stray">Desvio méd.</dt>
             <dd id="forma-stray">—</dd>
           </div>
           <div>
-            <dt>Corners</dt>
+            <dt data-i18n="shapes.corners">Cantos</dt>
             <dd id="forma-corners">—</dd>
           </div>
         </dl>
@@ -626,11 +692,11 @@
         </p>
 
         <details class="painel-acordeao">
-          <summary>Spots &amp; mixed options</summary>
+          <summary data-i18n="shapes.spots_mixed">Opções de Spots e modo misto</summary>
           <div class="spots-config" role="group" aria-label="Spots search range">
             <label class="campo-check" for="chk-modo-misto">
               <input type="checkbox" id="chk-modo-misto" />
-              <span>Mixed mode (Pause jumps on streets)</span>
+              <span data-i18n="shapes.mixed_label">Modo misto (saltos Pausa nas ruas)</span>
             </label>
             <div class="spots-config__linha">
               <label for="input-spot-min-km">Min km</label>
@@ -663,16 +729,17 @@
 
         <section id="secao-spots" class="secao-spots" hidden aria-label="Spot variations">
           <div class="painel-bloco__cabecalho">
-            <span class="painel-bloco__titulo">Spots</span>
+            <span class="painel-bloco__titulo" data-i18n="shapes.spots">Spots</span>
             <div class="spots-header-acoes">
               <button
                 type="button"
                 id="btn-spots-numbers"
                 class="btn btn-contorno btn-mini"
                 aria-pressed="false"
+                data-i18n="shapes.numbers"
                 title="Toggle table numbers view"
               >
-                Numbers
+                Números
               </button>
               <button
                 type="button"
@@ -695,11 +762,11 @@
           <div id="popover-spots-kebab" class="popover-spots-kebab" role="menu" hidden>
             <label class="campo-check">
               <input type="checkbox" id="chk-spots-auto-update" />
-              <span>Re-search when map moves or shape changes</span>
+              <span data-i18n="spots.re_search">Rebuscar ao mover o mapa ou alterar a forma</span>
             </label>
             <label class="campo-check">
               <input type="checkbox" id="chk-spots-auto-open" checked />
-              <span>Open automatically after drawing or new image</span>
+              <span data-i18n="spots.auto_open">Abrir automaticamente ao desenhar ou importar</span>
             </label>
           </div>
           <div id="lista-spots" class="spots-grade"></div>
@@ -721,7 +788,7 @@
               <circle cx="12" cy="12" r="6"></circle>
               <circle cx="12" cy="12" r="2"></circle>
             </svg>
-            Best fit
+            <span data-i18n="shapes.best_fit">Melhor local</span>
           </button>
           <button
             type="button"
@@ -743,7 +810,7 @@
               <path d="M3 12h18"></path>
               <path d="M12 3v18"></path>
             </svg>
-            Align grid
+            <span data-i18n="shapes.align_grid">Alinhar grade</span>
           </button>
         </div>
 
@@ -766,14 +833,27 @@
               <path d="M12 8v2"></path>
               <path d="M12 2v2"></path>
             </svg>
-            Flip
+            <span data-i18n="shapes.flip">Espelhar</span>
           </button>
-          <button type="button" id="btn-usar-rota" class="btn btn-primario" disabled>
-            Use route
+          <button
+            type="button"
+            id="btn-usar-rota"
+            class="btn btn-primario"
+            data-i18n="shapes.use_route"
+            disabled
+          >
+            Usar rota
           </button>
         </div>
 
-        <button type="button" id="btn-remover-forma" class="btn btn-texto">Remove shape</button>
+        <button
+          type="button"
+          id="btn-remover-forma"
+          class="btn btn-texto"
+          data-i18n="shapes.remove"
+        >
+          Remover forma
+        </button>
       </section>
     </aside>
 
@@ -850,7 +930,7 @@
             <circle cx="15" cy="5" r="1"></circle>
             <path d="M12 17.5V14l-3-3 4-3 2 3h2"></path>
           </svg>
-          <span class="pilula__texto">Cycling</span>
+          <span class="pilula__texto" data-i18n="dock.cycling">Ciclismo</span>
         </button>
         <button
           type="button"
@@ -873,7 +953,7 @@
             <path d="m7 21 3-6 2-3-2-3 4-2 3 4 2 1"></path>
             <path d="m14 14 2 7"></path>
           </svg>
-          <span class="pilula__texto">Walking</span>
+          <span class="pilula__texto" data-i18n="dock.walking">Caminhada</span>
         </button>
         <button
           type="button"
@@ -896,7 +976,7 @@
             <circle cx="5" cy="19" r="2"></circle>
             <circle cx="19" cy="5" r="2"></circle>
           </svg>
-          <span class="pilula__texto">Free</span>
+          <span class="pilula__texto" data-i18n="dock.free">Livre</span>
         </button>
         <button
           type="button"
@@ -918,7 +998,7 @@
             <rect x="6" y="4" width="4" height="16" rx="1"></rect>
             <rect x="14" y="4" width="4" height="16" rx="1"></rect>
           </svg>
-          <span class="pilula__texto">Pause</span>
+          <span class="pilula__texto" data-i18n="dock.pause">Pausa</span>
         </button>
       </div>
 
@@ -945,7 +1025,7 @@
             <path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0Z"></path>
             <circle cx="12" cy="10" r="3"></circle>
           </svg>
-          <span class="pilula__texto">Points</span>
+          <span class="pilula__texto" data-i18n="dock.points">Pontos</span>
         </button>
         <button
           type="button"
@@ -967,7 +1047,7 @@
             <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path>
             <path d="m15 5 4 4"></path>
           </svg>
-          <span class="pilula__texto">Pencil</span>
+          <span class="pilula__texto" data-i18n="dock.pencil">Lápis</span>
         </button>
         <button
           type="button"
@@ -988,7 +1068,7 @@
           >
             <path d="M12 2 22 12 12 22 2 12Z"></path>
           </svg>
-          <span class="pilula__texto">Shape</span>
+          <span class="pilula__texto" data-i18n="dock.shape">Forma</span>
         </button>
       </div>
 
@@ -1061,7 +1141,7 @@
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" x2="12" y1="15" y2="3"></line>
           </svg>
-          <span class="pilula__texto">Export</span>
+          <span class="pilula__texto" data-i18n="dock.export">Exportar</span>
           <svg
             class="icone icone--chevron"
             viewBox="0 0 24 24"
@@ -1088,7 +1168,9 @@
     >
       <div class="menu-exportar">
         <div class="menu-exportar__cabecalho">
-          <h2 id="titulo-modal-exportar" class="painel-titulo">Share &amp; Export</h2>
+          <h2 id="titulo-modal-exportar" class="painel-titulo" data-i18n="export.title">
+            Compartilhar e Exportar
+          </h2>
           <button
             type="button"
             id="btn-fechar-exportar"
@@ -1112,12 +1194,12 @@
           </button>
         </div>
 
-        <p id="export-resumo" class="export-resumo">
-          Draw at least 2 points to export or share your route.
+        <p id="export-resumo" class="export-resumo" data-i18n="export.empty">
+          Desenhe pelo menos 2 pontos para exportar ou compartilhar.
         </p>
 
         <label class="campo-nome" for="input-nome-rota">
-          <span class="painel-bloco__titulo">Route name</span>
+          <span class="painel-bloco__titulo" data-i18n="export.name">Nome da rota</span>
           <input
             type="text"
             id="input-nome-rota"
@@ -1130,11 +1212,11 @@
         <div class="export-opcoes-gpx" role="group" aria-label="Watch GPX options">
           <label class="campo-check" for="chk-gpx-huawei">
             <input type="checkbox" id="chk-gpx-huawei" />
-            <span>Huawei / Watch Fit 3 preset (anchor corners)</span>
+            <span data-i18n="export.huawei">Preset Huawei / Watch Fit 3 (ancorar cantos)</span>
           </label>
           <label class="campo-check" for="chk-gpx-single-seg">
             <input type="checkbox" id="chk-gpx-single-seg" />
-            <span>Flatten pauses into 1 &lt;trkseg&gt;</span>
+            <span data-i18n="export.single_seg">Unir pausas em 1 &lt;trkseg&gt;</span>
           </label>
           <span id="gpx-watch-info" class="export-opcoes-gpx__info"></span>
         </div>
@@ -1174,7 +1256,9 @@
     >
       <div class="modal-descoberta">
         <div class="menu-exportar__cabecalho">
-          <h2 id="titulo-modal-descoberta" class="painel-titulo">Shapes, Icons &amp; Lettering</h2>
+          <h2 id="titulo-modal-descoberta" class="painel-titulo" data-i18n="discovery.title">
+            Formas, Ícones e Letreiro
+          </h2>
           <button
             type="button"
             id="btn-fechar-descoberta"
@@ -1205,8 +1289,9 @@
             role="tab"
             aria-selected="true"
             data-descoberta-aba="shapes"
+            data-i18n="discovery.shapes"
           >
-            Shapes
+            Formas
           </button>
           <button
             type="button"
@@ -1214,8 +1299,9 @@
             role="tab"
             aria-selected="false"
             data-descoberta-aba="icons"
+            data-i18n="discovery.icons"
           >
-            Icons
+            Ícones
           </button>
           <button
             type="button"
@@ -1223,8 +1309,9 @@
             role="tab"
             aria-selected="false"
             data-descoberta-aba="lettering"
+            data-i18n="discovery.lettering"
           >
-            Lettering
+            Letreiro
           </button>
         </div>
 
@@ -1240,10 +1327,13 @@
               type="search"
               id="input-busca-icones"
               maxlength="60"
-              placeholder="Search open-source icons (e.g. heart, cat, bike)…"
+              data-i18n-placeholder="discovery.icon_placeholder"
+              placeholder="Buscar ícones livres (ex.: heart, cat, bike)…"
               autocomplete="off"
             />
-            <button type="submit" class="btn btn-primario btn-mini">Search</button>
+            <button type="submit" class="btn btn-primario btn-mini" data-i18n="discovery.search">
+              Buscar
+            </button>
           </form>
           <p id="status-busca-icones" class="export-opcoes-gpx__info">
             Powered by Iconify (free, zero watermarks).
@@ -1269,8 +1359,9 @@
               class="btn btn-contorno btn-mini ativo"
               data-estilo-letra="any"
               aria-pressed="true"
+              data-i18n="discovery.any"
             >
-              Any
+              Todos
             </button>
             <button
               type="button"
@@ -1306,7 +1397,7 @@
             </button>
           </div>
           <label class="campo-slider" for="input-espacamento-letras">
-            <span>Spacing</span>
+            <span data-i18n="discovery.spacing">Espaçamento</span>
             <input
               type="range"
               id="input-espacamento-letras"
@@ -1330,14 +1421,54 @@
       hidden
     >
       <span id="selecao-info" class="barra-selecao__info">0 selected</span>
-      <button type="button" id="btn-sel-street" class="btn btn-contorno btn-mini">Street</button>
-      <button type="button" id="btn-sel-free" class="btn btn-contorno btn-mini">Free</button>
-      <button type="button" id="btn-sel-pause" class="btn btn-contorno btn-mini">Pause</button>
-      <button type="button" id="btn-sel-reverse" class="btn btn-contorno btn-mini">Reverse</button>
-      <button type="button" id="btn-sel-delete" class="btn btn-perigo-sutil btn-mini">
-        Delete
+      <button
+        type="button"
+        id="btn-sel-street"
+        class="btn btn-contorno btn-mini"
+        data-i18n="sel.street"
+      >
+        Rua
       </button>
-      <button type="button" id="btn-sel-clear" class="btn btn-contorno btn-mini">Done</button>
+      <button
+        type="button"
+        id="btn-sel-free"
+        class="btn btn-contorno btn-mini"
+        data-i18n="sel.free"
+      >
+        Livre
+      </button>
+      <button
+        type="button"
+        id="btn-sel-pause"
+        class="btn btn-contorno btn-mini"
+        data-i18n="sel.pause"
+      >
+        Pausa
+      </button>
+      <button
+        type="button"
+        id="btn-sel-reverse"
+        class="btn btn-contorno btn-mini"
+        data-i18n="sel.reverse"
+      >
+        Inverter
+      </button>
+      <button
+        type="button"
+        id="btn-sel-delete"
+        class="btn btn-perigo-sutil btn-mini"
+        data-i18n="sel.delete"
+      >
+        Excluir
+      </button>
+      <button
+        type="button"
+        id="btn-sel-clear"
+        class="btn btn-contorno btn-mini"
+        data-i18n="sel.done"
+      >
+        Concluir
+      </button>
     </div>
 
     <div
@@ -1352,8 +1483,9 @@
         class="btn-vis-pilha ativo"
         data-vis="imagem"
         aria-pressed="true"
-        title="Show/hide Image (Q · Shift+Q solo)"
-        aria-label="Show or hide Image"
+        data-i18n-title="title.vis_img"
+        title="Mostrar/ocultar Imagem (Q · Shift+Q só ela)"
+        aria-label="Mostrar ou ocultar Imagem"
       >
         <svg
           class="icone"
@@ -1376,8 +1508,9 @@
         class="btn-vis-pilha ativo"
         data-vis="desenho"
         aria-pressed="true"
-        title="Show/hide Drawing (W · Shift+W solo)"
-        aria-label="Show or hide Drawing"
+        data-i18n-title="title.vis_draw"
+        title="Mostrar/ocultar Desenho (W · Shift+W só ele)"
+        aria-label="Mostrar ou ocultar Desenho"
       >
         <svg
           class="icone"
@@ -1398,8 +1531,9 @@
         class="btn-vis-pilha ativo"
         data-vis="rota"
         aria-pressed="true"
-        title="Show/hide Route (E · Shift+E solo)"
-        aria-label="Show or hide Route"
+        data-i18n-title="title.vis_route"
+        title="Mostrar/ocultar Rota (E · Shift+E só ela)"
+        aria-label="Mostrar ou ocultar Rota"
       >
         <svg
           class="icone"
@@ -1431,7 +1565,9 @@
     >
       <div class="modal-settings">
         <div class="menu-exportar__cabecalho">
-          <h2 id="titulo-modal-settings" class="painel-titulo">Settings</h2>
+          <h2 id="titulo-modal-settings" class="painel-titulo" data-i18n="settings.title">
+            Configurações
+          </h2>
           <button
             type="button"
             id="btn-fechar-settings"
@@ -1460,63 +1596,74 @@
           type="search"
           id="input-search-settings"
           class="settings-search"
-          placeholder="Search settings…"
+          data-i18n-placeholder="settings.search_placeholder"
+          placeholder="Buscar configurações…"
           autocomplete="off"
         />
-        <p id="settings-search-empty" class="cue-vazio" hidden>No matching settings found.</p>
+        <p id="settings-search-empty" class="cue-vazio" data-i18n="settings.search_empty" hidden>
+          Nenhuma configuração encontrada.
+        </p>
 
         <div class="settings-body">
-          <h3 class="settings-group-heading">Route preferences</h3>
+          <h3 class="settings-group-heading" data-i18n="settings.group_route">
+            Preferências de rota
+          </h3>
           <div class="settings-row">
             <div class="settings-row__topo">
-              <label for="set-follow-lines">Follow your lines</label>
-              <span id="set-follow-label" class="painel-etiqueta">Balanced</span>
+              <label for="set-follow-lines" data-i18n="settings.follow_label"
+                >Seguir seu desenho</label
+              >
+              <span id="set-follow-label" class="painel-etiqueta">Equilíbrio</span>
             </div>
             <input type="range" id="set-follow-lines" min="1" max="3" step="1" value="2" />
             <p id="set-follow-desc" class="settings-desc">
-              Balances clean streets with staying close to your drawn shape.
+              Equilibra boas vias com fidelidade ao formato desenhado.
             </p>
           </div>
 
-          <h3 class="settings-group-heading">Your route</h3>
+          <h3 class="settings-group-heading" data-i18n="settings.group_stats">Sua rota</h3>
           <div class="settings-row">
-            <span class="settings-row__titulo">Visible stats</span>
+            <span class="settings-row__titulo" data-i18n="settings.visible_stats"
+              >Métricas visíveis</span
+            >
             <div class="settings-checks-grid">
               <label class="campo-check">
                 <input type="checkbox" id="set-stat-distance" checked />
-                <span>Distance</span>
+                <span data-i18n="route.distance">Distância</span>
               </label>
               <label class="campo-check">
                 <input type="checkbox" id="set-stat-time" checked />
-                <span>Est. time</span>
+                <span data-i18n="route.time">Tempo est.</span>
               </label>
               <label class="campo-check">
                 <input type="checkbox" id="set-stat-turns" checked />
-                <span>Turns</span>
+                <span data-i18n="route.turns">Curvas</span>
               </label>
               <label class="campo-check">
                 <input type="checkbox" id="set-stat-overlap" checked />
-                <span>Overlap</span>
+                <span data-i18n="route.overlap">Sobreposição</span>
               </label>
               <label class="campo-check">
                 <input type="checkbox" id="set-stat-diameter" />
-                <span>Diameter</span>
+                <span data-i18n="route.diameter">Diâmetro</span>
               </label>
               <label class="campo-check">
                 <input type="checkbox" id="set-stat-climbing" />
-                <span>Climbing (D+)</span>
+                <span data-i18n="route.climbing">Subida (D+)</span>
               </label>
             </div>
           </div>
           <div class="settings-row settings-row--inline">
-            <label for="set-cruising-speed">Cruising speed (Cycling)</label>
+            <label for="set-cruising-speed" data-i18n="settings.speed"
+              >Velocidade média (Ciclismo)</label
+            >
             <span class="settings-num-wrap">
               <input type="number" id="set-cruising-speed" min="5" max="60" step="0.5" value="18" />
               <span id="set-speed-unit">km/h</span>
             </span>
           </div>
           <div class="settings-row settings-row--inline">
-            <label for="set-walking-pace">Walking pace</label>
+            <label for="set-walking-pace" data-i18n="settings.pace">Ritmo de caminhada</label>
             <span class="settings-num-wrap">
               <input type="number" id="set-walking-pace" min="3" max="20" step="0.5" value="6.5" />
               <span id="set-pace-unit">min/km</span>
@@ -1524,26 +1671,37 @@
           </div>
           <label class="settings-row campo-check" for="set-route-arrows">
             <input type="checkbox" id="set-route-arrows" checked />
-            <span>Route arrows showing direction along the path</span>
+            <span data-i18n="settings.arrows">Setas mostrando o sentido da rota</span>
           </label>
           <label class="settings-row campo-check" for="set-overlap-orange">
             <input type="checkbox" id="set-overlap-orange" checked />
-            <span>Highlight repeated road segments in orange</span>
+            <span data-i18n="settings.overlap_orange">Destacar trechos repetidos em laranja</span>
           </label>
 
-          <h3 class="settings-group-heading">Drawing &amp; Spots</h3>
+          <h3 class="settings-group-heading" data-i18n="settings.group_drawing">Desenho e Spots</h3>
           <label class="settings-row campo-check" for="set-spots-auto-open">
             <input type="checkbox" id="set-spots-auto-open" checked />
-            <span>Open Spots automatically after drawing or new image</span>
+            <span data-i18n="settings.auto_open"
+              >Abrir Spots automaticamente ao desenhar ou importar</span
+            >
           </label>
           <label class="settings-row campo-check" for="set-spots-auto-update">
             <input type="checkbox" id="set-spots-auto-update" />
-            <span>Re-search Spots automatically when map moves</span>
+            <span data-i18n="settings.auto_update"
+              >Rebuscar Spots automaticamente ao mover o mapa</span
+            >
           </label>
 
-          <h3 class="settings-group-heading">Units &amp; directions</h3>
+          <h3 class="settings-group-heading" data-i18n="settings.group_units">Unidades e idioma</h3>
           <div class="settings-row settings-row--inline">
-            <span>Distance units</span>
+            <label for="set-language" data-i18n="settings.language">Idioma da interface</label>
+            <select id="set-language" class="settings-select">
+              <option value="pt-BR">Português (Brasil)</option>
+              <option value="en">English (US)</option>
+            </select>
+          </div>
+          <div class="settings-row settings-row--inline">
+            <span data-i18n="settings.units">Unidades de distância</span>
             <span class="settings-radios">
               <label class="campo-check">
                 <input type="radio" name="set-units" value="km" checked />
@@ -1556,117 +1714,160 @@
             </span>
           </div>
           <div class="settings-row settings-row--inline">
-            <span>Directions wording</span>
+            <span data-i18n="settings.wording">Estilo das instruções</span>
             <span class="settings-radios">
               <label class="campo-check">
                 <input type="radio" name="set-wording" value="verbose" checked />
-                <span>Verbose</span>
+                <span data-i18n="settings.verbose">Completo</span>
               </label>
               <label class="campo-check">
                 <input type="radio" name="set-wording" value="brief" />
-                <span>Brief</span>
+                <span data-i18n="settings.brief">Curto</span>
               </label>
               <label class="campo-check">
                 <input type="radio" name="set-wording" value="terse" />
-                <span>Terse</span>
+                <span data-i18n="settings.terse">Direto</span>
               </label>
             </span>
           </div>
           <label class="settings-row campo-check" for="set-mark-revisits">
             <input type="checkbox" id="set-mark-revisits" checked />
-            <span>Mark repeated turns with pass count (e.g. 2 of 3)</span>
+            <span data-i18n="settings.revisits"
+              >Marcar curvas repetidas com contagem (ex.: 2 de 3)</span
+            >
           </label>
 
           <details class="settings-advanced">
-            <summary>Colors &amp; map display</summary>
+            <summary data-i18n="settings.advanced_colors">Cores e exibição do mapa</summary>
             <div class="settings-row settings-color-row">
-              <label for="set-color-route">Route</label>
+              <label for="set-color-route" data-i18n="settings.color_route">Rota</label>
               <span class="settings-color-ctrl">
                 <input type="color" id="set-color-route" value="#e53935" />
-                <button type="button" class="btn btn-texto btn-mini" data-reset-color="route">
-                  Reset
+                <button
+                  type="button"
+                  class="btn btn-texto btn-mini"
+                  data-reset-color="route"
+                  data-i18n="settings.reset_one"
+                >
+                  Resetar
                 </button>
               </span>
             </div>
             <div class="settings-row settings-color-row">
-              <label for="set-color-drawing">Drawing mold</label>
+              <label for="set-color-drawing" data-i18n="settings.color_drawing"
+                >Molde do desenho</label
+              >
               <span class="settings-color-ctrl">
                 <input type="color" id="set-color-drawing" value="#0f766e" />
-                <button type="button" class="btn btn-texto btn-mini" data-reset-color="drawing">
-                  Reset
+                <button
+                  type="button"
+                  class="btn btn-texto btn-mini"
+                  data-reset-color="drawing"
+                  data-i18n="settings.reset_one"
+                >
+                  Resetar
                 </button>
               </span>
             </div>
             <div class="settings-row settings-color-row">
               <label for="set-image-tint-enabled">
                 <input type="checkbox" id="set-image-tint-enabled" />
-                <span>Tint image</span>
+                <span data-i18n="settings.color_image">Tingir imagem</span>
               </label>
               <span class="settings-color-ctrl">
                 <input type="color" id="set-color-image" value="#000000" />
-                <button type="button" class="btn btn-texto btn-mini" data-reset-color="image">
-                  Reset
+                <button
+                  type="button"
+                  class="btn btn-texto btn-mini"
+                  data-reset-color="image"
+                  data-i18n="settings.reset_one"
+                >
+                  Resetar
                 </button>
               </span>
             </div>
             <div class="settings-row settings-color-row">
-              <label for="set-color-coverage">Coverage</label>
+              <label for="set-color-coverage" data-i18n="settings.color_coverage">Cobertura</label>
               <span class="settings-color-ctrl">
                 <input type="color" id="set-color-coverage" value="#3caa3c" />
-                <button type="button" class="btn btn-texto btn-mini" data-reset-color="coverage">
-                  Reset
+                <button
+                  type="button"
+                  class="btn btn-texto btn-mini"
+                  data-reset-color="coverage"
+                  data-i18n="settings.reset_one"
+                >
+                  Resetar
                 </button>
               </span>
             </div>
             <div class="settings-row settings-color-row">
-              <label for="set-color-roads">Roads</label>
+              <label for="set-color-roads" data-i18n="settings.color_roads">Ruas</label>
               <span class="settings-color-ctrl">
                 <input type="color" id="set-color-roads" value="#0f766e" />
-                <button type="button" class="btn btn-texto btn-mini" data-reset-color="roads">
-                  Reset
+                <button
+                  type="button"
+                  class="btn btn-texto btn-mini"
+                  data-reset-color="roads"
+                  data-i18n="settings.reset_one"
+                >
+                  Resetar
                 </button>
               </span>
             </div>
             <div class="settings-row settings-color-row">
-              <label for="set-color-barriers">Barriers</label>
+              <label for="set-color-barriers" data-i18n="settings.color_barriers">Barreiras</label>
               <span class="settings-color-ctrl">
                 <input type="color" id="set-color-barriers" value="#7c3aed" />
-                <button type="button" class="btn btn-texto btn-mini" data-reset-color="barriers">
-                  Reset
+                <button
+                  type="button"
+                  class="btn btn-texto btn-mini"
+                  data-reset-color="barriers"
+                  data-i18n="settings.reset_one"
+                >
+                  Resetar
                 </button>
               </span>
             </div>
             <label class="settings-row campo-check" for="set-scale-bar">
               <input type="checkbox" id="set-scale-bar" checked />
-              <span>Show scale bar</span>
+              <span data-i18n="settings.scale_bar">Mostrar barra de escala</span>
             </label>
             <label class="settings-row campo-check" for="set-coord-display">
               <input type="checkbox" id="set-coord-display" />
-              <span>Show cursor coordinates (lat, lng)</span>
+              <span data-i18n="settings.coords">Mostrar coordenadas do cursor (lat, lng)</span>
             </label>
           </details>
 
-          <h3 class="settings-group-heading">Start over</h3>
+          <h3 class="settings-group-heading" data-i18n="settings.group_reset">Recomeçar</h3>
           <div class="settings-row">
-            <button type="button" id="btn-settings-reset" class="btn btn-perigo-sutil btn-mini">
-              Reset settings…
+            <button
+              type="button"
+              id="btn-settings-reset"
+              class="btn btn-perigo-sutil btn-mini"
+              data-i18n="settings.reset_all"
+            >
+              Restaurar configurações…
             </button>
-            <p class="settings-desc">Restores default preferences without erasing your route.</p>
+            <p class="settings-desc" data-i18n="settings.reset_desc">
+              Volta às preferências padrão sem apagar sua rota.
+            </p>
             <div id="settings-reset-confirm" class="settings-reset-confirm" hidden>
-              <span>Restore all defaults?</span>
+              <span data-i18n="settings.reset_confirm">Restaurar todos os padrões?</span>
               <button
                 type="button"
                 id="btn-settings-reset-cancel"
                 class="btn btn-contorno btn-mini"
+                data-i18n="settings.cancel"
               >
-                Cancel
+                Cancelar
               </button>
               <button
                 type="button"
                 id="btn-settings-reset-confirm"
                 class="btn btn-perigo-sutil btn-mini"
+                data-i18n="settings.reset_one"
               >
-                Reset
+                Resetar
               </button>
             </div>
           </div>
@@ -1678,6 +1879,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=17"></script>
+    <script type="module" src="js/main.js?v=18"></script>
   </body>
 </html>

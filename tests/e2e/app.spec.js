@@ -286,7 +286,7 @@ test('Clear All exibe toast com botão Undo que restaura o desenho', async ({ pa
   await page.locator('#btn-limpar').click();
   await expect(page.locator('#contador-pontos')).toHaveText('0');
 
-  const btnUndo = page.locator('.toast__acao', { hasText: 'Undo' });
+  const btnUndo = page.locator('.toast__acao', { hasText: 'Desfazer' });
   await expect(btnUndo).toBeVisible();
   await btnUndo.click();
 
@@ -362,17 +362,32 @@ test('layout desktop (1280×800) e mobile (390×844) sem colisões nem barras co
   expect(mob.overflowX).toBeLessThanOrEqual(2);
 });
 
-test('omnibox Search, Show/Hide fixos e modal Settings pesquisável funcionam', async ({ page }) => {
+test('omnibox Search, Show/Hide fixos, bandeira de idioma e modal Settings pesquisável funcionam', async ({
+  page,
+}) => {
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
   await page.locator('#input-endereco').click();
-  await expect(page.locator('#sugestoes-endereco')).toContainText('Try one of these');
-  await expect(page.locator('#sugestoes-endereco')).toContainText('My location');
+  await expect(page.locator('#sugestoes-endereco')).toContainText('Experimente uma destas');
+  await expect(page.locator('#sugestoes-endereco')).toContainText('Minha localização');
   await page.keyboard.press('Escape');
 
   await page.locator('[data-vis="rota"]').click();
   await expect(page.locator('[data-vis="rota"]')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('#toast-camada')).toContainText('Route hidden');
+  await expect(page.locator('#toast-camada')).toContainText('Rota oculta');
   await page.keyboard.press('e');
   await expect(page.locator('[data-vis="rota"]')).toHaveAttribute('aria-pressed', 'true');
+
+  // Troca de idioma via botão circular da bandeira (pt-BR -> en -> pt-BR)
+  await page.locator('#btn-idioma').click();
+  await expect(page.locator('#popover-idioma')).toBeVisible();
+  await page.locator('#popover-idioma [data-lang="en"]').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('#painel-rota .painel-titulo')).toHaveText('Route');
+
+  await page.locator('#btn-idioma').click();
+  await page.locator('#popover-idioma [data-lang="pt-BR"]').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
+  await expect(page.locator('#painel-rota .painel-titulo')).toHaveText('Rota');
 
   await page.keyboard.press(',');
   await expect(page.locator('#modal-settings')).toBeVisible();

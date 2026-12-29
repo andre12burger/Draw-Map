@@ -12,6 +12,7 @@ import {
 } from '../../public/js/core/settings.js';
 import { decodificarPixelTerrarium, latLngParaTilePixel } from '../../public/js/core/elevation.js';
 import { calcularMetricasRota } from '../../public/js/core/metrics.js';
+import { aplicarI18n, criarSvgBandeira, setIdioma, t } from '../../public/js/core/i18n.js';
 import { criarFormaTexto } from '../../public/js/core/text-shape.js';
 
 describe('core/settings', () => {
@@ -35,10 +36,13 @@ describe('core/settings', () => {
     expect(s.colors.route).toBe('#ff5500');
     expect(s.colors.drawing).toBe('#0f766e');
     expect(s.statsVisible.diameter).toBe(true);
+    expect(descreverFollowLines(3)).toContain('Segue o desenho');
+    atualizarSettings({ language: 'en' });
     expect(descreverFollowLines(3)).toContain('tightly');
 
     resetarSettings();
     expect(getSettings().units).toBe('km');
+    expect(getSettings().language).toBe('pt-BR');
   });
 
   it('formata unidades km/mi, elevação e rumo cardinal', () => {
@@ -88,5 +92,28 @@ describe('core/metrics & text-shape', () => {
     expect(def.aspectRatio).toBeGreaterThan(2);
     // Verifica que o número de pontos permanece enxuto sem pares extras de y=1 forçados para V
     expect(def.points.length).toBeLessThan(35);
+  });
+});
+
+describe('core/i18n', () => {
+  it('usa pt-BR por padrão, alterna para en e gera bandeiras SVG circulares', () => {
+    setIdioma('pt-BR');
+    expect(t('route.title')).toBe('Rota');
+    expect(t('omni.icons_of', { q: 'heart' })).toBe('Ícones de "heart"');
+    const br = criarSvgBandeira('pt-BR');
+    expect(br.tagName.toLowerCase()).toBe('svg');
+    expect(br.innerHTML).toContain('#009b3a');
+
+    setIdioma('en');
+    expect(t('route.title')).toBe('Route');
+    const us = criarSvgBandeira('en');
+    expect(us.innerHTML).toContain('#b22234');
+
+    document.body.innerHTML = '<h2 data-i18n="route.title"></h2><button id="btn-idioma"></button>';
+    aplicarI18n(document);
+    expect(document.documentElement.lang).toBe('en');
+    expect(document.querySelector('h2').textContent).toBe('Route');
+    expect(document.getElementById('btn-idioma').title).toBe('English (US)');
+    setIdioma('pt-BR');
   });
 });

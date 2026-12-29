@@ -4,6 +4,8 @@
  * e reativas. Nenhuma opção armazena Undo nem dados sensíveis.
  */
 
+import { IDIOMA_PADRAO, normalizarIdioma, setIdioma, t } from './i18n.js';
+
 const CHAVE_STORAGE = 'draw-map-settings-v1';
 
 export const CORES_PADRAO = Object.freeze({
@@ -16,6 +18,7 @@ export const CORES_PADRAO = Object.freeze({
 });
 
 export const SETTINGS_PADRAO = Object.freeze({
+  language: IDIOMA_PADRAO,
   followLines: 2, // 1 = Comfort, 2 = Balanced, 3 = Match
   units: 'km', // 'km' | 'mi'
   cruisingSpeedKmh: 18,
@@ -37,12 +40,6 @@ export const SETTINGS_PADRAO = Object.freeze({
     climbing: false,
   }),
   colors: CORES_PADRAO,
-});
-
-const DESCRICOES_FOLLOW = Object.freeze({
-  1: 'Prefers quieter, smoother paths even when they detour from your sketch.',
-  2: 'Balances clean streets with staying close to your drawn shape.',
-  3: 'Follows your drawing as tightly as streets allow, accepting tighter turns.',
 });
 
 const ouvintes = new Set();
@@ -71,6 +68,7 @@ function limitarNumero(valor, min, max, fallback) {
 function mesclar(parcial) {
   const base = clonarPadrao();
   if (!parcial || typeof parcial !== 'object') return base;
+  base.language = normalizarIdioma(parcial.language);
   const follow = Math.round(limitarNumero(parcial.followLines, 1, 3, base.followLines));
   base.followLines = follow;
   base.units = parcial.units === 'mi' ? 'mi' : 'km';
@@ -123,6 +121,7 @@ export function inicializarSettings() {
   } catch {
     atual = clonarPadrao();
   }
+  setIdioma(atual.language);
   return getSettings();
 }
 
@@ -148,6 +147,7 @@ export function atualizarSettings(parcial) {
     },
   };
   atual = mesclar(combinado);
+  setIdioma(atual.language);
   persistir();
   notificar();
   return getSettings();
@@ -155,6 +155,7 @@ export function atualizarSettings(parcial) {
 
 export function resetarSettings() {
   atual = clonarPadrao();
+  setIdioma(atual.language);
   persistir();
   notificar();
   return getSettings();
@@ -168,7 +169,7 @@ export function inscreverSettings(fn) {
 
 export function descreverFollowLines(nivel) {
   const n = Math.round(limitarNumero(nivel, 1, 3, 2));
-  return DESCRICOES_FOLLOW[n] || DESCRICOES_FOLLOW[2];
+  return t(`follow.desc${n}`);
 }
 
 export function formatarDistanciaUnidade(km, units = atual.units, casas = 2) {

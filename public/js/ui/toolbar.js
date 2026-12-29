@@ -13,6 +13,7 @@ import { getMap } from '../map/map.js';
 import { cancelarLapis, sincronizarArrasto } from '../map/pencil.js';
 import { limparPrevia } from '../map/preview.js';
 import { ehCampoEditavel } from '../core/utils.js';
+import { t } from '../core/i18n.js';
 import { definirPerfilRotaApi } from '../services/api.js';
 import {
   abrirEstudioForma,
@@ -22,11 +23,11 @@ import {
 
 const FERRAMENTAS = new Set(['rua', 'livre', 'lapis', 'forma']);
 const PERFIS = new Set(['bike', 'foot', 'free', 'pause']);
-const ROTULOS_PERFIL = Object.freeze({
-  bike: 'Cycling',
-  foot: 'Walking',
-  free: 'Free',
-  pause: 'Pause',
+const CHAVES_PERFIL = Object.freeze({
+  bike: 'dock.cycling',
+  foot: 'dock.walking',
+  free: 'dock.free',
+  pause: 'dock.pause',
 });
 
 let inicializado = false;
@@ -48,7 +49,11 @@ function aplicarDom(estado) {
   });
 
   const rotulo = document.getElementById('painel-perfil-rotulo');
-  if (rotulo) rotulo.textContent = ROTULOS_PERFIL[estado.perfilUi] ?? 'Walking';
+  if (rotulo) {
+    const chave = CHAVES_PERFIL[estado.perfilUi] ?? 'dock.walking';
+    rotulo.dataset.i18n = chave;
+    rotulo.textContent = t(chave);
+  }
   definirPerfilRotaApi(estado.perfilRota);
 
   const container = getMap().getContainer();

@@ -5,6 +5,7 @@
  */
 
 import { calcularMetricasRota } from '../core/metrics.js';
+import { t } from '../core/i18n.js';
 import { formatarDistanciaUnidade, formatarElevacao, getSettings } from '../core/settings.js';
 
 let elevacaoTerrariumM = null;
@@ -23,13 +24,13 @@ function elemento(id) {
 
 function formatarCueTexto(curva, wording, markRevisits) {
   const ang = curva.angulo;
-  const repetida =
+  const rep =
     markRevisits && curva.totalPassagens > 1
-      ? ` (${curva.passagemNumero} of ${curva.totalPassagens})`
+      ? t('cue.pass_suffix', { n: curva.passagemNumero, total: curva.totalPassagens })
       : '';
-  if (wording === 'terse') return `${ang}°${repetida}`;
-  if (wording === 'brief') return `Turn ${ang}°${repetida}`;
-  return `Turn ${ang}° on street${repetida}`;
+  if (wording === 'terse') return t('cue.turn_terse', { ang, rep });
+  if (wording === 'brief') return t('cue.turn_brief', { ang, rep });
+  return t('cue.turn_verbose', { ang, rep });
 }
 
 /**
@@ -88,7 +89,7 @@ export function atualizarEstatisticas({
       if (m.indicesCurvas.length === 0) {
         const vazio = document.createElement('li');
         vazio.className = 'cue-vazio';
-        vazio.textContent = 'No turns yet. Draw a route to see cues.';
+        vazio.textContent = t('route.cues_empty');
         listaCues.replaceChildren(vazio);
       } else {
         const fragmento = document.createDocumentFragment();
@@ -149,12 +150,12 @@ export function atualizarBannerFantasma(metricas) {
   banner.hidden = false;
 
   if (metricas.calculando) {
-    valor.textContent = 'Calculating…';
+    valor.textContent = t('banner.calculating');
     return;
   }
 
   if (metricas.distanciaRealKm !== null && Number.isFinite(metricas.distanciaRealKm)) {
-    const sufixo = metricas.falhou ? ' (partial)' : '';
+    const sufixo = metricas.falhou ? t('banner.partial') : '';
     const minTexto = metricas.tempoRealMin ? ` · ~${metricas.tempoRealMin} min` : '';
     valor.textContent = `~${formatarDistanciaUnidade(metricas.distanciaRealKm, getSettings().units, 2)}${minTexto}${sufixo}`;
     if (tempo && metricas.tempoRealMin) {
@@ -163,7 +164,7 @@ export function atualizarBannerFantasma(metricas) {
     return;
   }
 
-  valor.textContent = 'Unavailable';
+  valor.textContent = t('banner.unavailable');
 }
 
 /**

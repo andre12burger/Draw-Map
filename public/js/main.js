@@ -86,6 +86,7 @@ import { baixarPNG } from './export/png.js';
 import { extrairContornoBinario } from './core/image-tracer.js';
 import { importarFormaSvg } from './core/svg-parser.js';
 import { definirPerfilRotaApi, inscreverContadorRequisicoes } from './services/api.js';
+import { IDIOMAS, aplicarI18n, criarSvgBandeira, t } from './core/i18n.js';
 import { calcularGanhoElevacaoTerrarium } from './core/elevation.js';
 import {
   atualizarSettings,
@@ -165,19 +166,19 @@ mapa.on('contextmenu', (evento) => {
 
   abrirMenuContexto(x, y, [
     {
-      rotulo: 'Add point here',
+      rotulo: t('ctx.add_point'),
       acao: () => enfileirarPonto(latlng, false, { modoTraco: 'rua' }),
     },
     {
-      rotulo: 'Add straight point (Free)',
+      rotulo: t('ctx.add_free'),
       acao: () => enfileirarPonto(latlng, true, { modoTraco: 'livre' }),
     },
     {
-      rotulo: 'Add pause jump',
+      rotulo: t('ctx.add_pause'),
       acao: () => enfileirarPonto(latlng, true, { modoTraco: 'pausa' }),
     },
     {
-      rotulo: `Copy ${coordsTexto}`,
+      rotulo: t('ctx.copy', { coords: coordsTexto }),
       acao: async () => {
         try {
           await navigator.clipboard?.writeText(coordsTexto);
@@ -188,7 +189,7 @@ mapa.on('contextmenu', (evento) => {
       },
     },
     {
-      rotulo: 'Open in OpenStreetMap',
+      rotulo: t('ctx.osm'),
       acao: () => {
         window.open(
           `https://www.openstreetmap.org/#map=17/${latlng.lat.toFixed(6)}/${latlng.lng.toFixed(6)}`,
@@ -198,7 +199,7 @@ mapa.on('contextmenu', (evento) => {
       },
     },
     {
-      rotulo: 'Open in Google Street View',
+      rotulo: t('ctx.streetview'),
       acao: () => {
         window.open(
           `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${latlng.lat.toFixed(6)},${latlng.lng.toFixed(6)}`,
@@ -331,24 +332,24 @@ mapa.on('click', async (evento) => {
 
 document.getElementById('btn-limpar')?.addEventListener('click', () => {
   if (limparTudo()) {
-    mostrarToast('Drawing cleared.', {
+    mostrarToast(t('toast.cleared'), {
       tipo: 'info',
       duracao: 6000,
       acao: {
-        rotulo: 'Undo',
+        rotulo: t('toast.undo'),
         onClick: () => {
           if (estaOcupado()) {
             mostrarToast('Wait for the current calculation before undoing.', { tipo: 'aviso' });
             return;
           }
           if (desfazer()) {
-            mostrarToast('Drawing restored.', { tipo: 'sucesso', duracao: 1800 });
+            mostrarToast(t('toast.restored'), { tipo: 'sucesso', duracao: 1800 });
           }
         },
       },
     });
   } else if (!estaOcupado()) {
-    mostrarToast('Nothing to clear.', { tipo: 'aviso', duracao: 2000 });
+    mostrarToast(t('toast.nothing_clear'), { tipo: 'aviso', duracao: 2000 });
   }
 });
 
@@ -382,7 +383,7 @@ document.getElementById('btn-desfazer')?.addEventListener('click', () => {
     return;
   }
   const restaurado = desfazer();
-  mostrarToast(restaurado ? 'Last step undone.' : 'Nothing to undo.', {
+  mostrarToast(restaurado ? t('toast.undone') : t('toast.nothing_undo'), {
     tipo: restaurado ? 'sucesso' : 'aviso',
     duracao: 1800,
   });
@@ -394,7 +395,7 @@ document.getElementById('btn-refazer')?.addEventListener('click', () => {
     return;
   }
   const refeito = refazer();
-  mostrarToast(refeito ? 'Step redone.' : 'Nothing to redo.', {
+  mostrarToast(refeito ? t('toast.redone') : t('toast.nothing_redo'), {
     tipo: refeito ? 'sucesso' : 'aviso',
     duracao: 1800,
   });
@@ -417,20 +418,18 @@ window.addEventListener('keydown', (evento) => {
 
   if (ctrlRedo) {
     const refeito = refazer();
-    if (refeito) {
-      mostrarToast('Passo refeito.', { tipo: 'sucesso', duracao: 2000 });
-    } else {
-      mostrarToast('Nada para refazer.', { tipo: 'aviso', duracao: 2000 });
-    }
+    mostrarToast(refeito ? t('toast.redone') : t('toast.nothing_redo'), {
+      tipo: refeito ? 'sucesso' : 'aviso',
+      duracao: 2000,
+    });
     return;
   }
 
   const restaurado = desfazer();
-  if (restaurado) {
-    mostrarToast('Último passo desfeito.', { tipo: 'sucesso', duracao: 2000 });
-  } else {
-    mostrarToast('Nada para desfazer.', { tipo: 'aviso', duracao: 2000 });
-  }
+  mostrarToast(restaurado ? t('toast.undone') : t('toast.nothing_undo'), {
+    tipo: restaurado ? 'sucesso' : 'aviso',
+    duracao: 2000,
+  });
 });
 
 inicializarEstudioForma({ aoSairDoModo: () => definirFerramenta('rua') });
@@ -448,10 +447,10 @@ inicializarDiscoveryModal({
 });
 function irParaMinhaLocalizacao() {
   if (!navigator.geolocation) {
-    mostrarToast('Geolocation is unavailable in this browser.', { tipo: 'aviso' });
+    mostrarToast(t('toast.loc_unavail'), { tipo: 'aviso' });
     return;
   }
-  mostrarToast('Finding your location…', { tipo: 'info', duracao: 1800 });
+  mostrarToast(t('toast.locating'), { tipo: 'info', duracao: 1800 });
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       const { latitude, longitude } = pos.coords;
@@ -461,7 +460,7 @@ function irParaMinhaLocalizacao() {
       });
     },
     () => {
-      mostrarToast('Location permission denied or unavailable.', { tipo: 'aviso' });
+      mostrarToast(t('toast.loc_denied'), { tipo: 'aviso' });
     },
     { enableHighAccuracy: true, timeout: 8_000, maximumAge: 60_000 },
   );
@@ -500,7 +499,7 @@ const btnToggleFantasma = document.getElementById('btn-toggle-fantasma');
 
 btnToggleFantasma?.addEventListener('click', () => {
   const visivel = alternarVisibilidadeFantasma();
-  btnToggleFantasma.textContent = visivel ? 'Hide' : 'Show';
+  btnToggleFantasma.textContent = visivel ? t('route.hide') : t('route.show');
   btnToggleFantasma.setAttribute('aria-pressed', String(visivel));
   agendarRotaFantasma(getEstado(), { imediato: true });
 });
@@ -630,9 +629,9 @@ const toastCamada = document.getElementById('toast-camada');
 let timerToastCamada = null;
 
 const NOMES_CAMADA = Object.freeze({
-  imagem: { label: 'Image', key: 'Q' },
-  desenho: { label: 'Drawing', key: 'W' },
-  rota: { label: 'Route', key: 'E' },
+  imagem: { key: 'Q' },
+  desenho: { key: 'W' },
+  rota: { key: 'E' },
 });
 
 function sincronizarBotaoCamada(chave) {
@@ -662,7 +661,7 @@ function definirVisibilidade(chave, visivel, { silenciarAviso = false } = {}) {
   if (!silenciarAviso) {
     const meta = NOMES_CAMADA[chave];
     if (!visibilidade[chave]) {
-      mostrarAvisoCamada(`${meta.label} hidden — click icon or press ${meta.key} to show.`);
+      mostrarAvisoCamada(t('layer.hidden_toast', { label: t(`layer.${chave}`), key: meta.key }));
     } else if (toastCamada && !toastCamada.hidden) {
       toastCamada.hidden = true;
     }
@@ -679,15 +678,13 @@ function isolarVisibilidade(chave) {
   if (soEla) {
     for (const k of Object.keys(visibilidade))
       definirVisibilidade(k, true, { silenciarAviso: true });
-    mostrarAvisoCamada('All overlays shown.');
+    mostrarAvisoCamada(t('layer.all_shown'));
     return;
   }
   for (const k of Object.keys(visibilidade)) {
     definirVisibilidade(k, k === chave, { silenciarAviso: true });
   }
-  mostrarAvisoCamada(
-    `Showing only ${NOMES_CAMADA[chave].label} (Shift+${NOMES_CAMADA[chave].key} restores all).`,
-  );
+  mostrarAvisoCamada(t('layer.solo', { label: t(`layer.${chave}`), key: NOMES_CAMADA[chave].key }));
 }
 
 function centralizarNaRota() {
@@ -737,8 +734,65 @@ mapa.on('mousemove', (evento) => {
   coordCursor.textContent = `${evento.latlng.lat.toFixed(5)}, ${evento.latlng.lng.toFixed(5)}`;
 });
 
+// Circular flag language switcher (top-right bar)
+const btnIdioma = document.getElementById('btn-idioma');
+const popoverIdioma = document.getElementById('popover-idioma');
+
+function renderizarMenuIdioma(codigoAtivo) {
+  if (!popoverIdioma) return;
+  const itens = IDIOMAS.map((info) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className =
+      info.code === codigoAtivo ? 'popover-idioma__item ativo' : 'popover-idioma__item';
+    btn.setAttribute('role', 'menuitemradio');
+    btn.setAttribute('aria-checked', String(info.code === codigoAtivo));
+    btn.dataset.lang = info.code;
+    const label = document.createElement('span');
+    label.textContent = info.label;
+    btn.append(criarSvgBandeira(info.code, 'bandeira-svg'), label);
+    btn.addEventListener('click', () => {
+      atualizarSettings({ language: info.code });
+      popoverIdioma.hidden = true;
+      btnIdioma?.setAttribute('aria-expanded', 'false');
+    });
+    return btn;
+  });
+  popoverIdioma.replaceChildren(...itens);
+}
+
+function definirPopoverIdioma(aberto) {
+  if (!popoverIdioma || !btnIdioma) return;
+  if (aberto) {
+    definirPopoverEstilos(false);
+    renderizarMenuIdioma(getSettings().language);
+  }
+  popoverIdioma.hidden = !aberto;
+  btnIdioma.setAttribute('aria-expanded', String(aberto));
+}
+
+btnIdioma?.addEventListener('click', (evento) => {
+  evento.stopPropagation();
+  definirPopoverIdioma(Boolean(popoverIdioma?.hidden));
+});
+
+document.addEventListener('click', (evento) => {
+  if (!popoverIdioma || popoverIdioma.hidden) return;
+  if (!popoverIdioma.contains(evento.target) && !btnIdioma?.contains(evento.target)) {
+    definirPopoverIdioma(false);
+  }
+});
+
+window.addEventListener('keydown', (evento) => {
+  if (evento.key === 'Escape' && popoverIdioma && !popoverIdioma.hidden) {
+    definirPopoverIdioma(false);
+  }
+});
+
 // Apply persisted settings reactively
 function aplicarSettings(s) {
+  aplicarI18n();
+  renderizarMenuIdioma(s.language);
   definirCoresCamadas({
     coverage: s.colors.coverage,
     roads: s.colors.roads,
@@ -768,7 +822,7 @@ window.addEventListener('keydown', (evento) => {
     evento.preventDefault();
     const prox = getSettings().units === 'km' ? 'mi' : 'km';
     atualizarSettings({ units: prox });
-    mostrarToast(`Units switched to ${prox === 'mi' ? 'miles / feet' : 'kilometers / meters'}.`, {
+    mostrarToast(t(prox === 'mi' ? 'toast.units_mi' : 'toast.units_km'), {
       tipo: 'info',
       duracao: 1800,
     });
@@ -796,18 +850,18 @@ window.addEventListener('keydown', (evento) => {
     for (const chave of Object.keys(visibilidade)) {
       definirVisibilidade(chave, !todosVisiveis, { silenciarAviso: true });
     }
-    mostrarAvisoCamada(todosVisiveis ? 'All overlays hidden.' : 'All overlays shown.');
+    mostrarAvisoCamada(t(todosVisiveis ? 'layer.all_hidden' : 'layer.all_shown'));
   } else if (k === 'a' && evento.shiftKey) {
     for (const chave of Object.keys(visibilidade)) {
       definirVisibilidade(chave, true, { silenciarAviso: true });
     }
     centralizarNaRota();
-    mostrarAvisoCamada('All overlays shown and centered.');
+    mostrarAvisoCamada(t('layer.all_centered'));
   } else if (k === '0') {
     for (const chave of Object.keys(visibilidade)) {
       definirVisibilidade(chave, false, { silenciarAviso: true });
     }
-    mostrarAvisoCamada('All overlays hidden — press A to restore.');
+    mostrarAvisoCamada(t('layer.all_hidden_hint'));
   } else if (k === 'c') {
     document.getElementById('btn-camada-cobertura')?.click();
   } else if (k === 'r') {
@@ -863,7 +917,7 @@ function atualizarResumoExport() {
   if (!exportResumo) return;
   const m = calcularMetricasRota(estado.segmentosRota, estado.perfilRota, estado.modosTraco);
   if (m.distanciaM <= 0) {
-    exportResumo.textContent = 'Draw at least 2 points to export or share your route.';
+    exportResumo.textContent = t('export.empty');
     atualizarInfoGpxWatch();
     return;
   }
@@ -1021,6 +1075,7 @@ function renderizarEstilosMapa() {
 function definirPopoverEstilos(aberto) {
   if (!popoverEstilosMapa || !btnMapaEstilos) return;
   if (aberto) {
+    definirPopoverIdioma(false);
     renderizarEstilosMapa();
   }
   popoverEstilosMapa.hidden = !aberto;
@@ -1095,26 +1150,25 @@ document.getElementById('btn-camada-barreiras')?.addEventListener('click', async
 // --- Edição avançada de rota & onboarding ------------------------------------
 
 document.getElementById('btn-inverter-rota')?.addEventListener('click', () => {
-  if (inverterRota()) mostrarToast('Sentido da rota invertido.', { tipo: 'info', duracao: 1800 });
-  else mostrarToast('Desenhe pelo menos 2 pontos para inverter.', { tipo: 'aviso' });
+  if (inverterRota()) mostrarToast(t('toast.reversed'), { tipo: 'info', duracao: 1800 });
+  else mostrarToast(t('toast.need_2_reverse'), { tipo: 'aviso' });
 });
 
 document.getElementById('btn-ida-volta')?.addEventListener('click', () => {
-  if (idaEVolta())
-    mostrarToast('Retorno adicionado (Out & back)!', { tipo: 'sucesso', duracao: 2000 });
-  else mostrarToast('Desenhe pelo menos 2 pontos para criar ida e volta.', { tipo: 'aviso' });
+  if (idaEVolta()) mostrarToast(t('toast.out_back'), { tipo: 'sucesso', duracao: 2000 });
+  else mostrarToast(t('toast.need_2_reverse'), { tipo: 'aviso' });
 });
 
 document.getElementById('btn-fechar-loop')?.addEventListener('click', async () => {
   const perfilUi = getCampo('perfilUi');
   const modoTraco = perfilUi === 'pause' ? 'pausa' : perfilUi === 'free' ? 'livre' : 'rua';
   const ok = await fecharLoop(modoTraco !== 'rua', { modoTraco });
-  if (ok) mostrarToast('Loop fechado!', { tipo: 'sucesso', duracao: 1800 });
+  if (ok) mostrarToast(t('toast.loop_closed'), { tipo: 'sucesso', duracao: 1800 });
 });
 
 document.getElementById('btn-remover-ultimo')?.addEventListener('click', () => {
-  if (removerUltimoPonto()) mostrarToast('Último ponto removido.', { tipo: 'info', duracao: 1500 });
-  else mostrarToast('Nenhum ponto para remover.', { tipo: 'aviso', duracao: 1500 });
+  if (removerUltimoPonto()) mostrarToast(t('toast.removed_last'), { tipo: 'info', duracao: 1500 });
+  else mostrarToast(t('toast.nothing_remove'), { tipo: 'aviso', duracao: 1500 });
 });
 
 // --- Modo Misto, Paint/RPP & Selection Box ----------------------------------

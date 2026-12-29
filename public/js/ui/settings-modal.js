@@ -16,6 +16,7 @@ import {
   inscreverSettings,
   resetarSettings,
 } from '../core/settings.js';
+import { t } from '../core/i18n.js';
 import { ehCampoEditavel } from '../core/utils.js';
 
 let inicializado = false;
@@ -36,9 +37,9 @@ function sincronizarInputs(modal, s) {
   if (descFollow) descFollow.textContent = descreverFollowLines(s.followLines);
   const rotuloFollow = modal.querySelector('#set-follow-label');
   if (rotuloFollow) {
-    rotuloFollow.textContent =
-      s.followLines === 1 ? 'Comfort' : s.followLines === 3 ? 'Match' : 'Balanced';
+    rotuloFollow.textContent = t(`follow.level${s.followLines}`);
   }
+  setVal('set-language', s.language);
 
   const radioUnidade = modal.querySelector(`input[name="set-units"][value="${s.units}"]`);
   if (radioUnidade) radioUnidade.checked = true;
@@ -165,6 +166,10 @@ export function inicializarSettingsModal({ aoAplicarFollow } = {}) {
 
   inputBusca?.addEventListener('input', () => {
     filtrarConfiguracoes(modal, inputBusca.value);
+  });
+
+  modal.querySelector('#set-language')?.addEventListener('change', (evento) => {
+    atualizarSettings({ language: evento.target.value });
   });
 
   modal.querySelector('#set-follow-lines')?.addEventListener('input', (evento) => {

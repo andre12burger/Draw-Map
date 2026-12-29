@@ -10,6 +10,7 @@
 import { buscarEndereco } from '../services/api.js';
 import { getMap, irPara } from '../map/map.js';
 import { haversine } from '../core/geo.js';
+import { t } from '../core/i18n.js';
 import { formatarDistanciaCurta, getSettings, rumoCardinal } from '../core/settings.js';
 import { ehCampoEditavel } from '../core/utils.js';
 import { definirStatus } from './stats.js';
@@ -238,22 +239,23 @@ export function inicializarBusca(handlers = {}) {
   }
 
   function renderizarIdeias() {
-    adicionarCabecalho('Try one of these');
+    adicionarCabecalho(t('omni.ideas'));
     const grade = document.createElement('div');
     grade.className = 'sugestao-ideias';
     for (const ideia of IDEIAS_SILHUETA) {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'idea-chip';
-      chip.append(criarSvgSilhueta(ideia.path), document.createTextNode(ideia.label));
+      const labelTrad = t(`idea.${ideia.id}`);
+      chip.append(criarSvgSilhueta(ideia.path), document.createTextNode(labelTrad));
       chip.addEventListener('click', () => {
-        registrarRecente(ideia.label);
+        registrarRecente(labelTrad);
         fechar();
         input.blur();
         if (ideia.kind === 'shape') {
           handlers.aoSelecionarShape?.(ideia.id);
         } else {
-          handlers.aoBuscarIcones?.(ideia.label.toLowerCase());
+          handlers.aoBuscarIcones?.(ideia.id);
         }
       });
       grade.appendChild(chip);
@@ -271,13 +273,13 @@ export function inicializarBusca(handlers = {}) {
     const btnClear = document.createElement('button');
     btnClear.type = 'button';
     btnClear.className = 'sugestao-secao__acao';
-    btnClear.textContent = 'Clear all';
+    btnClear.textContent = t('omni.clear_all');
     btnClear.addEventListener('click', (evento) => {
       evento.stopPropagation();
       salvarRecentes([]);
       renderizarOmnibox(input.value.trim(), []);
     });
-    adicionarCabecalho('Recent', btnClear);
+    adicionarCabecalho(t('omni.recent'), btnClear);
 
     for (const item of lista) {
       const row = document.createElement('div');
@@ -325,14 +327,18 @@ export function inicializarBusca(handlers = {}) {
     indiceAtivo = -1;
 
     if (termo.length >= MINIMO_CARACTERES) {
-      renderizarLinhaAcao(`Icons of "${termo}"`, 'M4 5h16v14H4z M4 15l4-4 4 4 3-3 5 5', () => {
-        registrarRecente(termo);
-        fechar();
-        input.blur();
-        handlers.aoBuscarIcones?.(termo);
-      });
       renderizarLinhaAcao(
-        `Lettering "${termo}"`,
+        t('omni.icons_of', { q: termo }),
+        'M4 5h16v14H4z M4 15l4-4 4 4 3-3 5 5',
+        () => {
+          registrarRecente(termo);
+          fechar();
+          input.blur();
+          handlers.aoBuscarIcones?.(termo);
+        },
+      );
+      renderizarLinhaAcao(
+        t('omni.lettering_of', { q: termo }),
         'M4 18 9 6l5 12 M6 14h6 M15 11h5 M18 11v7',
         () => {
           registrarRecente(termo);
@@ -344,7 +350,7 @@ export function inicializarBusca(handlers = {}) {
     }
 
     if (Array.isArray(lugares) && lugares.length > 0) {
-      adicionarCabecalho('Places');
+      adicionarCabecalho(t('omni.places'));
       const mapa = getMap();
       const centro = mapa?.getCenter?.() ?? null;
       const units = getSettings().units;
@@ -379,7 +385,7 @@ export function inicializarBusca(handlers = {}) {
     }
 
     renderizarLinhaAcao(
-      'My location',
+      t('omni.my_location'),
       'M3 11 21 3l-8 18-2-8-8-2z',
       () => {
         fechar();
@@ -411,7 +417,7 @@ export function inicializarBusca(handlers = {}) {
     if (navegar) {
       botao.disabled = true;
       input.disabled = true;
-      definirStatus('Searching address…', { ocupado: true });
+      definirStatus(t('status.searching'), { ocupado: true });
     }
 
     try {
@@ -420,7 +426,7 @@ export function inicializarBusca(handlers = {}) {
 
       if (!lista || lista.length === 0) {
         if (navegar) {
-          mostrarToast('Address not found. Try adding a city or search Icons/Lettering.', {
+          mostrarToast(t('toast.addr_missing'), {
             tipo: 'aviso',
           });
         }

@@ -389,6 +389,7 @@ input {
 
 /* Map Style & Layers Pill */
 .controle-camadas {
+  position: relative;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -2310,6 +2311,80 @@ input {
   justify-content: center;
   width: 30px;
   padding: 0;
+}
+
+.btn-idioma {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    transform 0.12s ease;
+}
+
+.btn-idioma:hover {
+  background: var(--surface-subtle);
+  transform: scale(1.06);
+}
+
+.bandeira-svg {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.popover-idioma {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: var(--z-popover);
+  min-width: 190px;
+  padding: 6px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.popover-idioma__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.popover-idioma__item:hover {
+  background: var(--surface-subtle);
+}
+
+.popover-idioma__item.ativo {
+  background: var(--surface-active);
+  font-weight: 600;
+}
+
+.popover-idioma__item.ativo .bandeira-svg {
+  box-shadow: 0 0 0 2px var(--ink);
 }
 
 .controle-show-hide {
