@@ -366,6 +366,7 @@ test('omnibox Search, Show/Hide fixos, bandeira de idioma e modal Settings pesqu
   page,
 }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
+  await expect(page.locator('#mapa-estilo-rotulo')).toHaveText('OSM');
   await page.locator('#input-endereco').click();
   await expect(page.locator('#sugestoes-endereco')).toContainText('Experimente uma destas');
   await expect(page.locator('#sugestoes-endereco')).toContainText('Minha localização');

@@ -45,7 +45,7 @@ const OSM_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const ESRI_ATTR = 'Tiles &copy; Esri';
 const CHAVE_FAVORITOS_MAPA = 'draw-map-map-favorites';
-const FAVORITOS_PADRAO = Object.freeze(['clean', 'osm', 'dark', 'satellite']);
+const FAVORITOS_PADRAO = Object.freeze(['osm', 'clean', 'dark', 'satellite']);
 
 export const ESTILOS_MAPA = Object.freeze({
   clean: {
@@ -205,10 +205,10 @@ export function alternarFavoritoMapa(estilo) {
 }
 
 let camadaBase = null;
-let estiloMapaAtual = 'clean';
+let estiloMapaAtual = 'osm';
 
 function criarCamadaBase(estilo) {
-  const cfg = ESTILOS_MAPA[estilo] ?? ESTILOS_MAPA.clean;
+  const cfg = ESTILOS_MAPA[estilo] ?? ESTILOS_MAPA.osm;
   if (cfg.blank) return null;
   return L.tileLayer(cfg.url, {
     maxZoom: cfg.maxZoom,

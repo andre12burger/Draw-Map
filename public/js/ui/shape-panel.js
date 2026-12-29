@@ -424,7 +424,8 @@ export function renderizarListaSpots(spots, aoSelecionar, ativoLabel = '') {
       btn.appendChild(criarMiniSvgSpot(spot.molde, spot.rota));
       const leg = document.createElement('span');
       leg.className = 'spot-card__legenda';
-      leg.textContent = `${spot.label} · ${formatarKm(spot.distanciaKm)} km`;
+      const pausaTag = spot.pausas > 0 ? ` · ${spot.pausas}P` : '';
+      leg.textContent = `${spot.label} · ${formatarKm(spot.distanciaKm)} km${pausaTag}`;
       btn.appendChild(leg);
     }
 

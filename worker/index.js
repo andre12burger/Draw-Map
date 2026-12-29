@@ -106,13 +106,262 @@ const cacheBarreiras = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 100 })
 const cacheRuas = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 60 });
 const cacheIconesBusca = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 200 });
 const cacheIconesSvg = new CacheTTL({ ttlMs: 24 * 60 * 60 * 1000, maxEntradas: 400 });
+const cacheWikiBusca = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 150 });
+const cacheWikiImg = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 120 });
 const ICONIFY_BASE = 'https://api.iconify.design';
+const OPENVERSE_API = 'https://api.openverse.org/v1/images/';
+const WIKIMEDIA_API = 'https://commons.wikimedia.org/w/api.php';
+const IMAGE_PROXY_HOSTS = new Set([
+  'api.openverse.org',
+  'upload.wikimedia.org',
+  'thumb.wikimedia.org',
+]);
 const TERRARIUM_BASE = 'https://elevation-tiles-prod.s3.us-east-1.amazonaws.com/v2/terrarium';
 const REGEX_TERRAIN_PATH = /^\/api\/terrain\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.png$/;
 const MAX_TERRAIN_ZOOM = 15;
 const MAX_TERRAIN_BYTES = 512 * 1024;
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const REGEX_ICON_ID = /^[a-z0-9-]+:[a-z0-9-]+$/;
 const MAX_SVG_BYTES = 32_768;
+const MIMES_IMAGEM = new Set(['image/svg+xml', 'image/png', 'image/jpeg', 'image/webp']);
+const DICIONARIO_PT_EN = Object.freeze({
+  abacaxi: 'pineapple',
+  abelha: 'bee',
+  abobora: 'pumpkin',
+  aguia: 'eagle',
+  amor: 'love',
+  ancora: 'anchor',
+  anel: 'ring',
+  anjo: 'angel',
+  aranha: 'spider',
+  arco: 'bow',
+  arvore: 'tree',
+  aviao: 'airplane',
+  baleia: 'whale',
+  banana: 'banana',
+  bandeira: 'flag',
+  barco: 'boat',
+  basquete: 'basketball',
+  beijo: 'kiss',
+  bicicleta: 'bicycle',
+  boca: 'lips',
+  bola: 'ball',
+  bolo: 'cake',
+  bomba: 'bomb',
+  boneco: 'snowman',
+  borboleta: 'butterfly',
+  bota: 'boot',
+  bussola: 'compass',
+  cacto: 'cactus',
+  cadeado: 'lock',
+  cachorro: 'dog',
+  cafe: 'coffee',
+  camera: 'camera',
+  caminhao: 'truck',
+  camisa: 'shirt',
+  canguru: 'kangaroo',
+  cao: 'dog',
+  caracol: 'snail',
+  carro: 'car',
+  casa: 'house',
+  castelo: 'castle',
+  cavalo: 'horse',
+  caveira: 'skull',
+  cereja: 'cherry',
+  chapeu: 'hat',
+  chave: 'key',
+  ciclista: 'cyclist',
+  circulo: 'circle',
+  cisne: 'swan',
+  cobra: 'snake',
+  coelho: 'rabbit',
+  cogumelo: 'mushroom',
+  cometa: 'comet',
+  concha: 'shell',
+  coracao: 'heart',
+  coroa: 'crown',
+  corredor: 'runner',
+  coruja: 'owl',
+  cruz: 'cross',
+  cupcake: 'cupcake',
+  dado: 'dice',
+  diamante: 'diamond',
+  dino: 'dinosaur',
+  dinossauro: 'dinosaur',
+  dragao: 'dragon',
+  elefante: 'elephant',
+  escudo: 'shield',
+  espada: 'sword',
+  estrela: 'star',
+  fantasma: 'ghost',
+  familia: 'family',
+  flamingo: 'flamingo',
+  floco: 'snowflake',
+  flor: 'flower',
+  foca: 'seal',
+  fogo: 'fire',
+  foguete: 'rocket',
+  folha: 'leaf',
+  fone: 'headphone',
+  formiga: 'ant',
+  frango: 'chicken',
+  futebol: 'soccer',
+  galinha: 'chicken',
+  galo: 'rooster',
+  gato: 'cat',
+  girafa: 'giraffe',
+  girassol: 'sunflower',
+  globo: 'globe',
+  golfinho: 'dolphin',
+  guitarra: 'guitar',
+  helicoptero: 'helicopter',
+  hexagono: 'hexagon',
+  hipopotamo: 'hippo',
+  igreja: 'church',
+  infinito: 'infinity',
+  jacare: 'alligator',
+  joaninha: 'ladybug',
+  lampada: 'bulb',
+  lapis: 'pencil',
+  leao: 'lion',
+  livro: 'book',
+  lobo: 'wolf',
+  losango: 'diamond',
+  lua: 'moon',
+  macaco: 'monkey',
+  maca: 'apple',
+  mao: 'hand',
+  mapa: 'map',
+  mariposa: 'moth',
+  martelo: 'hammer',
+  medalha: 'medal',
+  microfone: 'microphone',
+  montanha: 'mountain',
+  morango: 'strawberry',
+  morcego: 'bat',
+  moto: 'motorcycle',
+  musica: 'music',
+  natal: 'christmas',
+  navio: 'ship',
+  neve: 'snow',
+  nota: 'music',
+  nuvem: 'cloud',
+  oculos: 'glasses',
+  olho: 'eye',
+  onibus: 'bus',
+  osso: 'bone',
+  ovelha: 'sheep',
+  panda: 'panda',
+  passaro: 'bird',
+  pata: 'paw',
+  patins: 'skate',
+  pato: 'duck',
+  paz: 'peace',
+  pe: 'foot',
+  peixe: 'fish',
+  pena: 'feather',
+  pessoa: 'person',
+  piano: 'piano',
+  pinguim: 'penguin',
+  pizza: 'pizza',
+  planeta: 'planet',
+  polvo: 'octopus',
+  ponte: 'bridge',
+  porco: 'pig',
+  praia: 'beach',
+  quadrado: 'square',
+  raio: 'lightning',
+  raposa: 'fox',
+  rato: 'mouse',
+  relogio: 'clock',
+  rinoceronte: 'rhinoceros',
+  robo: 'robot',
+  rosa: 'rose',
+  rosto: 'face',
+  sapato: 'shoe',
+  sapo: 'frog',
+  sereia: 'mermaid',
+  seta: 'arrow',
+  sino: 'bell',
+  sol: 'sun',
+  sorriso: 'smile',
+  sorvete: 'ice cream',
+  tartaruga: 'turtle',
+  teia: 'web',
+  telefone: 'phone',
+  tenis: 'shoe',
+  tesoura: 'scissors',
+  tigre: 'tiger',
+  tiranossauro: 't-rex',
+  torre: 'tower',
+  trem: 'train',
+  trevo: 'clover',
+  triangulo: 'triangle',
+  trofeu: 'trophy',
+  tubarao: 'shark',
+  tulipa: 'tulip',
+  unicornio: 'unicorn',
+  urso: 'bear',
+  uva: 'grape',
+  vaca: 'cow',
+  vela: 'candle',
+  violao: 'guitar',
+  xadrez: 'chess',
+  zebra: 'zebra',
+});
+
+function traduzirTermoBusca(termo) {
+  const limpo = String(termo ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+  if (!limpo) return { query: '', translated: false };
+  if (DICIONARIO_PT_EN[limpo]) return { query: DICIONARIO_PT_EN[limpo], translated: true };
+  let mudou = false;
+  const query = limpo
+    .split(/\s+/)
+    .map((tok) => {
+      if (DICIONARIO_PT_EN[tok]) {
+        mudou = true;
+        return DICIONARIO_PT_EN[tok];
+      }
+      return tok;
+    })
+    .join(' ');
+  return { query, translated: mudou };
+}
+
+function filtrarIconesPorEstilo(ids, style = 'all') {
+  if (style === 'outline') {
+    const out = ids.filter((id) =>
+      /(outline|line|linear|stroke|thin|light|regular|lucide:|tabler:|feather:|heroicons:)/i.test(
+        id,
+      ),
+    );
+    return out.length > 0 ? out : ids;
+  }
+  if (style === 'solid') {
+    const sol = ids.filter(
+      (id) =>
+        /(solid|fill|filled|glyph|fa6-solid:|mdi:|game-icons:|bxs:|ic:baseline|ic:round)/i.test(
+          id,
+        ) && !/(outline|line|linear)/i.test(id),
+    );
+    return sol.length > 0 ? sol : ids;
+  }
+  return ids;
+}
+
+function urlImagemPermitida(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || ''));
+    if (parsed.protocol !== 'https:' || !IMAGE_PROXY_HOSTS.has(parsed.hostname)) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
 const cooldownAte = new Map();
 const cooldownOverpassAte = new Map();
 
@@ -1065,21 +1314,29 @@ async function handleOverpass(url, request, cfg, tipo) {
 }
 
 async function handleIconsSearch(url, request, cfg) {
-  const q = String(url.searchParams.get('q') ?? '')
+  const qRaw = String(url.searchParams.get('q') ?? '')
     .trim()
     .slice(0, 60);
-  if (q.length < 2) {
+  if (qRaw.length < 2) {
     return respostaJson({ erro: 'Informe ao menos 2 caracteres para buscar ícones.' }, 400);
   }
+  const { query, translated } = traduzirTermoBusca(qRaw);
+  const styleRaw = String(url.searchParams.get('style') ?? 'all').toLowerCase();
+  const style = styleRaw === 'outline' || styleRaw === 'solid' ? styleRaw : 'all';
   const limitBruto = Number(url.searchParams.get('limit'));
   const limit = Number.isFinite(limitBruto)
-    ? Math.max(1, Math.min(48, Math.trunc(limitBruto)))
-    : 24;
-  const chave = `${q.toLowerCase()}|${limit}`;
+    ? Math.max(1, Math.min(96, Math.trunc(limitBruto)))
+    : 64;
+  const upstreamLimit = Math.min(96, style === 'all' ? limit : Math.max(limit * 2, 64));
+
+  const chave = `${query.toLowerCase()}|${limit}|${style}`;
   const cached = cacheIconesBusca.get(chave);
   if (cached) return respostaJson(cached, 200, { 'X-Cache': 'HIT' });
 
-  const endpoint = `${ICONIFY_BASE}/search?${new URLSearchParams({ query: q, limit: String(limit) }).toString()}`;
+  const endpoint = `${ICONIFY_BASE}/search?${new URLSearchParams({
+    query,
+    limit: String(upstreamLimit),
+  }).toString()}`;
   try {
     const res = await fetch(endpoint, {
       headers: { Accept: 'application/json', 'User-Agent': cfg.userAgent },
@@ -1094,14 +1351,16 @@ async function handleIconsSearch(url, request, cfg) {
       });
     }
     const dados = await res.json();
-    const icons = (Array.isArray(dados?.icons) ? dados.icons : [])
-      .filter((id) => typeof id === 'string' && REGEX_ICON_ID.test(id))
+    const validIds = (Array.isArray(dados?.icons) ? dados.icons : []).filter(
+      (id) => typeof id === 'string' && REGEX_ICON_ID.test(id),
+    );
+    const icons = filtrarIconesPorEstilo(validIds, style)
       .slice(0, limit)
       .map((id) => {
         const [prefix, name] = id.split(':');
         return { id, prefix, name };
       });
-    const payload = { icons };
+    const payload = { icons, queryUsed: query, translated };
     cacheIconesBusca.set(chave, payload);
     return respostaJson(payload, 200, {
       'X-Cache': 'MISS',
@@ -1109,6 +1368,178 @@ async function handleIconsSearch(url, request, cfg) {
     });
   } catch (erro) {
     return respostaErroUpstream(erro, 'busca de ícones');
+  }
+}
+
+async function handleImagesSearch(url, request, cfg) {
+  const qRaw = String(url.searchParams.get('q') ?? '')
+    .trim()
+    .slice(0, 60);
+  if (qRaw.length < 2) {
+    return respostaJson({ erro: 'Informe ao menos 2 caracteres para buscar imagens.' }, 400);
+  }
+  const silhouette = url.searchParams.get('silhouette') !== '0';
+  const limitBruto = Number(url.searchParams.get('limit'));
+  const limit = Number.isFinite(limitBruto)
+    ? Math.max(1, Math.min(36, Math.trunc(limitBruto)))
+    : 24;
+  const { query, translated } = traduzirTermoBusca(qRaw);
+  const chave = `${silhouette ? 'sil' : 'all'}|${query.toLowerCase()}|${limit}`;
+  const cached = cacheWikiBusca.get(chave);
+  if (cached) return respostaJson(cached, 200, { 'X-Cache': 'HIT' });
+
+  const headers = { Accept: 'application/json', 'User-Agent': cfg.userAgent };
+  const sig = request.signal
+    ? AbortSignal.any([AbortSignal.timeout(6_000), request.signal])
+    : AbortSignal.timeout(6_000);
+  try {
+    let images = [];
+    let provider = 'openverse';
+    try {
+      const ovQs = new URLSearchParams({
+        q: silhouette ? `${query} silhouette` : query,
+        page_size: String(Math.min(20, limit)),
+      });
+      const ovRes = await fetch(`${OPENVERSE_API}?${ovQs.toString()}`, { headers, signal: sig });
+      if (ovRes.ok) {
+        const ovData = await ovRes.json();
+        images = (Array.isArray(ovData?.results) ? ovData.results : [])
+          .map((item) => {
+            const thumbUrl = urlImagemPermitida(item?.thumbnail);
+            if (!thumbUrl) return null;
+            return {
+              title: String(item?.title || 'Image')
+                .replace(/\s+/g, ' ')
+                .slice(0, 60),
+              mime: item?.filetype === 'svg' ? 'image/svg+xml' : 'image/jpeg',
+              thumbUrl,
+              fullUrl: thumbUrl,
+              width: Number(item?.width) || 0,
+              height: Number(item?.height) || 0,
+            };
+          })
+          .filter(Boolean);
+      }
+    } catch {
+      images = [];
+    }
+
+    if (images.length === 0) {
+      provider = 'wikimedia';
+      const gsrsearch = silhouette ? `${query} filemime:svg` : query;
+      const endpoint = `${WIKIMEDIA_API}?${new URLSearchParams({
+        action: 'query',
+        generator: 'search',
+        gsrnamespace: '6',
+        gsrlimit: String(limit),
+        gsrsearch,
+        prop: 'imageinfo',
+        iiprop: 'url|mime|size',
+        iiurlwidth: '280',
+        format: 'json',
+      }).toString()}`;
+      const res = await fetch(endpoint, { headers, signal: sig });
+      if (!res.ok) {
+        throw new ErroUpstream('Serviço de imagens indisponível no momento.', {
+          status: res.status === 429 ? 503 : 502,
+          upstreamStatus: res.status,
+        });
+      }
+      const dados = await res.json();
+      if (dados?.error?.code) {
+        throw new ErroUpstream('Busca de imagens ocupada no momento. Tente novamente.', {
+          status: 503,
+          upstreamStatus: 503,
+        });
+      }
+      const pages = dados?.query?.pages ? Object.values(dados.query.pages) : [];
+      images = pages
+        .sort((a, b) => (a.index ?? 999) - (b.index ?? 999))
+        .map((page) => {
+          const info = page?.imageinfo?.[0];
+          if (!info || !MIMES_IMAGEM.has(info.mime)) return null;
+          const thumbUrl = urlImagemPermitida(info.thumburl || info.url);
+          const fullUrl = urlImagemPermitida(info.mime === 'image/svg+xml' ? info.url : thumbUrl);
+          if (!thumbUrl || !fullUrl) return null;
+          const title = String(page.title || '')
+            .replace(/^File:/i, '')
+            .replace(/\.[a-z0-9]+$/i, '')
+            .replace(/_/g, ' ')
+            .slice(0, 60);
+          return {
+            title: title || 'Image',
+            mime: info.mime,
+            thumbUrl,
+            fullUrl,
+            width: Number(info.width) || 0,
+            height: Number(info.height) || 0,
+          };
+        })
+        .filter(Boolean)
+        .slice(0, limit);
+    }
+
+    const payload = { images, queryUsed: query, translated, provider };
+    cacheWikiBusca.set(chave, payload);
+    return respostaJson(payload, 200, {
+      'X-Cache': 'MISS',
+      'Cache-Control': 'public, max-age=1800',
+    });
+  } catch (erro) {
+    return respostaErroUpstream(erro, 'busca imagens');
+  }
+}
+
+async function handleImagesProxy(url, request, cfg) {
+  const target = urlImagemPermitida(url.searchParams.get('url'));
+  if (!target) return respostaJson({ erro: 'URL de imagem não permitida.' }, 400);
+  const cached = cacheWikiImg.get(target);
+  if (cached) {
+    return new Response(cached.buf, {
+      status: 200,
+      headers: {
+        ...HEADERS_SEGURANCA,
+        'Content-Type': cached.contentType,
+        'X-Cache': 'HIT',
+        'Cache-Control': 'public, max-age=86400',
+      },
+    });
+  }
+  try {
+    const res = await fetch(target, {
+      headers: { 'User-Agent': cfg.userAgent },
+      signal: request.signal
+        ? AbortSignal.any([AbortSignal.timeout(6_000), request.signal])
+        : AbortSignal.timeout(6_000),
+    });
+    if (!res.ok) {
+      throw new ErroUpstream('Imagem indisponível.', {
+        status: res.status === 404 ? 404 : 502,
+        upstreamStatus: res.status,
+      });
+    }
+    const ct = String(res.headers.get('content-type') || '')
+      .split(';')[0]
+      .trim();
+    if (!ct.startsWith('image/')) {
+      throw new ErroUpstream('Conteúdo retornado não é imagem.', { status: 502 });
+    }
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength === 0 || buf.byteLength > MAX_IMAGE_BYTES) {
+      throw new ErroUpstream('Imagem vazia ou excede limite de 2 MB.', { status: 502 });
+    }
+    cacheWikiImg.set(target, { buf, contentType: ct });
+    return new Response(buf, {
+      status: 200,
+      headers: {
+        ...HEADERS_SEGURANCA,
+        'Content-Type': ct,
+        'X-Cache': 'MISS',
+        'Cache-Control': 'public, max-age=86400',
+      },
+    });
+  } catch (erro) {
+    return respostaErroUpstream(erro, 'proxy imagem');
   }
 }
 
@@ -1221,6 +1652,8 @@ export function resetarCachesWorker() {
   cacheRuas.entradas.clear();
   cacheIconesBusca.entradas.clear();
   cacheIconesSvg.entradas.clear();
+  cacheWikiBusca.entradas.clear();
+  cacheWikiImg.entradas.clear();
   cooldownAte.clear();
   cooldownOverpassAte.clear();
 }
@@ -1265,6 +1698,12 @@ export default {
     }
     if (request.method === 'GET' && url.pathname === '/api/icons/svg') {
       return handleIconsSvg(url, request, cfg);
+    }
+    if (request.method === 'GET' && url.pathname === '/api/images/search') {
+      return handleImagesSearch(url, request, cfg);
+    }
+    if (request.method === 'GET' && url.pathname === '/api/images/proxy') {
+      return handleImagesProxy(url, request, cfg);
     }
     if (request.method === 'GET') {
       const terrainMatch = REGEX_TERRAIN_PATH.exec(url.pathname);

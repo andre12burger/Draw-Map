@@ -280,12 +280,12 @@ function renderizar() {
   }
 
   decorarElemento(estado.camada);
-  atualizarAlcas();
+  if (estado.interativa !== false) atualizarAlcas();
 }
 
 /**
  * Mostra uma imagem de referência (substitui a anterior, se existir).
- * @param {{url:string, center?:{lat:number,lng:number}, size?:number, opacity?:number, aspectRatio?:number, callbacks?:Object}} opcoes
+ * @param {{url:string, center?:{lat:number,lng:number}, size?:number, opacity?:number, aspectRatio?:number, interativa?:boolean, callbacks?:Object}} opcoes
  * @returns {Promise<Object|null>} estado público.
  */
 export async function mostrarImagem({
@@ -294,6 +294,7 @@ export async function mostrarImagem({
   size = 2000,
   opacity = OPACIDADE_PADRAO,
   aspectRatio,
+  interativa = true,
   callbacks = {},
 } = {}) {
   if (typeof url !== 'string' || url.trim() === '') return null;
@@ -314,6 +315,7 @@ export async function mostrarImagem({
     size: limitarTamanhoImagem(size),
     opacity: limitarOpacidade(opacity),
     aspectRatio: aspecto,
+    interativa: Boolean(interativa),
     camada: null,
     alcas: new Map(),
     callbacks: callbacks ?? {},

@@ -28,10 +28,33 @@ describe('metrics', () => {
     const rotaIgual = [...molde];
     const f = calcularFidelidadeMolde(molde, rotaIgual);
     expect(f.matchPct).toBe(100);
+    expect(f.recallPct).toBe(100);
+    expect(f.precisionPct).toBe(100);
     expect(f.averageStrayM).toBe(0);
     expect(f.worstStrayM).toBe(0);
     expect(f.cornersTotal).toBe(1);
     expect(f.cornersKept).toBe(1);
+  });
+
+  it('penaliza rota gigante fora do molde no score simétrico (F1)', () => {
+    const molde = [
+      [-32.03, -52.1],
+      [-32.031, -52.1],
+      [-32.031, -52.099],
+    ];
+    const rotaComRabisco = [
+      ...molde,
+      [-32.035, -52.099],
+      [-32.038, -52.095],
+      [-32.04, -52.092],
+      [-32.042, -52.09],
+      [-32.045, -52.088],
+      [-32.048, -52.086],
+    ];
+    const f = calcularFidelidadeMolde(molde, rotaComRabisco);
+    expect(f.recallPct).toBe(100);
+    expect(f.precisionPct).toBeLessThan(60);
+    expect(f.matchPct).toBeLessThan(75);
   });
 
   it('retorna zeros para listas vazias', () => {

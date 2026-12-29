@@ -195,16 +195,20 @@ export function calcularMetricasRota(
 }
 
 /**
- * Avalia o quão fielmente a rota encaixada acompanha o molde desenhado.
+ * Avalia simetricamente o quão fielmente a rota encaixada acompanha o molde desenhado.
+ * Combina Recall (`molde → rota`) e Precision (`rota → molde`) em um F1-score honesto
+ * para impedir que rotas gigantes e rabiscadas ganhem 99%.
  * @param {Array<[number, number]>} molde - pares `[lat, lng]`
  * @param {Array<[number, number]>} rota - pares `[lat, lng]`
  * @param {number} [limiarMatchM=40]
- * @returns {{matchPct:number, averageStrayM:number, worstStrayM:number, cornersKept:number, cornersTotal:number}}
+ * @returns {{matchPct:number, recallPct:number, precisionPct:number, averageStrayM:number, worstStrayM:number, cornersKept:number, cornersTotal:number}}
  */
 export function calcularFidelidadeMolde(molde, rota, limiarMatchM = LIMIAR_MATCH_M) {
   if (!Array.isArray(molde) || molde.length < 2 || !Array.isArray(rota) || rota.length < 2) {
     return {
       matchPct: 0,
+      recallPct: 0,
+      precisionPct: 0,
       averageStrayM: 0,
       worstStrayM: 0,
       cornersKept: 0,
@@ -214,7 +218,7 @@ export function calcularFidelidadeMolde(molde, rota, limiarMatchM = LIMIAR_MATCH
 
   let somaDesvio = 0;
   let piorDesvio = 0;
-  let dentroLimiar = 0;
+  let dentroRecall = 0;
 
   for (const pm of molde) {
     let menor = Infinity;
@@ -224,8 +228,29 @@ export function calcularFidelidadeMolde(molde, rota, limiarMatchM = LIMIAR_MATCH
     }
     somaDesvio += menor;
     if (menor > piorDesvio) piorDesvio = menor;
-    if (menor <= limiarMatchM) dentroLimiar += 1;
+    if (menor <= limiarMatchM) dentroRecall += 1;
   }
+
+  // Precision (rota → molde): amostra até 180 pontos da rota para desempenho O(N·M)
+  const passoRota = Math.max(1, Math.floor(rota.length / 180));
+  let totalAmostrasRota = 0;
+  let dentroPrecision = 0;
+  let somaDesvioRota = 0;
+  for (let i = 0; i < rota.length; i += passoRota) {
+    const pr = rota[i];
+    let menor = Infinity;
+    for (const pm of molde) {
+      const d = haversine(pr, pm);
+      if (d < menor) menor = d;
+    }
+    somaDesvioRota += menor;
+    if (menor <= limiarMatchM * 1.25) dentroPrecision += 1;
+    totalAmostrasRota += 1;
+  }
+
+  const recall = dentroRecall / molde.length;
+  const precision = totalAmostrasRota > 0 ? dentroPrecision / totalAmostrasRota : 0;
+  const f1 = recall + precision > 0 ? (2 * recall * precision) / (recall + precision) : 0;
 
   // Detecta cantos angulosos do molde (>= 35°) e verifica se há pontos distintos da rota próximos
   let cornersTotal = 0;
@@ -242,9 +267,14 @@ export function calcularFidelidadeMolde(molde, rota, limiarMatchM = LIMIAR_MATCH
     }
   }
 
+  const mediaMolde = somaDesvio / molde.length;
+  const mediaRota = totalAmostrasRota > 0 ? somaDesvioRota / totalAmostrasRota : mediaMolde;
+
   return {
-    matchPct: Math.round((dentroLimiar / molde.length) * 100),
-    averageStrayM: Math.round(somaDesvio / molde.length),
+    matchPct: Math.round(f1 * 100),
+    recallPct: Math.round(recall * 100),
+    precisionPct: Math.round(precision * 100),
+    averageStrayM: Math.round((mediaMolde + mediaRota) / 2),
     worstStrayM: Math.round(piorDesvio),
     cornersKept,
     cornersTotal,

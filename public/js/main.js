@@ -63,6 +63,7 @@ import {
   aplicarFormaPersonalizada,
   definirModoMisto,
   inicializarEstudioForma,
+  obterGeometriaForma,
   selecionarForma,
 } from './map/shape-studio.js';
 import {
@@ -433,16 +434,59 @@ window.addEventListener('keydown', (evento) => {
 });
 
 inicializarEstudioForma({ aoSairDoModo: () => definirFerramenta('rua') });
+function aplicarOverlayImagem(
+  url,
+  { center, size = 2000, aspectRatio, opacity = 0.45, interativa = true } = {},
+) {
+  if (urlImagemReferencia && urlImagemReferencia.startsWith('blob:')) {
+    URL.revokeObjectURL(urlImagemReferencia);
+  }
+  urlImagemReferencia = url;
+  const pct = String(Math.round(opacity * 100));
+  if (inputOpacidade) inputOpacidade.value = pct;
+  const inputOpacidadeForma = document.getElementById('input-opacidade-forma');
+  if (inputOpacidadeForma) inputOpacidadeForma.value = pct;
+  void mostrarImagem({
+    url,
+    center: center ?? mapa.getCenter(),
+    size,
+    opacity,
+    aspectRatio,
+    interativa,
+    callbacks: {
+      onTransformEnd: () => mostrarToast('Imagem ajustada.', { tipo: 'info', duracao: 1500 }),
+    },
+  }).then((img) => {
+    if (!img) return;
+    if (controloOpacidade) controloOpacidade.hidden = false;
+    const ctrlForma = document.getElementById('controlo-opacidade-forma');
+    if (ctrlForma) ctrlForma.hidden = false;
+  });
+}
+
 inicializarDiscoveryModal({
   aoSelecionarShape: (id) => {
     definirFerramenta('forma');
     selecionarForma(id);
     definirPainelAberto(true);
   },
-  aoAplicarForma: (def, msg) => {
+  aoAplicarForma: (def, msg, imagemInfo = null) => {
     aplicarFormaPersonalizada(def, msg);
     definirFerramenta('forma');
     definirPainelAberto(true);
+    if (imagemInfo?.url) {
+      const geo = obterGeometriaForma();
+      aplicarOverlayImagem(imagemInfo.url, {
+        center: geo?.center,
+        size: geo?.size,
+        aspectRatio: imagemInfo.aspectRatio,
+        opacity: 0.45,
+        interativa: false,
+      });
+    }
+  },
+  aoAplicarImagemApenas: (url) => {
+    aplicarOverlayImagem(url, { size: 1800, opacity: 0.5, interativa: true });
   },
 });
 function irParaMinhaLocalizacao() {
@@ -606,19 +650,35 @@ inputImagem?.addEventListener('change', () => {
   inputImagem.value = '';
 });
 
+function limparOverlayReferencia() {
+  if (!removerImagem()) return;
+  if (urlImagemReferencia && urlImagemReferencia.startsWith('blob:')) {
+    URL.revokeObjectURL(urlImagemReferencia);
+  }
+  urlImagemReferencia = null;
+  if (controloOpacidade) controloOpacidade.hidden = true;
+  const ctrlForma = document.getElementById('controlo-opacidade-forma');
+  if (ctrlForma) ctrlForma.hidden = true;
+  mostrarToast('Imagem de referência removida.', { tipo: 'info', duracao: 1500 });
+}
+
 inputOpacidade?.addEventListener('input', () => {
-  definirOpacidade(Number(inputOpacidade.value) / 100);
+  const val = Number(inputOpacidade.value);
+  definirOpacidade(val / 100);
+  const inputOpacidadeForma = document.getElementById('input-opacidade-forma');
+  if (inputOpacidadeForma) inputOpacidadeForma.value = String(val);
 });
 
-document.getElementById('btn-remover-imagem')?.addEventListener('click', () => {
-  if (!removerImagem()) return;
-  if (urlImagemReferencia) {
-    URL.revokeObjectURL(urlImagemReferencia);
-    urlImagemReferencia = null;
-  }
-  if (controloOpacidade) controloOpacidade.hidden = true;
-  mostrarToast('Imagem de referência removida.', { tipo: 'info', duracao: 1500 });
+document.getElementById('input-opacidade-forma')?.addEventListener('input', (evento) => {
+  const val = Number(evento.target.value);
+  definirOpacidade(val / 100);
+  if (inputOpacidade) inputOpacidade.value = String(val);
 });
+
+document.getElementById('btn-remover-imagem')?.addEventListener('click', limparOverlayReferencia);
+document
+  .getElementById('btn-remover-imagem-forma')
+  ?.addEventListener('click', limparOverlayReferencia);
 
 // --- Fixed Show/Hide stack (bottom-left): Image (Q) / Drawing (W) / Route (E)
 // + Shift+Q/W/E solo, A toggle all, Shift+A show all & center, 0 hide all
@@ -1174,7 +1234,19 @@ document.getElementById('btn-remover-ultimo')?.addEventListener('click', () => {
 // --- Modo Misto, Paint/RPP & Selection Box ----------------------------------
 
 document.getElementById('chk-modo-misto')?.addEventListener('change', (evento) => {
-  definirModoMisto(Boolean(evento.target.checked));
+  const ratio = Number(document.getElementById('input-mixed-ratio')?.value);
+  definirModoMisto(
+    Boolean(evento.target.checked),
+    Number.isFinite(ratio) ? { minRatio: ratio } : {},
+  );
+});
+
+document.getElementById('input-mixed-ratio')?.addEventListener('change', (evento) => {
+  const chk = document.getElementById('chk-modo-misto');
+  const ratio = Number(evento.target.value);
+  if (Number.isFinite(ratio)) {
+    definirModoMisto(Boolean(chk?.checked), { minRatio: ratio });
+  }
 });
 
 const btnPintarRuas = document.getElementById('btn-pintar-ruas');

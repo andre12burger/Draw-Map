@@ -29,6 +29,7 @@ import {
   aplicarTextoComoForma,
   atualizarAlvo,
   calcularWaypointsDaForma,
+  definirModoMisto,
   extrairSegmentosMistos,
   fecharEstudioForma,
   inicializarEstudioForma,
@@ -296,5 +297,42 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
     expect(misto.pontos).toHaveLength(2);
     expect(misto.pontos[0]).toEqual(rotaDesvio[0]);
     expect(misto.pontos[1]).toEqual(rotaDesvio[3]);
+    expect(misto.totalPausas).toBe(1);
+  });
+
+  it('definirModoMisto redesenha preview tracejado em pausa e atualiza distância ativa', async () => {
+    abrirEstudioForma();
+    rotearPontos.mockImplementationOnce(async (pontos) => {
+      const saida = [];
+      for (let i = 0; i < pontos.length - 1; i += 1) {
+        const a = pontos[i];
+        const b = pontos[i + 1];
+        saida.push([a.lat, a.lng, 0]);
+        if (i === 0) {
+          // Desvio longo >= 1.55x na primeira perna
+          saida.push([a.lat + 0.004, a.lng, 0]);
+          saida.push([b.lat + 0.004, b.lng, 0]);
+        }
+      }
+      const ult = pontos[pontos.length - 1];
+      saida.push([ult.lat, ult.lng, 0]);
+      return saida;
+    });
+
+    await ajustarForma();
+    const distAntes = document.getElementById('forma-distancia').textContent;
+
+    definirModoMisto(true, { minRatio: 1.5 });
+    const distDepois = document.getElementById('forma-distancia').textContent;
+    const statusTexto = document.getElementById('forma-status').textContent;
+
+    expect(distDepois).not.toBe(distAntes);
+    expect(statusTexto).toContain('Pause jump');
+    let achouPausa = false;
+    getMap().eachLayer((l) => {
+      if (l.options?.className?.includes('rota-forma--pausa')) achouPausa = true;
+    });
+    expect(achouPausa).toBe(true);
+    definirModoMisto(false);
   });
 });

@@ -56,6 +56,7 @@ describe('map — estilos e favoritos', () => {
 
   it('persiste e alterna favoritos no localStorage', () => {
     const iniciais = lerFavoritosMapa();
+    expect(iniciais[0]).toBe('osm');
     expect(iniciais).toContain('clean');
 
     const comBlueprint = alternarFavoritoMapa('blueprint');

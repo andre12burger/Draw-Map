@@ -505,6 +505,10 @@ input {
   scrollbar-color: var(--border-strong) transparent;
 }
 
+.painel-secao > * {
+  flex-shrink: 0;
+}
+
 .painel-cabecalho {
   display: flex;
   align-items: center;
@@ -1722,7 +1726,7 @@ input {
    Unified Discovery Modal (Shapes | Icons | Lettering)
    ========================================================================== */
 .modal-descoberta {
-  width: min(620px, calc(100vw - 32px));
+  width: min(720px, calc(100vw - 32px));
   max-height: min(82vh, 680px);
   overflow-y: auto;
   padding: var(--space-4);
@@ -1784,6 +1788,13 @@ input {
   background: var(--ink);
   color: #fff;
   border-color: var(--ink);
+}
+
+.descoberta-opcao-mapa {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-size: 11px;
 }
 
 .descoberta-grade {

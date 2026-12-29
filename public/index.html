@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=17" />
+    <link rel="stylesheet" href="css/style.css?v=20" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -95,7 +95,7 @@
           aria-controls="popover-estilos-mapa"
           title="Choose map style and favorites"
         >
-          <span id="mapa-estilo-rotulo">Clean</span>
+          <span id="mapa-estilo-rotulo">OSM</span>
           <svg
             class="icone icone--chevron"
             viewBox="0 0 24 24"
@@ -643,6 +643,19 @@
           Explorar formas, ícones e letras
         </button>
 
+        <div id="controlo-opacidade-forma" class="controlo-opacidade" hidden>
+          <label for="input-opacidade-forma" data-i18n="route.opacity">Opacidade</label>
+          <input type="range" id="input-opacidade-forma" min="0" max="100" step="5" value="45" />
+          <button
+            type="button"
+            id="btn-remover-imagem-forma"
+            class="btn btn-perigo-sutil btn-mini"
+            data-i18n="route.remove"
+          >
+            Remover
+          </button>
+        </div>
+
         <p id="forma-resumo" class="forma-resumo">Star · 2.0 km × 2.0 km · 0°</p>
 
         <label class="campo-alvo" for="input-alvo">
@@ -698,6 +711,18 @@
               <input type="checkbox" id="chk-modo-misto" />
               <span data-i18n="shapes.mixed_label">Modo misto (saltos Pausa nas ruas)</span>
             </label>
+            <div class="spots-config__linha">
+              <label for="input-mixed-ratio" data-i18n="shapes.mixed_ratio">Desvio mín.</label>
+              <input
+                type="number"
+                id="input-mixed-ratio"
+                min="1.2"
+                max="4.0"
+                step="0.05"
+                value="1.55"
+              />
+              <span class="export-opcoes-gpx__info">× reta</span>
+            </div>
             <div class="spots-config__linha">
               <label for="input-spot-min-km">Min km</label>
               <input
@@ -983,7 +1008,8 @@
           class="pilula perfil"
           data-perfil="pause"
           aria-pressed="false"
-          title="Pause watch (straight jump excluded from active distance)"
+          data-i18n-title="title.pause"
+          title="Pausa: salto reto tracejado cinza (pausar/despausar relógio), fora da distância ativa e em segmento separado no GPX"
         >
           <svg
             class="icone"
@@ -1308,12 +1334,29 @@
             class="descoberta-aba"
             role="tab"
             aria-selected="false"
+            data-descoberta-aba="images"
+            data-i18n="discovery.images"
+          >
+            Imagens
+          </button>
+          <button
+            type="button"
+            class="descoberta-aba"
+            role="tab"
+            aria-selected="false"
             data-descoberta-aba="lettering"
             data-i18n="discovery.lettering"
           >
             Letreiro
           </button>
         </div>
+
+        <label class="campo-check descoberta-opcao-mapa" for="chk-mostrar-img-mapa">
+          <input type="checkbox" id="chk-mostrar-img-mapa" checked />
+          <span data-i18n="discovery.place_overlay"
+            >Colocar imagem de referência no mapa ao selecionar (controlada por Q / opacidade)</span
+          >
+        </label>
 
         <div data-descoberta-painel="shapes" class="descoberta-painel">
           <div id="descoberta-recentes" class="descoberta-recentes"></div>
@@ -1328,17 +1371,81 @@
               id="input-busca-icones"
               maxlength="60"
               data-i18n-placeholder="discovery.icon_placeholder"
-              placeholder="Buscar ícones livres (ex.: heart, cat, bike)…"
+              placeholder="Buscar ícones livres (ex.: dinossauro, heart, cat)…"
               autocomplete="off"
             />
             <button type="submit" class="btn btn-primario btn-mini" data-i18n="discovery.search">
               Buscar
             </button>
           </form>
+          <div class="descoberta-filtros" role="group" aria-label="Icon style">
+            <button
+              type="button"
+              class="btn btn-contorno btn-mini ativo"
+              data-estilo-icone="all"
+              aria-pressed="true"
+              data-i18n="discovery.any"
+            >
+              Todos
+            </button>
+            <button
+              type="button"
+              class="btn btn-contorno btn-mini"
+              data-estilo-icone="outline"
+              aria-pressed="false"
+              data-i18n="discovery.outline"
+            >
+              Contorno
+            </button>
+            <button
+              type="button"
+              class="btn btn-contorno btn-mini"
+              data-estilo-icone="solid"
+              aria-pressed="false"
+              data-i18n="discovery.solid"
+            >
+              Sólido
+            </button>
+            <button
+              type="button"
+              id="btn-ir-para-imagens"
+              class="btn btn-texto btn-mini"
+              data-i18n="discovery.more_images"
+            >
+              Buscar em Imagens →
+            </button>
+          </div>
           <p id="status-busca-icones" class="export-opcoes-gpx__info">
-            Powered by Iconify (free, zero watermarks).
+            Iconify gratuito com tradução automática PT→EN.
           </p>
           <div id="descoberta-icones-grid" class="descoberta-grade"></div>
+        </div>
+
+        <div data-descoberta-painel="images" class="descoberta-painel" hidden>
+          <form id="form-busca-imagens" class="campo-texto-forma">
+            <label class="sr-only" for="input-busca-imagens">Search Wikimedia images</label>
+            <input
+              type="search"
+              id="input-busca-imagens"
+              maxlength="60"
+              data-i18n-placeholder="discovery.image_placeholder"
+              placeholder="Buscar qualquer termo (ex.: dinossauro, flor, mapa)…"
+              autocomplete="off"
+            />
+            <button type="submit" class="btn btn-primario btn-mini" data-i18n="discovery.search">
+              Buscar
+            </button>
+          </form>
+          <label class="campo-check" for="chk-wiki-silhueta">
+            <input type="checkbox" id="chk-wiki-silhueta" checked />
+            <span data-i18n="discovery.silhouette_only"
+              >Preferir silhuetas / SVG (melhor para vetorizar)</span
+            >
+          </label>
+          <p id="status-busca-imagens" class="export-opcoes-gpx__info">
+            Openverse &amp; Wikimedia Commons (100% gratuito, sem chave, PT/EN).
+          </p>
+          <div id="descoberta-imagens-grid" class="descoberta-grade"></div>
         </div>
 
         <div data-descoberta-painel="lettering" class="descoberta-painel" hidden>
@@ -1879,6 +1986,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=18"></script>
+    <script type="module" src="js/main.js?v=20"></script>
   </body>
 </html>

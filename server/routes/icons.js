@@ -2,24 +2,78 @@
 
 /**
  * @file server/routes/icons.js
- * @description Proxy cacheado da Iconify API (open source, CORS *, zero chave)
- * para busca legal de silhuetas/ícones vetoriais mantendo CSP `connect-src 'self'`.
- * - `GET /api/icons/search?q=<termo>&limit=24`
- * - `GET /api/icons/svg?id=<prefix:name>`
+ * @description Proxies cacheados e gratuitos (zero chave, CSP `connect-src 'self'`):
+ * - Iconify API (com tradução local PT→EN, `limit` até 96 e filtro de estilo)
+ * - Wikimedia Commons API (qualquer termo PT/EN + filtro opcional de silhueta/SVG)
+ * - Proxy seguro de imagens com allowlist estrita (`upload.wikimedia.org`)
  */
 
 const express = require('express');
 const config = require('../config');
 const CacheTTL = require('../lib/cache');
 const { ErroUpstream, asyncHandler, responderErroUpstream } = require('../lib/http');
+const { filtrarIconesPorEstilo, traduzirTermoBusca } = require('../lib/search-terms');
 
 const ICONIFY_BASE = 'https://api.iconify.design';
+const OPENVERSE_API = 'https://api.openverse.org/v1/images/';
+const WIKIMEDIA_API = 'https://commons.wikimedia.org/w/api.php';
+const IMAGE_PROXY_HOSTS = new Set([
+  'api.openverse.org',
+  'upload.wikimedia.org',
+  'thumb.wikimedia.org',
+]);
 const REGEX_ICON_ID = /^[a-z0-9-]+:[a-z0-9-]+$/;
 const MAX_SVG_BYTES = 32_768;
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const TIMEOUT_ICONIFY_MS = 5_000;
+const TIMEOUT_WIKI_MS = 6_000;
+const MIMES_IMAGEM = new Set(['image/svg+xml', 'image/png', 'image/jpeg', 'image/webp']);
 
 const cacheBusca = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 200 });
 const cacheSvg = new CacheTTL({ ttlMs: 24 * 60 * 60 * 1000, maxEntradas: 400 });
+const cacheWikiBusca = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 150 });
+const cacheWikiImg = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 120 });
+
+function urlImagemPermitida(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || ''));
+    if (parsed.protocol !== 'https:') return null;
+    if (!IMAGE_PROXY_HOSTS.has(parsed.hostname)) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function buscarOpenverse(query, silhouette, limit, headers) {
+  const qs = new URLSearchParams({
+    q: silhouette ? `${query} silhouette` : query,
+    page_size: String(Math.min(20, limit)),
+  });
+  const res = await fetch(`${OPENVERSE_API}?${qs.toString()}`, {
+    headers,
+    signal: AbortSignal.timeout(TIMEOUT_WIKI_MS),
+  });
+  if (!res.ok) return [];
+  const dados = await res.json();
+  return (Array.isArray(dados?.results) ? dados.results : [])
+    .map((item) => {
+      const thumbUrl = urlImagemPermitida(item?.thumbnail);
+      if (!thumbUrl) return null;
+      const mime = item?.filetype === 'svg' ? 'image/svg+xml' : 'image/jpeg';
+      return {
+        title: String(item?.title || 'Image')
+          .replace(/\s+/g, ' ')
+          .slice(0, 60),
+        mime,
+        thumbUrl,
+        fullUrl: thumbUrl,
+        width: Number(item?.width) || 0,
+        height: Number(item?.height) || 0,
+      };
+    })
+    .filter(Boolean);
+}
 
 function criarRotasIcons() {
   const router = express.Router();
@@ -27,21 +81,29 @@ function criarRotasIcons() {
   router.get(
     '/icons/search',
     asyncHandler(async (req, res) => {
-      const q = String(req.query?.q ?? '')
+      const qRaw = String(req.query?.q ?? '')
         .trim()
         .slice(0, 60);
-      if (q.length < 2) {
+      if (qRaw.length < 2) {
         return res.status(400).json({ erro: 'Informe ao menos 2 caracteres para buscar ícones.' });
       }
+      const { query, translated } = traduzirTermoBusca(qRaw);
+      const styleRaw = String(req.query?.style ?? 'all').toLowerCase();
+      const style = styleRaw === 'outline' || styleRaw === 'solid' ? styleRaw : 'all';
       const limitBruto = Number(req.query?.limit);
       const limit = Number.isFinite(limitBruto)
-        ? Math.max(1, Math.min(48, Math.trunc(limitBruto)))
-        : 24;
-      const chave = `${q.toLowerCase()}|${limit}`;
+        ? Math.max(1, Math.min(96, Math.trunc(limitBruto)))
+        : 64;
+      const upstreamLimit = Math.min(96, style === 'all' ? limit : Math.max(limit * 2, 64));
+
+      const chave = `${query.toLowerCase()}|${limit}|${style}`;
       const cached = cacheBusca.get(chave);
       if (cached) return res.set('X-Cache', 'HIT').json(cached);
 
-      const url = `${ICONIFY_BASE}/search?${new URLSearchParams({ query: q, limit: String(limit) }).toString()}`;
+      const url = `${ICONIFY_BASE}/search?${new URLSearchParams({
+        query,
+        limit: String(upstreamLimit),
+      }).toString()}`;
       try {
         let resposta;
         try {
@@ -65,16 +127,16 @@ function criarRotasIcons() {
         }
 
         const dados = await resposta.json();
-        const rawIcons = Array.isArray(dados?.icons) ? dados.icons : [];
-        const icons = rawIcons
-          .filter((id) => typeof id === 'string' && REGEX_ICON_ID.test(id))
-          .slice(0, limit)
-          .map((id) => {
-            const [prefix, name] = id.split(':');
-            return { id, prefix, name };
-          });
+        const validIds = (Array.isArray(dados?.icons) ? dados.icons : []).filter(
+          (id) => typeof id === 'string' && REGEX_ICON_ID.test(id),
+        );
+        const filtrados = filtrarIconesPorEstilo(validIds, style).slice(0, limit);
+        const icons = filtrados.map((id) => {
+          const [prefix, name] = id.split(':');
+          return { id, prefix, name };
+        });
 
-        const payload = { icons };
+        const payload = { icons, queryUsed: query, translated };
         cacheBusca.set(chave, payload);
         return res
           .set('X-Cache', 'MISS')
@@ -139,6 +201,177 @@ function criarRotasIcons() {
           .send(svg);
       } catch (erro) {
         return responderErroUpstream(res, erro, 'svg de ícone');
+      }
+    }),
+  );
+
+  router.get(
+    '/images/search',
+    asyncHandler(async (req, res) => {
+      const qRaw = String(req.query?.q ?? '')
+        .trim()
+        .slice(0, 60);
+      if (qRaw.length < 2) {
+        return res.status(400).json({ erro: 'Informe ao menos 2 caracteres para buscar imagens.' });
+      }
+      const silhouette = req.query?.silhouette !== '0';
+      const limitBruto = Number(req.query?.limit);
+      const limit = Number.isFinite(limitBruto)
+        ? Math.max(1, Math.min(36, Math.trunc(limitBruto)))
+        : 24;
+      const { query, translated } = traduzirTermoBusca(qRaw);
+      const chave = `${silhouette ? 'sil' : 'all'}|${query.toLowerCase()}|${limit}`;
+      const cached = cacheWikiBusca.get(chave);
+      if (cached) return res.set('X-Cache', 'HIT').json(cached);
+
+      const headers = { Accept: 'application/json', 'User-Agent': config.userAgent };
+      try {
+        let images = [];
+        let provider = 'openverse';
+        try {
+          images = await buscarOpenverse(query, silhouette, limit, headers);
+        } catch {
+          images = [];
+        }
+
+        if (images.length === 0) {
+          provider = 'wikimedia';
+          const gsrsearch = silhouette ? `${query} filemime:svg` : query;
+          const url = `${WIKIMEDIA_API}?${new URLSearchParams({
+            action: 'query',
+            generator: 'search',
+            gsrnamespace: '6',
+            gsrlimit: String(limit),
+            gsrsearch,
+            prop: 'imageinfo',
+            iiprop: 'url|mime|size',
+            iiurlwidth: '280',
+            format: 'json',
+          }).toString()}`;
+
+          let resposta;
+          try {
+            resposta = await fetch(url, {
+              headers,
+              signal: AbortSignal.timeout(TIMEOUT_WIKI_MS),
+            });
+          } catch (erro) {
+            const expirou = erro?.name === 'TimeoutError' || erro?.name === 'AbortError';
+            throw new ErroUpstream(
+              expirou
+                ? 'Busca de imagens excedeu o tempo limite.'
+                : 'Falha ao acessar serviços de imagem.',
+              { status: expirou ? 504 : 502, causa: erro },
+            );
+          }
+          if (!resposta.ok) {
+            throw new ErroUpstream('Serviço de imagens indisponível no momento.', {
+              status: resposta.status === 429 ? 503 : 502,
+              upstreamStatus: resposta.status,
+            });
+          }
+          const dados = await resposta.json();
+          if (dados?.error?.code) {
+            throw new ErroUpstream('Busca de imagens ocupada no momento. Tente novamente.', {
+              status: 503,
+              upstreamStatus: 503,
+            });
+          }
+          const pages = dados?.query?.pages ? Object.values(dados.query.pages) : [];
+          images = pages
+            .sort((a, b) => (a.index ?? 999) - (b.index ?? 999))
+            .map((page) => {
+              const info = page?.imageinfo?.[0];
+              if (!info || !MIMES_IMAGEM.has(info.mime)) return null;
+              const thumbUrl = urlImagemPermitida(info.thumburl || info.url);
+              const fullUrl = urlImagemPermitida(
+                info.mime === 'image/svg+xml' ? info.url : thumbUrl,
+              );
+              if (!thumbUrl || !fullUrl) return null;
+              const title = String(page.title || '')
+                .replace(/^File:/i, '')
+                .replace(/\.[a-z0-9]+$/i, '')
+                .replace(/_/g, ' ')
+                .slice(0, 60);
+              return {
+                title: title || 'Image',
+                mime: info.mime,
+                thumbUrl,
+                fullUrl,
+                width: Number(info.width) || 0,
+                height: Number(info.height) || 0,
+              };
+            })
+            .filter(Boolean)
+            .slice(0, limit);
+        }
+
+        const payload = { images, queryUsed: query, translated, provider };
+        cacheWikiBusca.set(chave, payload);
+        return res
+          .set('X-Cache', 'MISS')
+          .set('Cache-Control', 'public, max-age=1800')
+          .json(payload);
+      } catch (erro) {
+        return responderErroUpstream(res, erro, 'busca imagens');
+      }
+    }),
+  );
+
+  router.get(
+    '/images/proxy',
+    asyncHandler(async (req, res) => {
+      const target = urlImagemPermitida(req.query?.url);
+      if (!target) {
+        return res.status(400).json({ erro: 'URL de imagem não permitida.' });
+      }
+      const cached = cacheWikiImg.get(target);
+      if (cached) {
+        return res
+          .set('X-Cache', 'HIT')
+          .set('Content-Type', cached.contentType)
+          .set('Cache-Control', 'public, max-age=86400')
+          .send(cached.buf);
+      }
+      try {
+        let resposta;
+        try {
+          resposta = await fetch(target, {
+            headers: { 'User-Agent': config.userAgent },
+            signal: AbortSignal.timeout(TIMEOUT_WIKI_MS),
+          });
+        } catch (erro) {
+          const expirou = erro?.name === 'TimeoutError' || erro?.name === 'AbortError';
+          throw new ErroUpstream(
+            expirou ? 'Download de imagem excedeu o tempo limite.' : 'Falha ao baixar imagem.',
+            { status: expirou ? 504 : 502, causa: erro },
+          );
+        }
+        if (!resposta.ok) {
+          throw new ErroUpstream('Imagem indisponível.', {
+            status: resposta.status === 404 ? 404 : 502,
+            upstreamStatus: resposta.status,
+          });
+        }
+        const ct = String(resposta.headers.get('content-type') || '')
+          .split(';')[0]
+          .trim();
+        if (!ct.startsWith('image/')) {
+          throw new ErroUpstream('Conteúdo retornado não é imagem.', { status: 502 });
+        }
+        const arr = await resposta.arrayBuffer();
+        if (arr.byteLength === 0 || arr.byteLength > MAX_IMAGE_BYTES) {
+          throw new ErroUpstream('Imagem vazia ou excede limite de 2 MB.', { status: 502 });
+        }
+        const buf = Buffer.from(arr);
+        cacheWikiImg.set(target, { buf, contentType: ct });
+        return res
+          .set('X-Cache', 'MISS')
+          .set('Content-Type', ct)
+          .set('Cache-Control', 'public, max-age=86400')
+          .send(buf);
+      } catch (erro) {
+        return responderErroUpstream(res, erro, 'proxy imagem');
       }
     }),
   );

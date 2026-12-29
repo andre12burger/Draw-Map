@@ -293,6 +293,8 @@ describe('worker/index (Cloudflare Workers)', () => {
         { id: 'mdi:heart', prefix: 'mdi', name: 'heart' },
         { id: 'lucide:cat', prefix: 'lucide', name: 'cat' },
       ],
+      queryUsed: 'heart',
+      translated: false,
     });
 
     const rBad = await worker.fetch(
@@ -323,5 +325,78 @@ describe('worker/index (Cloudflare Workers)', () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('ok-asset');
     expect(assetsFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('traduz termos PT->EN no /api/icons/search e protege /api/images/proxy contra SSRF', async () => {
+    const fetchMock = vi.fn(async (url) => {
+      const s = String(url);
+      if (s.includes('api.iconify.design/search')) {
+        expect(s).toContain('query=dinosaur');
+        return new Response(
+          JSON.stringify({ icons: ['mdi:dinosaur', 'lucide:bone', 'fa6-solid:dragon'] }),
+          { status: 200 },
+        );
+      }
+      if (s.includes('commons.wikimedia.org/w/api.php')) {
+        return new Response(
+          JSON.stringify({
+            query: {
+              pages: {
+                1: {
+                  index: 1,
+                  title: 'File:Dinosaur_silhouette.svg',
+                  imageinfo: [
+                    {
+                      mime: 'image/svg+xml',
+                      url: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Dino.svg',
+                      thumburl:
+                        'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Dino.png',
+                      width: 200,
+                      height: 150,
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/png' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const rIcon = await worker.fetch(
+      new Request('https://draw-map.example/api/icons/search?q=dinossauro&style=outline'),
+    );
+    expect(rIcon.status).toBe(200);
+    const bodyIcon = await rIcon.json();
+    expect(bodyIcon.translated).toBe(true);
+    expect(bodyIcon.queryUsed).toBe('dinosaur');
+    expect(bodyIcon.icons[0].id).toBe('lucide:bone');
+
+    const rWiki = await worker.fetch(
+      new Request('https://draw-map.example/api/images/search?q=dinossauro&silhouette=1'),
+    );
+    expect(rWiki.status).toBe(200);
+    const bodyWiki = await rWiki.json();
+    expect(bodyWiki.images).toHaveLength(1);
+    expect(bodyWiki.images[0].title).toBe('Dinosaur silhouette');
+
+    const rSsrf = await worker.fetch(
+      new Request('https://draw-map.example/api/images/proxy?url=http://169.254.169.254/latest'),
+    );
+    expect(rSsrf.status).toBe(400);
+
+    const rProxy = await worker.fetch(
+      new Request(
+        'https://draw-map.example/api/images/proxy?url=https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Dino.png',
+      ),
+    );
+    expect(rProxy.status).toBe(200);
+    expect(rProxy.headers.get('content-type')).toBe('image/png');
   });
 });
