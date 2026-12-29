@@ -1963,11 +1963,40 @@ input {
   background: var(--fit-soft);
 }
 
-.spot-card__svg {
+.spot-card__mapa {
+  position: relative;
   width: 100%;
-  height: 54px;
+  aspect-ratio: 120 / 68;
   border-radius: 4px;
+  overflow: hidden;
   background: var(--surface-subtle);
+}
+
+.spot-card__tile {
+  position: absolute;
+  display: block;
+  max-width: none;
+  opacity: 0.78;
+  pointer-events: none;
+  user-select: none;
+}
+
+.spot-card__mapa[data-estilo-mapa='clean'] .spot-card__tile {
+  filter: saturate(0.25) brightness(1.05);
+}
+
+.spot-card__mapa[data-estilo-mapa='dark'] .spot-card__tile,
+.spot-card__mapa[data-estilo-mapa='midnight'] .spot-card__tile {
+  filter: invert(0.92) hue-rotate(180deg) saturate(0.5);
+}
+
+.spot-card__svg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: transparent;
 }
 
 .spot-card__legenda {

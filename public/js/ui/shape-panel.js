@@ -9,6 +9,8 @@
  * `inicializarPainelForma` e publica o resultado com `atualizarPainelForma`.
  */
 
+import { ESTILOS_MAPA, getEstiloMapa } from '../map/map.js';
+
 export const FORMAS_PAINEL = Object.freeze({
   triangulo: 'Triangle',
   estrela: 'Star',
@@ -311,15 +313,45 @@ let ultimosSpots = [];
 let ultimoCallbackSpot = () => {};
 let ultimoSpotAtivo = '';
 
+const SPOT_W = 120;
+const SPOT_H = 68;
+
+function worldX(lng, z) {
+  return ((lng + 180) / 360) * 256 * 2 ** z;
+}
+
+function worldY(lat, z) {
+  const sin = Math.max(-0.9999, Math.min(0.9999, Math.sin((lat * Math.PI) / 180)));
+  return (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * 256 * 2 ** z;
+}
+
+function escolherZoomSpot(minLat, maxLat, minLng, maxLng, maxZoom = 15) {
+  const cap = Math.min(15, Number(maxZoom) || 15);
+  for (let z = cap; z >= 10; z -= 1) {
+    const dx = Math.abs(worldX(maxLng, z) - worldX(minLng, z));
+    const dy = Math.abs(worldY(maxLat, z) - worldY(minLat, z));
+    // Permite até 2.4x downsample para manter ruas e nomes legíveis em poucos tiles (1–4)
+    if (dx <= SPOT_W * 2.4 && dy <= SPOT_H * 2.4) return z;
+  }
+  return 10;
+}
+
 function criarMiniSvgSpot(molde, rota, trechos = null) {
+  const wrap = document.createElement('div');
+  wrap.className = 'spot-card__mapa';
+  wrap.setAttribute('aria-hidden', 'true');
+
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 100 72');
+  svg.setAttribute('viewBox', `0 0 ${SPOT_W} ${SPOT_H}`);
   svg.setAttribute('class', 'spot-card__svg');
-  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
 
   const todos = [...(molde || []), ...(rota || [])];
-  if (todos.length < 2) return svg;
+  if (todos.length < 2) {
+    wrap.appendChild(svg);
+    return wrap;
+  }
 
   let minLat = 90;
   let maxLat = -90;
@@ -331,17 +363,65 @@ function criarMiniSvgSpot(molde, rota, trechos = null) {
     if (p[1] < minLng) minLng = p[1];
     if (p[1] > maxLng) maxLng = p[1];
   }
-  const cos = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
-  const w = Math.max(1e-6, (maxLng - minLng) * cos);
-  const h = Math.max(1e-6, maxLat - minLat);
-  const s = 58 / Math.max(w, h);
-  const ox = (100 - w * s) / 2;
-  const oy = (72 - h * s) / 2;
+
+  const estiloId = getEstiloMapa();
+  const cfgMapa = ESTILOS_MAPA[estiloId] ?? ESTILOS_MAPA.osm;
+  const z = escolherZoomSpot(minLat, maxLat, minLng, maxLng, cfgMapa?.maxZoom ?? 15);
+  const wx0 = worldX(minLng, z);
+  const wx1 = worldX(maxLng, z);
+  const wy0 = worldY(maxLat, z);
+  const wy1 = worldY(minLat, z);
+  const spanX = Math.max(8, wx1 - wx0);
+  const spanY = Math.max(8, wy1 - wy0);
+  const padFactor = 1.24;
+  const alvoRatio = SPOT_W / SPOT_H;
+  let viewW = spanX * padFactor;
+  let viewH = spanY * padFactor;
+  if (viewW / viewH > alvoRatio) viewH = viewW / alvoRatio;
+  else viewW = viewH * alvoRatio;
+  const viewLeft = (wx0 + wx1 - viewW) / 2;
+  const viewTop = (wy0 + wy1 - viewH) / 2;
+
+  if (cfgMapa?.url && !cfgMapa.blank) {
+    wrap.dataset.estiloMapa = estiloId;
+    const txMin = Math.floor(viewLeft / 256);
+    const txMax = Math.floor((viewLeft + viewW) / 256);
+    const tyMin = Math.floor(viewTop / 256);
+    const tyMax = Math.floor((viewTop + viewH) / 256);
+    const maxTile = 2 ** z;
+    // Limite defensivo de 6 tiles por card para nunca disparar rajadas.
+    if ((txMax - txMin + 1) * (tyMax - tyMin + 1) <= 6) {
+      for (let ty = tyMin; ty <= tyMax; ty += 1) {
+        if (ty < 0 || ty >= maxTile) continue;
+        for (let tx = txMin; tx <= txMax; tx += 1) {
+          const xNorm = ((tx % maxTile) + maxTile) % maxTile;
+          const img = document.createElement('img');
+          img.className = 'spot-card__tile';
+          img.src = cfgMapa.url
+            .replace('{s}', 'a')
+            .replace('{z}', String(z))
+            .replace('{x}', String(xNorm))
+            .replace('{y}', String(ty));
+          img.alt = '';
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.referrerPolicy = 'strict-origin-when-cross-origin';
+          img.style.left = `${((tx * 256 - viewLeft) / viewW) * 100}%`;
+          img.style.top = `${((ty * 256 - viewTop) / viewH) * 100}%`;
+          img.style.width = `${(256 / viewW) * 100}%`;
+          img.style.height = `${(256 / viewH) * 100}%`;
+          img.onerror = () => img.remove();
+          wrap.appendChild(img);
+        }
+      }
+    }
+  }
+
   const proj = (pts) =>
     pts
       .map(
         (p) =>
-          `${(ox + (p[1] - minLng) * cos * s).toFixed(1)},${(oy + (maxLat - p[0]) * s).toFixed(1)}`,
+          `${(((worldX(p[1], z) - viewLeft) / viewW) * SPOT_W).toFixed(1)},${(((worldY(p[0], z) - viewTop) / viewH) * SPOT_H).toFixed(1)}`,
       )
       .join(' ');
 
@@ -350,9 +430,9 @@ function criarMiniSvgSpot(molde, rota, trechos = null) {
     pm.setAttribute('points', proj(molde));
     pm.setAttribute('fill', 'none');
     pm.setAttribute('stroke', '#0f766e');
-    pm.setAttribute('stroke-width', '2');
+    pm.setAttribute('stroke-width', '1.8');
     pm.setAttribute('stroke-dasharray', '3 2');
-    pm.setAttribute('opacity', '0.65');
+    pm.setAttribute('opacity', '0.78');
     svg.appendChild(pm);
   }
   if (Array.isArray(trechos) && trechos.length > 0) {
@@ -361,8 +441,8 @@ function criarMiniSvgSpot(molde, rota, trechos = null) {
       const pr = document.createElementNS(ns, 'polyline');
       pr.setAttribute('points', proj(tr.pts));
       pr.setAttribute('fill', 'none');
-      pr.setAttribute('stroke', tr.modo === 'pausa' ? '#64748b' : '#d9382e');
-      pr.setAttribute('stroke-width', tr.modo === 'pausa' ? '2' : '2.5');
+      pr.setAttribute('stroke', tr.modo === 'pausa' ? '#475569' : '#d9382e');
+      pr.setAttribute('stroke-width', tr.modo === 'pausa' ? '2' : '2.4');
       if (tr.modo !== 'rua') pr.setAttribute('stroke-dasharray', '4 3');
       pr.setAttribute('stroke-linejoin', 'round');
       svg.appendChild(pr);
@@ -372,11 +452,12 @@ function criarMiniSvgSpot(molde, rota, trechos = null) {
     pr.setAttribute('points', proj(rota));
     pr.setAttribute('fill', 'none');
     pr.setAttribute('stroke', '#d9382e');
-    pr.setAttribute('stroke-width', '2.5');
+    pr.setAttribute('stroke-width', '2.4');
     pr.setAttribute('stroke-linejoin', 'round');
     svg.appendChild(pr);
   }
-  return svg;
+  wrap.appendChild(svg);
+  return wrap;
 }
 
 /**
