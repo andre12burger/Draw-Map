@@ -322,7 +322,7 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
     await ajustarForma();
     const distAntes = document.getElementById('forma-distancia').textContent;
 
-    definirModoMisto(true, { minRatio: 1.5 });
+    definirModoMisto(true, { minRatio: 1.2, tipoSalto: 'pausa' });
     const distDepois = document.getElementById('forma-distancia').textContent;
     const statusTexto = document.getElementById('forma-status').textContent;
 
@@ -333,6 +333,14 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
       if (l.options?.className?.includes('rota-forma--pausa')) achouPausa = true;
     });
     expect(achouPausa).toBe(true);
+
+    // Padrão 'livre' desenha salto reto vermelho tracejado e mantém distância reta ativa
+    definirModoMisto(true, { minRatio: 1.2, tipoSalto: 'livre' });
+    let achouLivre = false;
+    getMap().eachLayer((l) => {
+      if (l.options?.className?.includes('rota-forma--livre')) achouLivre = true;
+    });
+    expect(achouLivre).toBe(true);
     definirModoMisto(false);
   });
 });

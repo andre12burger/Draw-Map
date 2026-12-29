@@ -83,13 +83,15 @@ describe('ui/toolbar — barra inferior (jsdom)', () => {
     expect(getEstado().perfilRota).toBe('foot');
   });
 
-  it('Pause ativa modo pausa sem perder perfil roteável', () => {
-    document.querySelector('[data-perfil="pause"]').click();
+  it('atalho P alterna modo pausa sem perder perfil roteável', () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
 
-    expect(pressionado('[data-perfil="pause"]')).toBe('true');
-    expect(pressionado('[data-ferramenta="rua"]')).toBe('true');
+    expect(getEstado().ferramentaAtiva).toBe('rua');
     expect(getEstado().perfilUi).toBe('pause');
     expect(getEstado().perfilRota).toBe('foot');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+    expect(getEstado().perfilUi).toBe('foot');
   });
 
   it('Shape abre o painel dinâmico e Points volta à rota', () => {

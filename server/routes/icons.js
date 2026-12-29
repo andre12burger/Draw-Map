@@ -45,18 +45,23 @@ function urlImagemPermitida(rawUrl) {
   }
 }
 
-async function buscarOpenverse(query, silhouette, limit, headers) {
+async function buscarOpenverse(query, stylePrompt, silhouette, page, limit, headers) {
+  const customStyle = stylePrompt && stylePrompt.toLowerCase() !== 'silhouette' ? stylePrompt : '';
+  const termo = customStyle ? `${query} ${customStyle}` : query;
   const qs = new URLSearchParams({
-    q: silhouette ? `${query} silhouette` : query,
+    q: termo,
+    page: String(page),
     page_size: String(Math.min(20, limit)),
+    ...(silhouette ? { category: 'illustration' } : {}),
   });
   const res = await fetch(`${OPENVERSE_API}?${qs.toString()}`, {
     headers,
     signal: AbortSignal.timeout(TIMEOUT_WIKI_MS),
   });
-  if (!res.ok) return [];
+  if (!res.ok) return { images: [], hasMore: false, nextPage: null };
   const dados = await res.json();
-  return (Array.isArray(dados?.results) ? dados.results : [])
+  const pageCount = Number(dados?.page_count) || 1;
+  const images = (Array.isArray(dados?.results) ? dados.results : [])
     .map((item) => {
       const thumbUrl = urlImagemPermitida(item?.thumbnail);
       if (!thumbUrl) return null;
@@ -73,6 +78,8 @@ async function buscarOpenverse(query, silhouette, limit, headers) {
       };
     })
     .filter(Boolean);
+  const hasMore = page < pageCount && images.length > 0;
+  return { images, hasMore, nextPage: hasMore ? page + 1 : null };
 }
 
 function criarRotasIcons() {
@@ -96,9 +103,9 @@ function criarRotasIcons() {
           ? NaN
           : Number(limitParam);
       const limit = Number.isFinite(limitBruto)
-        ? Math.max(1, Math.min(96, Math.trunc(limitBruto)))
-        : 64;
-      const upstreamLimit = Math.min(96, style === 'all' ? limit : Math.max(limit * 2, 64));
+        ? Math.max(1, Math.min(128, Math.trunc(limitBruto)))
+        : 128;
+      const upstreamLimit = Math.min(999, style === 'all' ? limit : 128);
 
       const chave = `${query.toLowerCase()}|${limit}|${style}`;
       const cached = cacheBusca.get(chave);
@@ -219,6 +226,14 @@ function criarRotasIcons() {
         return res.status(400).json({ erro: 'Informe ao menos 2 caracteres para buscar imagens.' });
       }
       const silhouette = req.query?.silhouette !== '0';
+      const stylePromptRaw = String(req.query?.stylePrompt ?? (silhouette ? 'silhouette' : ''))
+        .replace(/[^a-z0-9\s-]/gi, '')
+        .trim()
+        .slice(0, 40);
+      const pageRaw = Number(req.query?.page);
+      const page = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
+      const offsetRaw = Number(req.query?.offset);
+      const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? Math.trunc(offsetRaw) : 0;
       const limitImgParam = req.query?.limit;
       const limitBruto =
         limitImgParam === undefined || limitImgParam === null || limitImgParam === ''
@@ -228,7 +243,7 @@ function criarRotasIcons() {
         ? Math.max(1, Math.min(36, Math.trunc(limitBruto)))
         : 24;
       const { query, translated } = traduzirTermoBusca(qRaw);
-      const chave = `${silhouette ? 'sil' : 'all'}|${query.toLowerCase()}|${limit}`;
+      const chave = `${silhouette ? 'sil' : 'all'}|${stylePromptRaw.toLowerCase()}|p${page}|o${offset}|${query.toLowerCase()}|${limit}`;
       const cached = cacheWikiBusca.get(chave);
       if (cached) return res.set('X-Cache', 'HIT').json(cached);
 
@@ -236,16 +251,33 @@ function criarRotasIcons() {
       try {
         let images = [];
         let provider = 'openverse';
-        try {
-          images = await buscarOpenverse(query, silhouette, limit, headers);
-        } catch {
-          images = [];
+        let hasMore = false;
+        let nextPage = null;
+        let nextOffset = null;
+        if (offset === 0) {
+          try {
+            const ov = await buscarOpenverse(
+              query,
+              stylePromptRaw,
+              silhouette,
+              page,
+              limit,
+              headers,
+            );
+            images = ov.images;
+            hasMore = ov.hasMore;
+            nextPage = ov.nextPage;
+          } catch {
+            images = [];
+          }
         }
 
         if (images.length === 0) {
           provider = 'wikimedia';
-          const gsrsearch = silhouette ? `${query} filemime:svg` : query;
-          const url = `${WIKIMEDIA_API}?${new URLSearchParams({
+          const gsrsearch = silhouette
+            ? `${query}${stylePromptRaw ? ` ${stylePromptRaw}` : ''} filemime:svg`
+            : `${query}${stylePromptRaw ? ` ${stylePromptRaw}` : ''}`;
+          const params = {
             action: 'query',
             generator: 'search',
             gsrnamespace: '6',
@@ -255,7 +287,9 @@ function criarRotasIcons() {
             iiprop: 'url|mime|size',
             iiurlwidth: '280',
             format: 'json',
-          }).toString()}`;
+          };
+          if (offset > 0) params.gsroffset = String(offset);
+          const url = `${WIKIMEDIA_API}?${new URLSearchParams(params).toString()}`;
 
           let resposta;
           try {
@@ -288,15 +322,15 @@ function criarRotasIcons() {
           const pages = dados?.query?.pages ? Object.values(dados.query.pages) : [];
           images = pages
             .sort((a, b) => (a.index ?? 999) - (b.index ?? 999))
-            .map((page) => {
-              const info = page?.imageinfo?.[0];
+            .map((pageObj) => {
+              const info = pageObj?.imageinfo?.[0];
               if (!info || !MIMES_IMAGEM.has(info.mime)) return null;
               const thumbUrl = urlImagemPermitida(info.thumburl || info.url);
               const fullUrl = urlImagemPermitida(
                 info.mime === 'image/svg+xml' ? info.url : thumbUrl,
               );
               if (!thumbUrl || !fullUrl) return null;
-              const title = String(page.title || '')
+              const title = String(pageObj.title || '')
                 .replace(/^File:/i, '')
                 .replace(/\.[a-z0-9]+$/i, '')
                 .replace(/_/g, ' ')
@@ -312,9 +346,21 @@ function criarRotasIcons() {
             })
             .filter(Boolean)
             .slice(0, limit);
+          if (Number.isFinite(Number(dados?.continue?.gsroffset))) {
+            nextOffset = Number(dados.continue.gsroffset);
+            hasMore = true;
+          }
         }
 
-        const payload = { images, queryUsed: query, translated, provider };
+        const payload = {
+          images,
+          queryUsed: query,
+          translated,
+          provider,
+          hasMore,
+          nextPage,
+          nextOffset,
+        };
         cacheWikiBusca.set(chave, payload);
         return res
           .set('X-Cache', 'MISS')

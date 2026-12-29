@@ -1797,6 +1797,59 @@ input {
   font-size: 11px;
 }
 
+.descoberta-filtros-img {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.campo-estilo-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.campo-estilo-prompt input {
+  width: 140px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-size: 11px;
+}
+
+.descoberta-externo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.descoberta-externo a {
+  text-decoration: none;
+}
+
+.dropzone-colar {
+  padding: 8px 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  text-align: center;
+}
+
+.dropzone-colar.ativo {
+  border-color: var(--fit);
+  background: var(--fit-soft);
+  color: var(--fit);
+}
+
 .descoberta-grade {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));

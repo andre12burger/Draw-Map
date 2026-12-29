@@ -217,10 +217,12 @@ const DICIONARIO_PT_EN = Object.freeze({
   helicoptero: 'helicopter',
   hexagono: 'hexagon',
   hipopotamo: 'hippo',
+  iguana: 'iguana',
   igreja: 'church',
   infinito: 'infinity',
   jacare: 'alligator',
   joaninha: 'ladybug',
+  jornal: 'newspaper',
   lampada: 'bulb',
   lapis: 'pencil',
   leao: 'lion',
@@ -245,6 +247,47 @@ const DICIONARIO_PT_EN = Object.freeze({
   navio: 'ship',
   neve: 'snow',
   nota: 'music',
+  noticia: 'news',
+  noticias: 'newspaper',
+  revista: 'magazine',
+  cadeira: 'chair',
+  mesa: 'table',
+  caneta: 'pen',
+  caderno: 'notebook',
+  garrafa: 'bottle',
+  copo: 'glass',
+  xicara: 'cup',
+  bule: 'teapot',
+  mochila: 'backpack',
+  computador: 'computer',
+  notebook: 'laptop',
+  celular: 'smartphone',
+  guardachuva: 'umbrella',
+  balao: 'balloon',
+  fogueira: 'campfire',
+  barraca: 'tent',
+  astronauta: 'astronaut',
+  alien: 'alien',
+  ovini: 'ufo',
+  farol: 'lighthouse',
+  piramide: 'pyramid',
+  vulcao: 'volcano',
+  onda: 'wave',
+  dinheiro: 'money',
+  moeda: 'coin',
+  carteira: 'wallet',
+  envelope: 'envelope',
+  vestido: 'dress',
+  hamburguer: 'burger',
+  abacate: 'avocado',
+  melancia: 'watermelon',
+  limao: 'lemon',
+  laranja: 'orange',
+  pao: 'bread',
+  queijo: 'cheese',
+  bambu: 'bamboo',
+  palmeira: 'palm tree',
+  lotus: 'lotus',
   nuvem: 'cloud',
   oculos: 'glasses',
   olho: 'eye',
@@ -1326,9 +1369,9 @@ async function handleIconsSearch(url, request, cfg) {
   const limitParam = url.searchParams.get('limit');
   const limitBruto = limitParam === null || limitParam === '' ? NaN : Number(limitParam);
   const limit = Number.isFinite(limitBruto)
-    ? Math.max(1, Math.min(96, Math.trunc(limitBruto)))
-    : 64;
-  const upstreamLimit = Math.min(96, style === 'all' ? limit : Math.max(limit * 2, 64));
+    ? Math.max(1, Math.min(128, Math.trunc(limitBruto)))
+    : 128;
+  const upstreamLimit = Math.min(999, style === 'all' ? limit : 128);
 
   const chave = `${query.toLowerCase()}|${limit}|${style}`;
   const cached = cacheIconesBusca.get(chave);
@@ -1380,13 +1423,23 @@ async function handleImagesSearch(url, request, cfg) {
     return respostaJson({ erro: 'Informe ao menos 2 caracteres para buscar imagens.' }, 400);
   }
   const silhouette = url.searchParams.get('silhouette') !== '0';
+  const stylePromptRaw = String(
+    url.searchParams.get('stylePrompt') ?? (silhouette ? 'silhouette' : ''),
+  )
+    .replace(/[^a-z0-9\s-]/gi, '')
+    .trim()
+    .slice(0, 40);
+  const pageRaw = Number(url.searchParams.get('page'));
+  const page = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
+  const offsetRaw = Number(url.searchParams.get('offset'));
+  const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? Math.trunc(offsetRaw) : 0;
   const limitImgParam = url.searchParams.get('limit');
   const limitBruto = limitImgParam === null || limitImgParam === '' ? NaN : Number(limitImgParam);
   const limit = Number.isFinite(limitBruto)
     ? Math.max(1, Math.min(36, Math.trunc(limitBruto)))
     : 24;
   const { query, translated } = traduzirTermoBusca(qRaw);
-  const chave = `${silhouette ? 'sil' : 'all'}|${query.toLowerCase()}|${limit}`;
+  const chave = `${silhouette ? 'sil' : 'all'}|${stylePromptRaw.toLowerCase()}|p${page}|o${offset}|${query.toLowerCase()}|${limit}`;
   const cached = cacheWikiBusca.get(chave);
   if (cached) return respostaJson(cached, 200, { 'X-Cache': 'HIT' });
 
@@ -1397,39 +1450,53 @@ async function handleImagesSearch(url, request, cfg) {
   try {
     let images = [];
     let provider = 'openverse';
-    try {
-      const ovQs = new URLSearchParams({
-        q: silhouette ? `${query} silhouette` : query,
-        page_size: String(Math.min(20, limit)),
-      });
-      const ovRes = await fetch(`${OPENVERSE_API}?${ovQs.toString()}`, { headers, signal: sig });
-      if (ovRes.ok) {
-        const ovData = await ovRes.json();
-        images = (Array.isArray(ovData?.results) ? ovData.results : [])
-          .map((item) => {
-            const thumbUrl = urlImagemPermitida(item?.thumbnail);
-            if (!thumbUrl) return null;
-            return {
-              title: String(item?.title || 'Image')
-                .replace(/\s+/g, ' ')
-                .slice(0, 60),
-              mime: item?.filetype === 'svg' ? 'image/svg+xml' : 'image/jpeg',
-              thumbUrl,
-              fullUrl: thumbUrl,
-              width: Number(item?.width) || 0,
-              height: Number(item?.height) || 0,
-            };
-          })
-          .filter(Boolean);
+    let hasMore = false;
+    let nextPage = null;
+    let nextOffset = null;
+    if (offset === 0) {
+      try {
+        const customStyle =
+          stylePromptRaw && stylePromptRaw.toLowerCase() !== 'silhouette' ? stylePromptRaw : '';
+        const ovQs = new URLSearchParams({
+          q: customStyle ? `${query} ${customStyle}` : query,
+          page: String(page),
+          page_size: String(Math.min(20, limit)),
+          ...(silhouette ? { category: 'illustration' } : {}),
+        });
+        const ovRes = await fetch(`${OPENVERSE_API}?${ovQs.toString()}`, { headers, signal: sig });
+        if (ovRes.ok) {
+          const ovData = await ovRes.json();
+          const pageCount = Number(ovData?.page_count) || 1;
+          images = (Array.isArray(ovData?.results) ? ovData.results : [])
+            .map((item) => {
+              const thumbUrl = urlImagemPermitida(item?.thumbnail);
+              if (!thumbUrl) return null;
+              return {
+                title: String(item?.title || 'Image')
+                  .replace(/\s+/g, ' ')
+                  .slice(0, 60),
+                mime: item?.filetype === 'svg' ? 'image/svg+xml' : 'image/jpeg',
+                thumbUrl,
+                fullUrl: thumbUrl,
+                width: Number(item?.width) || 0,
+                height: Number(item?.height) || 0,
+              };
+            })
+            .filter(Boolean);
+          hasMore = page < pageCount && images.length > 0;
+          nextPage = hasMore ? page + 1 : null;
+        }
+      } catch {
+        images = [];
       }
-    } catch {
-      images = [];
     }
 
     if (images.length === 0) {
       provider = 'wikimedia';
-      const gsrsearch = silhouette ? `${query} filemime:svg` : query;
-      const endpoint = `${WIKIMEDIA_API}?${new URLSearchParams({
+      const gsrsearch = silhouette
+        ? `${query}${stylePromptRaw ? ` ${stylePromptRaw}` : ''} filemime:svg`
+        : `${query}${stylePromptRaw ? ` ${stylePromptRaw}` : ''}`;
+      const params = {
         action: 'query',
         generator: 'search',
         gsrnamespace: '6',
@@ -1439,7 +1506,9 @@ async function handleImagesSearch(url, request, cfg) {
         iiprop: 'url|mime|size',
         iiurlwidth: '280',
         format: 'json',
-      }).toString()}`;
+      };
+      if (offset > 0) params.gsroffset = String(offset);
+      const endpoint = `${WIKIMEDIA_API}?${new URLSearchParams(params).toString()}`;
       const res = await fetch(endpoint, { headers, signal: sig });
       if (!res.ok) {
         throw new ErroUpstream('Serviço de imagens indisponível no momento.', {
@@ -1457,13 +1526,13 @@ async function handleImagesSearch(url, request, cfg) {
       const pages = dados?.query?.pages ? Object.values(dados.query.pages) : [];
       images = pages
         .sort((a, b) => (a.index ?? 999) - (b.index ?? 999))
-        .map((page) => {
-          const info = page?.imageinfo?.[0];
+        .map((pageObj) => {
+          const info = pageObj?.imageinfo?.[0];
           if (!info || !MIMES_IMAGEM.has(info.mime)) return null;
           const thumbUrl = urlImagemPermitida(info.thumburl || info.url);
           const fullUrl = urlImagemPermitida(info.mime === 'image/svg+xml' ? info.url : thumbUrl);
           if (!thumbUrl || !fullUrl) return null;
-          const title = String(page.title || '')
+          const title = String(pageObj.title || '')
             .replace(/^File:/i, '')
             .replace(/\.[a-z0-9]+$/i, '')
             .replace(/_/g, ' ')
@@ -1479,9 +1548,21 @@ async function handleImagesSearch(url, request, cfg) {
         })
         .filter(Boolean)
         .slice(0, limit);
+      if (Number.isFinite(Number(dados?.continue?.gsroffset))) {
+        nextOffset = Number(dados.continue.gsroffset);
+        hasMore = true;
+      }
     }
 
-    const payload = { images, queryUsed: query, translated, provider };
+    const payload = {
+      images,
+      queryUsed: query,
+      translated,
+      provider,
+      hasMore,
+      nextPage,
+      nextOffset,
+    };
     cacheWikiBusca.set(chave, payload);
     return respostaJson(payload, 200, {
       'X-Cache': 'MISS',

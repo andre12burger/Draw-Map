@@ -14,6 +14,7 @@ import { cancelarLapis, sincronizarArrasto } from '../map/pencil.js';
 import { limparPrevia } from '../map/preview.js';
 import { ehCampoEditavel } from '../core/utils.js';
 import { t } from '../core/i18n.js';
+import { mostrarToast } from './toast.js';
 import { definirPerfilRotaApi } from '../services/api.js';
 import {
   abrirEstudioForma,
@@ -140,6 +141,15 @@ export function inicializarToolbar() {
     if (evento.key === '2') definirPerfil('free');
     if (evento.key === '3') definirFerramenta('lapis');
     if (evento.key === '4') definirFerramenta('forma');
+    if (evento.key.toLowerCase() === 'p') {
+      const emPausa = getCampo('perfilUi') === 'pause';
+      const destino = emPausa ? getCampo('perfilRota') : 'pause';
+      definirPerfil(destino);
+      mostrarToast(emPausa ? t('toast.pause_off') : t('toast.pause_on'), {
+        tipo: 'info',
+        duracao: 2200,
+      });
+    }
   });
 
   inscrever(aplicarDom);

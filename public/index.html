@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=20" />
+    <link rel="stylesheet" href="css/style.css?v=21" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -478,6 +478,7 @@
             <li><b>Middle-click drag:</b> pan in any tool</li>
             <li><b>Right-click line:</b> insert waypoint</li>
             <li><b>1 / 2 / 3 / 4:</b> Points / Free / Pencil / Shape</li>
+            <li><b>P:</b> toggle Pause jump mode</li>
             <li><b>Q / W / E:</b> toggle Image / Drawing / Route</li>
             <li><b>Space:</b> pan in Pencil mode</li>
             <li><b>Ctrl + Z / Y:</b> undo / redo</li>
@@ -709,19 +710,27 @@
           <div class="spots-config" role="group" aria-label="Spots search range">
             <label class="campo-check" for="chk-modo-misto">
               <input type="checkbox" id="chk-modo-misto" />
-              <span data-i18n="shapes.mixed_label">Modo misto (saltos Pausa nas ruas)</span>
+              <span data-i18n="shapes.mixed_label">Modo misto (retas nas ruas)</span>
             </label>
             <div class="spots-config__linha">
               <label for="input-mixed-ratio" data-i18n="shapes.mixed_ratio">Desvio mín.</label>
               <input
                 type="number"
                 id="input-mixed-ratio"
-                min="1.2"
+                min="1.05"
                 max="4.0"
                 step="0.05"
-                value="1.55"
+                value="1.20"
               />
-              <span class="export-opcoes-gpx__info">× reta</span>
+              <label for="input-mixed-stray">Stray m</label>
+              <input type="number" id="input-mixed-stray" min="5" max="200" step="5" value="35" />
+            </div>
+            <div class="spots-config__linha">
+              <label for="select-mixed-type">Salto</label>
+              <select id="select-mixed-type" class="settings-select">
+                <option value="livre" selected>Livre (reta)</option>
+                <option value="pausa">Pausa (trkseg)</option>
+              </select>
             </div>
             <div class="spots-config__linha">
               <label for="input-spot-min-km">Min km</label>
@@ -985,7 +994,7 @@
           class="pilula perfil"
           data-perfil="free"
           aria-pressed="false"
-          title="Freehand straight lines (estimates real street distance)"
+          title="Freehand straight lines (estimates real street distance · press P for Pause jump)"
         >
           <svg
             class="icone"
@@ -1002,29 +1011,6 @@
             <circle cx="19" cy="5" r="2"></circle>
           </svg>
           <span class="pilula__texto" data-i18n="dock.free">Livre</span>
-        </button>
-        <button
-          type="button"
-          class="pilula perfil"
-          data-perfil="pause"
-          aria-pressed="false"
-          data-i18n-title="title.pause"
-          title="Pausa: salto reto tracejado cinza (pausar/despausar relógio), fora da distância ativa e em segmento separado no GPX"
-        >
-          <svg
-            class="icone"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <rect x="6" y="4" width="4" height="16" rx="1"></rect>
-            <rect x="14" y="4" width="4" height="16" rx="1"></rect>
-          </svg>
-          <span class="pilula__texto" data-i18n="dock.pause">Pausa</span>
         </button>
       </div>
 
@@ -1419,6 +1405,14 @@
             Iconify gratuito com tradução automática PT→EN.
           </p>
           <div id="descoberta-icones-grid" class="descoberta-grade"></div>
+          <button
+            type="button"
+            id="btn-carregar-mais-icones"
+            class="btn btn-contorno btn-mini"
+            hidden
+          >
+            Carregar mais ícones
+          </button>
         </div>
 
         <div data-descoberta-painel="images" class="descoberta-painel" hidden>
@@ -1429,23 +1423,68 @@
               id="input-busca-imagens"
               maxlength="60"
               data-i18n-placeholder="discovery.image_placeholder"
-              placeholder="Buscar qualquer termo (ex.: dinossauro, flor, mapa)…"
+              placeholder="Buscar qualquer termo (ex.: jornal, dinossauro, flor)…"
               autocomplete="off"
             />
             <button type="submit" class="btn btn-primario btn-mini" data-i18n="discovery.search">
               Buscar
             </button>
           </form>
-          <label class="campo-check" for="chk-wiki-silhueta">
-            <input type="checkbox" id="chk-wiki-silhueta" checked />
-            <span data-i18n="discovery.silhouette_only"
-              >Preferir silhuetas / SVG (melhor para vetorizar)</span
+          <div class="descoberta-filtros-img">
+            <label class="campo-check" for="chk-wiki-silhueta">
+              <input type="checkbox" id="chk-wiki-silhueta" checked />
+              <span data-i18n="discovery.silhouette_only">Preferir silhuetas / SVG</span>
+            </label>
+            <label class="campo-estilo-prompt" for="input-style-prompt">
+              <span>Estilo</span>
+              <input
+                type="text"
+                id="input-style-prompt"
+                value="silhouette"
+                maxlength="40"
+                placeholder="silhouette, line art..."
+                autocomplete="off"
+              />
+            </label>
+          </div>
+          <div class="descoberta-externo">
+            <span class="export-opcoes-gpx__info">Buscar silhuetas em janela lateral:</span>
+            <a
+              id="link-busca-bing"
+              href="https://www.bing.com/images/search?q=silhouette+black+and+white"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-contorno btn-mini"
             >
-          </label>
+              Bing P&amp;B
+            </a>
+            <a
+              id="link-busca-brave"
+              href="https://search.brave.com/images?q=silhouette+black+and+white"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-contorno btn-mini"
+            >
+              Brave
+            </a>
+          </div>
+          <div id="dropzone-colar-imagem" class="dropzone-colar">
+            Arraste ou pressione <strong>Ctrl+V</strong> para colar qualquer imagem/silhueta aqui
+            (vetoriza na hora).
+          </div>
           <p id="status-busca-imagens" class="export-opcoes-gpx__info">
-            Openverse &amp; Wikimedia Commons (100% gratuito, sem chave, PT/EN).
+            Openverse &amp; Wikimedia Commons (100% gratuito, sem chave, scroll infinito).
           </p>
           <div id="descoberta-imagens-grid" class="descoberta-grade"></div>
+          <div id="sentinela-imagens" aria-hidden="true"></div>
+          <button
+            type="button"
+            id="btn-carregar-mais-imagens"
+            class="btn btn-contorno btn-mini"
+            hidden
+          >
+            Carregar mais imagens
+          </button>
         </div>
 
         <div data-descoberta-painel="lettering" class="descoberta-painel" hidden>
@@ -1986,6 +2025,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=20"></script>
+    <script type="module" src="js/main.js?v=21"></script>
   </body>
 </html>

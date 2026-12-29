@@ -82,7 +82,9 @@ let estadoCalculo = 'idle';
 let mensagem = '';
 let aoSairDoModo = () => {};
 let modoMistoAtivo = false;
-let ratioMisto = 1.55;
+let ratioMisto = 1.2;
+let strayMistoM = 35;
+let tipoSaltoMisto = 'livre';
 let spotsAtuais = [];
 let rotaModos = null;
 let aplicarSpotAtual = () => {};
@@ -100,8 +102,32 @@ export function obterGeometriaForma() {
 function opcoesMisto() {
   const input = document.getElementById('input-mixed-ratio');
   const val = Number(input?.value);
-  const minRatio = Number.isFinite(val) && val >= 1.2 && val <= 4 ? val : ratioMisto;
-  return { minAirM: 60, minRatio };
+  const minRatio = Number.isFinite(val) && val >= 1.05 && val <= 4 ? val : ratioMisto;
+  const inputStray = document.getElementById('input-mixed-stray');
+  const sVal = Number(inputStray?.value);
+  const maxStrayM = Number.isFinite(sVal) && sVal >= 5 && sVal <= 200 ? sVal : strayMistoM;
+  const selTipo = document.getElementById('select-mixed-type');
+  const tipoSalto =
+    selTipo?.value === 'pausa' || selTipo?.value === 'livre' ? selTipo.value : tipoSaltoMisto;
+  return { minAirM: 50, minRatio, maxStrayM, tipoSalto };
+}
+
+function distanciaPontoCordaM(p, a, b) {
+  const latRef = ((a[0] + b[0]) * 0.5 * Math.PI) / 180;
+  const ky = METROS_POR_GRAU;
+  const kx = METROS_POR_GRAU * Math.max(0.01, Math.cos(latRef));
+  const ax = 0;
+  const ay = 0;
+  const bx = (b[1] - a[1]) * kx;
+  const by = (b[0] - a[0]) * ky;
+  const px = (p[1] - a[1]) * kx;
+  const py = (p[0] - a[0]) * ky;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  if (len2 <= 1e-6) return Math.hypot(px, py);
+  const u = Math.max(0, Math.min(1, (px * dx + py * dy) / len2));
+  return Math.hypot(px - u * dx, py - u * dy);
 }
 
 function metricasSpot(spot) {
@@ -114,17 +140,20 @@ function metricasSpot(spot) {
       perfilAtual(),
       misto.trechos.map((tr) => tr.modo),
     ).sobreposicaoPct;
+    const fid = calcularFidelidadeMolde(spot.molde, misto.pontos);
     return {
       distanciaKm: distKm,
       overlapPct: ov,
+      matchPct: fid.matchPct,
       pausas: misto.totalPausas,
-      rota: spot.rotaOriginal,
+      rota: misto.pontos,
       modos: misto.modos,
     };
   }
   return {
     distanciaKm: spot.distanciaTotalKm,
     overlapPct: spot.overlapBasePct,
+    matchPct: spot.matchBasePct ?? spot.matchPct,
     pausas: 0,
     rota: spot.rotaOriginal,
     modos: null,
@@ -139,6 +168,7 @@ function atualizarSpotsParaModoMisto() {
       ...spot,
       distanciaKm: m.distanciaKm,
       overlapPct: m.overlapPct,
+      matchPct: m.matchPct,
       pausas: m.pausas,
     };
   });
@@ -148,7 +178,19 @@ function atualizarSpotsParaModoMisto() {
 export function definirModoMisto(ativo, opcoes = {}) {
   modoMistoAtivo = Boolean(ativo);
   if (Number.isFinite(Number(opcoes.minRatio))) {
-    ratioMisto = Math.max(1.2, Math.min(4, Number(opcoes.minRatio)));
+    ratioMisto = Math.max(1.05, Math.min(4, Number(opcoes.minRatio)));
+    const elRatio = document.getElementById('input-mixed-ratio');
+    if (elRatio) elRatio.value = String(ratioMisto);
+  }
+  if (Number.isFinite(Number(opcoes.maxStrayM))) {
+    strayMistoM = Math.max(5, Math.min(200, Number(opcoes.maxStrayM)));
+    const elStray = document.getElementById('input-mixed-stray');
+    if (elStray) elStray.value = String(strayMistoM);
+  }
+  if (opcoes.tipoSalto === 'pausa' || opcoes.tipoSalto === 'livre') {
+    tipoSaltoMisto = opcoes.tipoSalto;
+    const elTipo = document.getElementById('select-mixed-type');
+    if (elTipo) elTipo.value = tipoSaltoMisto;
   }
   if (formaId && rota && rota.length >= 2) {
     recalcularModosMistos();
@@ -163,17 +205,18 @@ export function obterModoMisto() {
 }
 
 /**
- * Avalia cada segmento entre waypoints consecutivos e converte desvios longos
- * (`d_street / d_air >= minRatio` e `d_air >= minAirM`) em saltos `pausa` cujas pontas
- * `A` e `B` já estão ancoradas em ruas públicas reais (saída do roteador).
+ * Avalia cada aresta entre waypoints consecutivos e converte escadinhas/desvios
+ * (`dStreet / dAir >= minRatio` OU desvio lateral `>= maxStrayM`) em saltos retos
+ * (`livre` ou `pausa`) ancorados em ruas reais (saída do roteador).
  * @param {Array<[number,number]>} waypoints
  * @param {Array<[number,number,number]>} rotaPts
- * @param {{minAirM?:number, minRatio?:number}} [opcoes]
- * @returns {{pontos:Array<[number,number,number]>, modos:Array<'rua'|'pausa'>, trechos:Array<{modo:'rua'|'pausa', pts:Array<[number,number,number]>}>, distanciaAtivaM:number, totalPausas:number}}
+ * @param {{minAirM?:number, minRatio?:number, maxStrayM?:number, tipoSalto?:'livre'|'pausa'}} [opcoes]
  */
 export function extrairSegmentosMistos(waypoints, rotaPts, opcoes = {}) {
-  const minAirM = Number.isFinite(Number(opcoes.minAirM)) ? Number(opcoes.minAirM) : 60;
-  const minRatio = Number.isFinite(Number(opcoes.minRatio)) ? Number(opcoes.minRatio) : 1.55;
+  const minAirM = Number.isFinite(Number(opcoes.minAirM)) ? Number(opcoes.minAirM) : 50;
+  const minRatio = Number.isFinite(Number(opcoes.minRatio)) ? Number(opcoes.minRatio) : 1.2;
+  const maxStrayM = Number.isFinite(Number(opcoes.maxStrayM)) ? Number(opcoes.maxStrayM) : 35;
+  const tipoSalto = opcoes.tipoSalto === 'livre' ? 'livre' : 'pausa';
 
   if (
     !Array.isArray(waypoints) ||
@@ -187,6 +230,7 @@ export function extrairSegmentosMistos(waypoints, rotaPts, opcoes = {}) {
       trechos: [],
       distanciaAtivaM: Array.isArray(rotaPts) && rotaPts.length >= 2 ? totalLength(rotaPts) : 0,
       totalPausas: 0,
+      totalSaltos: 0,
     };
   }
 
@@ -214,7 +258,7 @@ export function extrairSegmentosMistos(waypoints, rotaPts, opcoes = {}) {
   const modosSaida = [];
   const trechos = [];
   let distanciaAtivaM = 0;
-  let totalPausas = 0;
+  let totalSaltos = 0;
 
   for (let k = 0; k < indices.length - 1; k += 1) {
     const ini = indices[k];
@@ -223,15 +267,21 @@ export function extrairSegmentosMistos(waypoints, rotaPts, opcoes = {}) {
     const b = rotaPts[fim];
     const dAir = haversine(a, b);
     let dStreet = 0;
+    let maiorStray = 0;
     for (let j = ini + 1; j <= fim; j += 1) {
       dStreet += haversine(rotaPts[j - 1], rotaPts[j]);
+      if (j < fim) {
+        const s = distanciaPontoCordaM(rotaPts[j], a, b);
+        if (s > maiorStray) maiorStray = s;
+      }
     }
-    const usarPausa = dAir >= minAirM && dStreet / dAir >= minRatio;
-    if (usarPausa) {
+    const usarSalto = dAir >= minAirM && (dStreet / dAir >= minRatio || maiorStray >= maxStrayM);
+    if (usarSalto) {
       pontosSaida.push(b);
-      modosSaida.push('pausa');
-      trechos.push({ modo: 'pausa', pts: [a, b] });
-      totalPausas += 1;
+      modosSaida.push(tipoSalto);
+      trechos.push({ modo: tipoSalto, pts: [a, b] });
+      if (tipoSalto === 'livre') distanciaAtivaM += dAir;
+      totalSaltos += 1;
     } else {
       distanciaAtivaM += dStreet;
       const ptsTrecho = [];
@@ -249,28 +299,49 @@ export function extrairSegmentosMistos(waypoints, rotaPts, opcoes = {}) {
     }
   }
 
-  return { pontos: pontosSaida, modos: modosSaida, trechos, distanciaAtivaM, totalPausas };
+  return {
+    pontos: pontosSaida,
+    modos: modosSaida,
+    trechos,
+    distanciaAtivaM,
+    totalPausas: totalSaltos,
+    totalSaltos,
+  };
 }
 
 let trechosMistosAtuais = null;
+let pontosMistosAtuais = null;
 let distanciaAtivaAtualKm = null;
 let totalPausasAtual = 0;
+
+function waypointsArestasOriginais(forma) {
+  const pares = paresDaForma(forma);
+  if (pares.length < 2) return [];
+  const fechada = formaFechada(forma);
+  let abertos = removerDuplicados(pares, 0.5);
+  if (fechada && abertos.length > 3 && haversine(abertos[0], abertos[abertos.length - 1]) <= 1) {
+    abertos = abertos.slice(0, -1);
+  }
+  return fechada ? [...abertos, [abertos[0][0], abertos[0][1]]] : abertos;
+}
 
 function recalcularModosMistos() {
   const forma = formaId ? getForma(formaId) : null;
   if (!modoMistoAtivo || !forma || !Array.isArray(rota) || rota.length < 2) {
     rotaModos = null;
     trechosMistosAtuais = null;
+    pontosMistosAtuais = null;
     distanciaAtivaAtualKm = null;
     totalPausasAtual = 0;
     return;
   }
-  const wps = calcularWaypointsDaForma(forma);
+  const wps = waypointsArestasOriginais(forma);
   const misto = extrairSegmentosMistos(wps, rota, opcoesMisto());
-  rotaModos = misto.totalPausas > 0 ? misto.modos : null;
-  trechosMistosAtuais = misto.totalPausas > 0 ? misto.trechos : null;
+  rotaModos = misto.totalSaltos > 0 ? misto.modos : null;
+  trechosMistosAtuais = misto.totalSaltos > 0 ? misto.trechos : null;
+  pontosMistosAtuais = misto.totalSaltos > 0 ? misto.pontos : null;
   distanciaAtivaAtualKm = misto.distanciaAtivaM / 1000;
-  totalPausasAtual = misto.totalPausas;
+  totalPausasAtual = misto.totalSaltos;
 }
 
 function limitar(valor, minimo, maximo) {
@@ -426,15 +497,24 @@ function desenharRota() {
               interactive: false,
               className: 'rota-forma rota-forma--pausa',
             }
-          : {
-              color: '#e53935',
-              weight: 5,
-              opacity: 0.92,
-              lineCap: 'round',
-              lineJoin: 'round',
-              interactive: false,
-              className: 'rota-forma',
-            },
+          : trecho.modo === 'livre'
+            ? {
+                color: '#d9382e',
+                weight: 4,
+                opacity: 0.92,
+                dashArray: '8, 7',
+                interactive: false,
+                className: 'rota-forma rota-forma--livre',
+              }
+            : {
+                color: '#e53935',
+                weight: 5,
+                opacity: 0.92,
+                lineCap: 'round',
+                lineJoin: 'round',
+                interactive: false,
+                className: 'rota-forma',
+              },
       ).addTo(grupo);
     }
     camadaRota = grupo.addTo(getMap());
@@ -463,18 +543,23 @@ function publicar(extra = {}) {
   const calculando = estadoCalculo === 'calculando';
   const ajustando = estadoCalculo === 'ajustando';
   const waypoints = forma && Array.isArray(rota) && rota.length >= 2 ? paresDaForma(forma) : [];
+  const rotaParaMetrica =
+    modoMistoAtivo && Array.isArray(pontosMistosAtuais) && pontosMistosAtuais.length >= 2
+      ? pontosMistosAtuais
+      : rota;
   const fidelidade =
-    waypoints.length >= 2 && Array.isArray(rota) && rota.length >= 2
-      ? calcularFidelidadeMolde(waypoints, rota)
+    waypoints.length >= 2 && Array.isArray(rotaParaMetrica) && rotaParaMetrica.length >= 2
+      ? calcularFidelidadeMolde(waypoints, rotaParaMetrica)
       : null;
 
   let statusBase =
     extra.status ??
     (mensagem || 'Move, rotate or resize the shape: the route follows the streets as you go.');
   if (modoMistoAtivo && estadoCalculo === 'pronto') {
+    const tipoLabel = opcoesMisto().tipoSalto === 'livre' ? 'straight' : 'Pause';
     statusBase =
       totalPausasAtual > 0
-        ? `${statusBase} (${totalPausasAtual} Pause jump${totalPausasAtual > 1 ? 's' : ''} shown dashed.)`
+        ? `${statusBase} (${totalPausasAtual} ${tipoLabel} jump${totalPausasAtual > 1 ? 's' : ''} shown dashed.)`
         : `${statusBase} (Mixed mode: no detour >= ${opcoesMisto().minRatio.toFixed(2)}× yet.)`;
   }
 
@@ -908,28 +993,33 @@ export async function procurarMelhorEncaixe() {
         rotearLocalSeCoberto(waypoints) ?? (await rotearWaypoints(waypoints, controlador.signal));
       if (!res || res.length < 2) return null;
 
+      const wpsArestas = waypointsArestasOriginais(forma);
       const distanciaTotalKm = totalLength(res) / 1000;
-      const fid = calcularFidelidadeMolde(molde, res);
-      const desvio = fid.averageStrayM;
+      const fidBase = calcularFidelidadeMolde(molde, res);
       const overlapBasePct = calcularMetricasRota([res], perfilAtual(), ['rua']).sobreposicaoPct;
 
       let distanciaKm = distanciaTotalKm;
       let overlapPct = overlapBasePct;
+      let matchPct = fidBase.matchPct;
+      let desvio = fidBase.averageStrayM;
       let pausas = 0;
       if (modoMistoAtivo) {
-        const misto = extrairSegmentosMistos(waypoints, res, opcoesMisto());
+        const misto = extrairSegmentosMistos(wpsArestas, res, opcoesMisto());
         distanciaKm = misto.distanciaAtivaM / 1000;
-        pausas = misto.totalPausas;
+        pausas = misto.totalSaltos;
         overlapPct = calcularMetricasRota(
           misto.trechos.map((tr) => tr.pts),
           perfilAtual(),
           misto.trechos.map((tr) => tr.modo),
         ).sobreposicaoPct;
+        const fidMisto = calcularFidelidadeMolde(molde, misto.pontos);
+        matchPct = fidMisto.matchPct;
+        desvio = fidMisto.averageStrayM;
       }
 
       // Score simétrico honesto: F1 match - desvio médio - overlap real - distância fora do alvo.
       const score =
-        fid.matchPct - desvio * 0.15 - overlapPct * 0.35 - Math.abs(distanciaKm - alvoKm) * 5;
+        matchPct - desvio * 0.15 - overlapPct * 0.35 - Math.abs(distanciaKm - alvoKm) * 5;
       return {
         label: cand.label,
         score,
@@ -939,11 +1029,12 @@ export async function procurarMelhorEncaixe() {
         scaleX: cand.scaleX,
         rota: res,
         rotaOriginal: res,
-        wps: waypoints,
+        wps: wpsArestas,
         molde,
         distanciaKm,
         distanciaTotalKm,
-        matchPct: fid.matchPct,
+        matchPct,
+        matchBasePct: fidBase.matchPct,
         overlapPct,
         overlapBasePct,
         pausas,
@@ -1025,7 +1116,7 @@ export async function usarRotaAtual() {
   let incorporada;
 
   if (modoMistoAtivo && forma) {
-    const wps = calcularWaypointsDaForma(forma);
+    const wps = waypointsArestasOriginais(forma);
     const { pontos, modos } = extrairSegmentosMistos(wps, rota, opcoesMisto());
     incorporada = await importarRota(pontos, { modosSegmentos: modos });
   } else {

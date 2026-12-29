@@ -2,12 +2,11 @@
  * @file ui/discovery-modal.js
  * @description Modal unificado de descoberta:
  * - Shapes (geométricos + recentes)
- * - Icons (Iconify API com tradução PT→EN, limit 64 e filtro Todos/Contorno/Sólido)
- * - Images (Wikimedia Commons gratuito via proxy seguro, silhueta/SVG opcional)
+ * - Icons (Iconify até 128 ícones com carregamento progressivo no scroll)
+ * - Images (Openverse + Wikimedia com scroll infinito `page`/`gsroffset`,
+ *   filtro/prompt de estilo editável `silhouette` / `line art` / etc.,
+ *   atalhos de janela lateral Bing/Brave e paste/drag-drop `Ctrl+V` direto!)
  * - Lettering (traço único client-side)
- * Ao selecionar um ícone ou imagem, opcionalmente carrega a imagem original
- * como overlay no mapa (`mostrarImagem`) para que o botão Show/Hide Image (`Q`)
- * e o slider de opacidade funcionem em conjunto com o molde vetorial.
  */
 
 import { FORMAS_PAINEL } from './shape-panel.js';
@@ -18,6 +17,7 @@ import { mostrarToast } from './toast.js';
 
 const CHAVE_RECENTES = 'draw-map-discovery-recent';
 const MAX_RECENTES = 8;
+const LOTE_ICONES = 32;
 
 let inicializado = false;
 let abaAtiva = 'shapes';
@@ -27,10 +27,6 @@ let espacamentoLetra = 0.35;
 let controladorBusca = null;
 let abrirExterno = null;
 
-/**
- * Abre o modal de descoberta diretamente em uma aba/termo (usado pela omnibox).
- * @param {{aba?:'shapes'|'icons'|'images'|'lettering', termo?:string}} [opcoes]
- */
 export function abrirDiscoveryModal(opcoes = {}) {
   abrirExterno?.(opcoes);
 }
@@ -80,7 +76,7 @@ function criarSvgPreviewPontos(points, closed = false, aspectRatio = 1) {
   return svg;
 }
 
-function vetorizarImagemUrl(proxyUrl) {
+function vetorizarImagemUrl(url) {
   return new Promise((resolver) => {
     const img = new Image();
     img.onload = () => {
@@ -108,14 +104,17 @@ function vetorizarImagemUrl(proxyUrl) {
       });
     };
     img.onerror = () => resolver({ forma: null, aspectRatio: 1 });
-    img.src = proxyUrl;
+    img.src = url;
   });
 }
 
-/**
- * Inicializa o modal unificado `#modal-descoberta`.
- * @param {{aoSelecionarShape:(id:string)=>void, aoAplicarForma:(def:Object, msg?:string, imagemInfo?:{url:string, aspectRatio?:number}|null)=>void, aoAplicarImagemApenas?:(url:string, label:string)=>void}} handlers
- */
+function urlExternaBusca(motor, q, stylePrompt) {
+  const termo = [q.trim(), stylePrompt.trim(), 'black and white'].filter(Boolean).join(' ');
+  const enc = encodeURIComponent(termo || 'silhouette');
+  if (motor === 'brave') return `https://search.brave.com/images?q=${enc}`;
+  return `https://www.bing.com/images/search?q=${enc}&qft=+filterui:color2-bw`;
+}
+
 export function inicializarDiscoveryModal({
   aoSelecionarShape,
   aoAplicarForma,
@@ -137,14 +136,21 @@ export function inicializarDiscoveryModal({
   const inputIcones = document.getElementById('input-busca-icones');
   const statusIcones = document.getElementById('status-busca-icones');
   const gridIcones = document.getElementById('descoberta-icones-grid');
+  const btnMaisIcones = document.getElementById('btn-carregar-mais-icones');
   const filtrosIcone = modal.querySelectorAll('[data-estilo-icone]');
   const btnBuscarEmImagens = document.getElementById('btn-ir-para-imagens');
 
   const formImagens = document.getElementById('form-busca-imagens');
   const inputImagens = document.getElementById('input-busca-imagens');
+  const inputStylePrompt = document.getElementById('input-style-prompt');
   const chkSilhueta = document.getElementById('chk-wiki-silhueta');
   const statusImagens = document.getElementById('status-busca-imagens');
   const gridImagens = document.getElementById('descoberta-imagens-grid');
+  const btnMaisImagens = document.getElementById('btn-carregar-mais-imagens');
+  const sentinelaImagens = document.getElementById('sentinela-imagens');
+  const linkBing = document.getElementById('link-busca-bing');
+  const linkBrave = document.getElementById('link-busca-brave');
+  const dropzonePaste = document.getElementById('dropzone-colar-imagem');
 
   const inputLetras = document.getElementById('input-descoberta-letras');
   const inputEspaco = document.getElementById('input-espacamento-letras');
@@ -152,12 +158,32 @@ export function inicializarDiscoveryModal({
   const filtrosLetra = modal.querySelectorAll('[data-estilo-letra]');
   const gridLetras = document.getElementById('descoberta-letras-grid');
 
+  let todosIcones = [];
+  let iconesMostrados = 0;
+  let estadoImg = {
+    termo: '',
+    provider: '',
+    nextPage: null,
+    nextOffset: null,
+    hasMore: false,
+    carregando: false,
+    total: 0,
+  };
+
   const fechar = () => {
     modal.hidden = true;
     controladorBusca?.abort();
   };
 
   const querImagemNoMapa = () => (chkMostrarMapa ? Boolean(chkMostrarMapa.checked) : true);
+  const stylePromptAtual = () => inputStylePrompt?.value?.trim() ?? 'silhouette';
+
+  const atualizarLinksExternos = () => {
+    const q = (inputImagens?.value || inputIcones?.value || '').trim();
+    const sp = stylePromptAtual();
+    if (linkBing) linkBing.href = urlExternaBusca('bing', q, sp);
+    if (linkBrave) linkBrave.href = urlExternaBusca('brave', q, sp);
+  };
 
   const trocarAba = (nova) => {
     abaAtiva = nova;
@@ -171,6 +197,7 @@ export function inicializarDiscoveryModal({
     });
     if (nova === 'lettering') renderizarLetras();
     if (nova === 'shapes') renderizarRecentes();
+    if (nova === 'images') atualizarLinksExternos();
   };
 
   const renderizarRecentes = () => {
@@ -226,12 +253,43 @@ export function inicializarDiscoveryModal({
     gridShapes.replaceChildren(...cards);
   };
 
+  const aplicarArquivoImagem = async (file) => {
+    if (!file) return;
+    if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '')) {
+      const texto = await file.text();
+      const forma = importarFormaSvg(texto, file.name || 'SVG');
+      const blobUrl = URL.createObjectURL(file);
+      const info = querImagemNoMapa() ? { url: blobUrl, aspectRatio: 1 } : null;
+      if (forma) {
+        aoAplicarForma(forma, 'SVG colado/importado como molde!', info);
+        fechar();
+      } else if (info && aoAplicarImagemApenas) {
+        aoAplicarImagemApenas(blobUrl, file.name || 'SVG');
+        fechar();
+      }
+      return;
+    }
+
+    const blobUrl = URL.createObjectURL(file);
+    const { forma, aspectRatio } = await vetorizarImagemUrl(blobUrl);
+    const info = querImagemNoMapa() ? { url: blobUrl, aspectRatio } : null;
+    if (forma) {
+      aoAplicarForma(forma, 'Imagem colada vetorizada e aplicada!', info);
+      fechar();
+    } else if (info && aoAplicarImagemApenas) {
+      aoAplicarImagemApenas(blobUrl, file.name || 'Image');
+      mostrarToast('Imagem colocada como overlay (sem silhueta forte).', { tipo: 'info' });
+      fechar();
+    } else {
+      URL.revokeObjectURL(blobUrl);
+      mostrarToast('Não foi possível vetorizar esta imagem.', { tipo: 'aviso' });
+    }
+  };
+
   const aplicarIcone = async (id, label) => {
     const svgUrl = `/api/icons/svg?id=${encodeURIComponent(id)}`;
     try {
-      const res = await fetch(svgUrl, {
-        signal: AbortSignal.timeout(6_000),
-      });
+      const res = await fetch(svgUrl, { signal: AbortSignal.timeout(6_000) });
       if (!res.ok) {
         mostrarToast('Could not load SVG icon.', { tipo: 'erro' });
         return;
@@ -242,10 +300,6 @@ export function inicializarDiscoveryModal({
       if (!forma) {
         if (imgInfo && aoAplicarImagemApenas) {
           aoAplicarImagemApenas(svgUrl, label);
-          mostrarToast(`"${label}" placed on map as image overlay (no vector outline).`, {
-            tipo: 'info',
-            duracao: 2600,
-          });
           fechar();
           return;
         }
@@ -292,10 +346,7 @@ export function inicializarDiscoveryModal({
     if (forma) {
       aoAplicarForma(forma, `Image "${item.title}" traced + placed on map!`, infoFinal);
       fechar();
-      return;
-    }
-
-    if (infoFinal && aoAplicarImagemApenas) {
+    } else if (infoFinal && aoAplicarImagemApenas) {
       aoAplicarImagemApenas(thumbProxy, item.title);
       mostrarToast(`Image "${item.title}" placed on map as reference overlay.`, {
         tipo: 'info',
@@ -309,20 +360,50 @@ export function inicializarDiscoveryModal({
     }
   };
 
+  const renderizarMaisIcones = () => {
+    if (!gridIcones) return;
+    const fatia = todosIcones.slice(iconesMostrados, iconesMostrados + LOTE_ICONES);
+    for (const item of fatia) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'descoberta-card';
+      btn.title = item.id;
+
+      const img = document.createElement('img');
+      img.src = `/api/icons/svg?id=${encodeURIComponent(item.id)}`;
+      img.alt = item.name;
+      img.loading = 'lazy';
+      img.className = 'descoberta-card__img';
+
+      const span = document.createElement('span');
+      span.className = 'descoberta-card__rotulo';
+      span.textContent = item.name;
+
+      btn.append(img, span);
+      btn.addEventListener('click', () => void aplicarIcone(item.id, item.name));
+      gridIcones.appendChild(btn);
+    }
+    iconesMostrados += fatia.length;
+    if (btnMaisIcones) btnMaisIcones.hidden = iconesMostrados >= todosIcones.length;
+  };
+
   const buscarIcones = async (termo) => {
     const q = String(termo ?? '').trim();
     if (q.length < 2) {
-      if (statusIcones)
-        statusIcones.textContent = 'Digite ao menos 2 letras (ex.: dinossauro, cat).';
+      if (statusIcones) statusIcones.textContent = 'Digite ao menos 2 letras (ex.: jornal, cat).';
       return;
     }
 
     controladorBusca?.abort();
     controladorBusca = new AbortController();
     if (statusIcones) statusIcones.textContent = 'Buscando ícones SVG livres…';
+    gridIcones?.replaceChildren();
+    todosIcones = [];
+    iconesMostrados = 0;
+    if (btnMaisIcones) btnMaisIcones.hidden = true;
 
     try {
-      const qs = new URLSearchParams({ q, limit: '64', style: estiloIcone }).toString();
+      const qs = new URLSearchParams({ q, limit: '128', style: estiloIcone }).toString();
       const res = await fetch(`/api/icons/search?${qs}`, {
         signal: AbortSignal.any
           ? AbortSignal.any([controladorBusca.signal, AbortSignal.timeout(7_000)])
@@ -333,87 +414,93 @@ export function inicializarDiscoveryModal({
         return;
       }
       const dados = await res.json();
-      const lista = Array.isArray(dados?.icons) ? dados.icons : [];
+      todosIcones = Array.isArray(dados?.icons) ? dados.icons : [];
       const prefixoTrad = dados?.translated ? `"${q}" → "${dados.queryUsed}" · ` : '';
-
-      if (lista.length === 0) {
+      if (todosIcones.length === 0) {
         if (statusIcones) {
-          statusIcones.textContent = `${prefixoTrad}Nenhum ícone SVG encontrado. Tente a aba Imagens!`;
+          statusIcones.textContent = `${prefixoTrad}Nenhum ícone SVG encontrado. Tente a aba Imagens ou Bing/Brave!`;
         }
-        gridIcones?.replaceChildren();
         return;
       }
       if (statusIcones) {
-        statusIcones.textContent = `${prefixoTrad}${lista.length} ícones encontrados (clique para aplicar).`;
+        statusIcones.textContent = `${prefixoTrad}${todosIcones.length} ícones encontrados (limite da API Iconify: 128).`;
       }
-
-      const cards = lista.map((item) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'descoberta-card';
-        btn.title = item.id;
-
-        const img = document.createElement('img');
-        img.src = `/api/icons/svg?id=${encodeURIComponent(item.id)}`;
-        img.alt = item.name;
-        img.loading = 'lazy';
-        img.className = 'descoberta-card__img';
-
-        const span = document.createElement('span');
-        span.className = 'descoberta-card__rotulo';
-        span.textContent = item.name;
-
-        btn.append(img, span);
-        btn.addEventListener('click', () => void aplicarIcone(item.id, item.name));
-        return btn;
-      });
-      gridIcones?.replaceChildren(...cards);
+      renderizarMaisIcones();
     } catch (erro) {
       if (erro?.name === 'AbortError') return;
       if (statusIcones) statusIcones.textContent = 'Erro de rede ao buscar ícones.';
     }
   };
 
-  const buscarImagens = async (termo) => {
+  const buscarImagens = async (termo, { anexar = false } = {}) => {
     const q = String(termo ?? '').trim();
     if (q.length < 2) {
       if (statusImagens)
         statusImagens.textContent = 'Digite ao menos 2 letras para buscar imagens.';
       return;
     }
+    if (anexar && (estadoImg.carregando || !estadoImg.hasMore)) return;
 
-    controladorBusca?.abort();
-    controladorBusca = new AbortController();
-    if (statusImagens) statusImagens.textContent = 'Buscando na Wikimedia Commons (grátis)…';
+    atualizarLinksExternos();
+    if (!anexar) {
+      controladorBusca?.abort();
+      controladorBusca = new AbortController();
+      gridImagens?.replaceChildren();
+      estadoImg = {
+        termo: q,
+        provider: '',
+        nextPage: 1,
+        nextOffset: 0,
+        hasMore: false,
+        carregando: true,
+        total: 0,
+      };
+      if (btnMaisImagens) btnMaisImagens.hidden = true;
+      if (statusImagens) statusImagens.textContent = 'Buscando silhuetas/imagens livres…';
+    } else {
+      estadoImg.carregando = true;
+    }
 
     try {
       const sil = chkSilhueta && !chkSilhueta.checked ? '0' : '1';
-      const qs = new URLSearchParams({ q, silhouette: sil, limit: '24' }).toString();
-      const res = await fetch(`/api/images/search?${qs}`, {
+      const sp = stylePromptAtual();
+      const params = { q, silhouette: sil, stylePrompt: sp, limit: '24' };
+      if (anexar) {
+        if (estadoImg.provider === 'wikimedia' && estadoImg.nextOffset) {
+          params.offset = String(estadoImg.nextOffset);
+        } else if (estadoImg.nextPage) {
+          params.page = String(estadoImg.nextPage);
+        }
+      }
+      const res = await fetch(`/api/images/search?${new URLSearchParams(params).toString()}`, {
         signal: AbortSignal.any
           ? AbortSignal.any([controladorBusca.signal, AbortSignal.timeout(8_000)])
           : controladorBusca.signal,
       });
       if (!res.ok) {
-        if (statusImagens) statusImagens.textContent = 'Busca de imagens indisponível no momento.';
+        if (!anexar && statusImagens) {
+          statusImagens.textContent =
+            'Busca livre ocupada no momento. Use Bing/Brave acima e cole com Ctrl+V!';
+        }
         return;
       }
       const dados = await res.json();
       const lista = Array.isArray(dados?.images) ? dados.images : [];
-      const prefixoTrad = dados?.translated ? `"${q}" → "${dados.queryUsed}" · ` : '';
+      estadoImg.provider = dados?.provider || estadoImg.provider;
+      estadoImg.nextPage = dados?.nextPage ?? null;
+      estadoImg.nextOffset = dados?.nextOffset ?? null;
+      estadoImg.hasMore = Boolean(dados?.hasMore);
+      estadoImg.total += lista.length;
 
-      if (lista.length === 0) {
+      const prefixoTrad = dados?.translated ? `"${q}" → "${dados.queryUsed}" · ` : '';
+      if (estadoImg.total === 0) {
         if (statusImagens) {
-          statusImagens.textContent = `${prefixoTrad}Nenhuma imagem encontrada. Tente desmarcar "Preferir silhuetas / SVG".`;
+          statusImagens.textContent = `${prefixoTrad}Nenhuma imagem encontrada. Tente Bing/Brave acima e cole aqui com Ctrl+V!`;
         }
-        gridImagens?.replaceChildren();
         return;
       }
-      if (statusImagens) {
-        statusImagens.textContent = `${prefixoTrad}${lista.length} imagens livres encontradas (clique para aplicar).`;
-      }
 
-      const cards = lista.map((item) => {
+      for (const item of lista) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'descoberta-card';
@@ -431,12 +518,20 @@ export function inicializarDiscoveryModal({
 
         btn.append(img, span);
         btn.addEventListener('click', () => void aplicarImagemWiki(item));
-        return btn;
-      });
-      gridImagens?.replaceChildren(...cards);
+        gridImagens?.appendChild(btn);
+      }
+
+      if (statusImagens) {
+        statusImagens.textContent = `${prefixoTrad}${estadoImg.total} imagens carregadas (${estadoImg.provider}${estadoImg.hasMore ? ' · role para mais' : ''}).`;
+      }
+      if (btnMaisImagens) btnMaisImagens.hidden = !estadoImg.hasMore;
     } catch (erro) {
       if (erro?.name === 'AbortError') return;
-      if (statusImagens) statusImagens.textContent = 'Erro de rede ao buscar imagens.';
+      if (!anexar && statusImagens) {
+        statusImagens.textContent = 'Erro de rede. Use Bing/Brave acima e cole com Ctrl+V!';
+      }
+    } finally {
+      estadoImg.carregando = false;
     }
   };
 
@@ -492,6 +587,7 @@ export function inicializarDiscoveryModal({
         inputImagens.value = termo;
         void buscarImagens(termo);
       }
+      atualizarLinksExternos();
       inputImagens?.focus();
     } else if (abaInicial === 'lettering') {
       if (inputLetras && termo) {
@@ -512,14 +608,68 @@ export function inicializarDiscoveryModal({
     if (evento.key === 'Escape' && !modal.hidden) fechar();
   });
 
-  abas.forEach((b) => {
-    b.addEventListener('click', () => trocarAba(b.dataset.descobertaAba));
+  // Infinite scroll na aba Imagens
+  if (typeof IntersectionObserver === 'function' && sentinelaImagens) {
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (
+          entries.some((e) => e.isIntersecting) &&
+          !modal.hidden &&
+          abaAtiva === 'images' &&
+          estadoImg.hasMore &&
+          !estadoImg.carregando
+        ) {
+          void buscarImagens(estadoImg.termo, { anexar: true });
+        }
+      },
+      { root: modal.querySelector('.modal-descoberta'), threshold: 0.1 },
+    );
+    obs.observe(sentinelaImagens);
+  }
+
+  // Paste (Ctrl+V) e Drag-and-Drop de imagem/SVG no modal
+  window.addEventListener('paste', (evento) => {
+    const itens = evento.clipboardData?.items;
+    if (!itens) return;
+    for (const item of itens) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          evento.preventDefault();
+          void aplicarArquivoImagem(file);
+          return;
+        }
+      }
+    }
   });
 
+  if (dropzonePaste) {
+    ['dragenter', 'dragover'].forEach((ev) => {
+      dropzonePaste.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropzonePaste.classList.add('ativo');
+      });
+    });
+    ['dragleave', 'drop'].forEach((ev) => {
+      dropzonePaste.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropzonePaste.classList.remove('ativo');
+      });
+    });
+    dropzonePaste.addEventListener('drop', (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file && (file.type.startsWith('image/') || /\.svg$/i.test(file.name || ''))) {
+        void aplicarArquivoImagem(file);
+      }
+    });
+  }
+
+  abas.forEach((b) => b.addEventListener('click', () => trocarAba(b.dataset.descobertaAba)));
   formIcones?.addEventListener('submit', (evento) => {
     evento.preventDefault();
     void buscarIcones(inputIcones?.value);
   });
+  btnMaisIcones?.addEventListener('click', renderizarMaisIcones);
 
   filtrosIcone.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -544,7 +694,12 @@ export function inicializarDiscoveryModal({
     evento.preventDefault();
     void buscarImagens(inputImagens?.value);
   });
-
+  inputImagens?.addEventListener('input', atualizarLinksExternos);
+  inputStylePrompt?.addEventListener('input', atualizarLinksExternos);
+  btnMaisImagens?.addEventListener(
+    'click',
+    () => void buscarImagens(estadoImg.termo, { anexar: true }),
+  );
   chkSilhueta?.addEventListener('change', () => {
     if (inputImagens?.value?.trim().length >= 2) void buscarImagens(inputImagens.value);
   });
@@ -570,5 +725,6 @@ export function inicializarDiscoveryModal({
   renderizarShapes();
   renderizarRecentes();
   renderizarLetras();
+  atualizarLinksExternos();
   void abaAtiva;
 }

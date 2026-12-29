@@ -1233,21 +1233,22 @@ document.getElementById('btn-remover-ultimo')?.addEventListener('click', () => {
 
 // --- Modo Misto, Paint/RPP & Selection Box ----------------------------------
 
-document.getElementById('chk-modo-misto')?.addEventListener('change', (evento) => {
-  const ratio = Number(document.getElementById('input-mixed-ratio')?.value);
-  definirModoMisto(
-    Boolean(evento.target.checked),
-    Number.isFinite(ratio) ? { minRatio: ratio } : {},
-  );
-});
-
-document.getElementById('input-mixed-ratio')?.addEventListener('change', (evento) => {
+function sincronizarModoMistoUi() {
   const chk = document.getElementById('chk-modo-misto');
-  const ratio = Number(evento.target.value);
-  if (Number.isFinite(ratio)) {
-    definirModoMisto(Boolean(chk?.checked), { minRatio: ratio });
-  }
-});
+  const ratio = Number(document.getElementById('input-mixed-ratio')?.value);
+  const stray = Number(document.getElementById('input-mixed-stray')?.value);
+  const tipo = document.getElementById('select-mixed-type')?.value;
+  definirModoMisto(Boolean(chk?.checked), {
+    ...(Number.isFinite(ratio) ? { minRatio: ratio } : {}),
+    ...(Number.isFinite(stray) ? { maxStrayM: stray } : {}),
+    ...(tipo === 'pausa' || tipo === 'livre' ? { tipoSalto: tipo } : {}),
+  });
+}
+
+document.getElementById('chk-modo-misto')?.addEventListener('change', sincronizarModoMistoUi);
+document.getElementById('input-mixed-ratio')?.addEventListener('change', sincronizarModoMistoUi);
+document.getElementById('input-mixed-stray')?.addEventListener('change', sincronizarModoMistoUi);
+document.getElementById('select-mixed-type')?.addEventListener('change', sincronizarModoMistoUi);
 
 const btnPintarRuas = document.getElementById('btn-pintar-ruas');
 btnPintarRuas?.addEventListener('click', async () => {
