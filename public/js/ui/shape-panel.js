@@ -311,7 +311,7 @@ let ultimosSpots = [];
 let ultimoCallbackSpot = () => {};
 let ultimoSpotAtivo = '';
 
-function criarMiniSvgSpot(molde, rota) {
+function criarMiniSvgSpot(molde, rota, trechos = null) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 100 72');
@@ -352,10 +352,22 @@ function criarMiniSvgSpot(molde, rota) {
     pm.setAttribute('stroke', '#0f766e');
     pm.setAttribute('stroke-width', '2');
     pm.setAttribute('stroke-dasharray', '3 2');
-    pm.setAttribute('opacity', '0.7');
+    pm.setAttribute('opacity', '0.65');
     svg.appendChild(pm);
   }
-  if (Array.isArray(rota) && rota.length >= 2) {
+  if (Array.isArray(trechos) && trechos.length > 0) {
+    for (const tr of trechos) {
+      if (!Array.isArray(tr?.pts) || tr.pts.length < 2) continue;
+      const pr = document.createElementNS(ns, 'polyline');
+      pr.setAttribute('points', proj(tr.pts));
+      pr.setAttribute('fill', 'none');
+      pr.setAttribute('stroke', tr.modo === 'pausa' ? '#64748b' : '#d9382e');
+      pr.setAttribute('stroke-width', tr.modo === 'pausa' ? '2' : '2.5');
+      if (tr.modo !== 'rua') pr.setAttribute('stroke-dasharray', '4 3');
+      pr.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(pr);
+    }
+  } else if (Array.isArray(rota) && rota.length >= 2) {
     const pr = document.createElementNS(ns, 'polyline');
     pr.setAttribute('points', proj(rota));
     pr.setAttribute('fill', 'none');
@@ -421,11 +433,12 @@ export function renderizarListaSpots(spots, aoSelecionar, ativoLabel = '') {
       dist.textContent = `${formatarKm(spot.distanciaKm)} km`;
       btn.append(nome, match, ov, dist);
     } else {
-      btn.appendChild(criarMiniSvgSpot(spot.molde, spot.rota));
+      btn.appendChild(criarMiniSvgSpot(spot.molde, spot.rota, spot.trechos));
       const leg = document.createElement('span');
       leg.className = 'spot-card__legenda';
-      const pausaTag = spot.pausas > 0 ? ` · ${spot.pausas}P` : '';
-      leg.textContent = `${spot.label} · ${formatarKm(spot.distanciaKm)} km${pausaTag}`;
+      const sufixo = spot.tipoSalto === 'pausa' ? 'P' : 'L';
+      const saltoTag = spot.pausas > 0 ? ` · ${spot.pausas}${sufixo}` : '';
+      leg.textContent = `${spot.label} · ${formatarKm(spot.distanciaKm)} km${saltoTag}`;
       btn.appendChild(leg);
     }
 

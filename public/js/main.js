@@ -61,7 +61,7 @@ import {
 import { inicializarPencil } from './map/pencil.js';
 import {
   aplicarFormaPersonalizada,
-  definirModoMisto,
+  definirMixLivre,
   inicializarEstudioForma,
   obterGeometriaForma,
   selecionarForma,
@@ -1234,21 +1234,14 @@ document.getElementById('btn-remover-ultimo')?.addEventListener('click', () => {
 // --- Modo Misto, Paint/RPP & Selection Box ----------------------------------
 
 function sincronizarModoMistoUi() {
-  const chk = document.getElementById('chk-modo-misto');
-  const ratio = Number(document.getElementById('input-mixed-ratio')?.value);
-  const stray = Number(document.getElementById('input-mixed-stray')?.value);
-  const tipo = document.getElementById('select-mixed-type')?.value;
-  definirModoMisto(Boolean(chk?.checked), {
-    ...(Number.isFinite(ratio) ? { minRatio: ratio } : {}),
-    ...(Number.isFinite(stray) ? { maxStrayM: stray } : {}),
-    ...(tipo === 'pausa' || tipo === 'livre' ? { tipoSalto: tipo } : {}),
-  });
+  const slider = document.getElementById('input-mixed-slider');
+  const pct = Number(slider?.value ?? 0);
+  const chkPause = document.getElementById('chk-mixed-as-pause');
+  definirMixLivre(pct, { tipoSalto: chkPause?.checked ? 'pausa' : 'livre' });
 }
 
-document.getElementById('chk-modo-misto')?.addEventListener('change', sincronizarModoMistoUi);
-document.getElementById('input-mixed-ratio')?.addEventListener('change', sincronizarModoMistoUi);
-document.getElementById('input-mixed-stray')?.addEventListener('change', sincronizarModoMistoUi);
-document.getElementById('select-mixed-type')?.addEventListener('change', sincronizarModoMistoUi);
+document.getElementById('input-mixed-slider')?.addEventListener('input', sincronizarModoMistoUi);
+document.getElementById('chk-mixed-as-pause')?.addEventListener('change', sincronizarModoMistoUi);
 
 const btnPintarRuas = document.getElementById('btn-pintar-ruas');
 btnPintarRuas?.addEventListener('click', async () => {

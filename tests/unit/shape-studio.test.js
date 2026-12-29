@@ -29,6 +29,7 @@ import {
   aplicarTextoComoForma,
   atualizarAlvo,
   calcularWaypointsDaForma,
+  definirMixLivre,
   definirModoMisto,
   extrairSegmentosMistos,
   fecharEstudioForma,
@@ -341,6 +342,13 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
       if (l.options?.className?.includes('rota-forma--livre')) achouLivre = true;
     });
     expect(achouLivre).toBe(true);
-    definirModoMisto(false);
+
+    // Slider contínuo 0% (Ruas) <-> 100% (Livre)
+    definirMixLivre(100, { tipoSalto: 'livre' });
+    expect(document.getElementById('rotulo-mixed-pct').textContent).toBe('100% · Livre');
+    expect(document.getElementById('input-mixed-slider').value).toBe('100');
+    definirMixLivre(0);
+    expect(document.getElementById('rotulo-mixed-pct').textContent).toBe('0% · Ruas');
+    expect(document.getElementById('input-mixed-slider').value).toBe('0');
   });
 });

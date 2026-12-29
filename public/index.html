@@ -705,33 +705,22 @@
           Move, rotate or resize: route updates when you release.
         </p>
 
-        <details class="painel-acordeao">
-          <summary data-i18n="shapes.spots_mixed">Opções de Spots e modo misto</summary>
-          <div class="spots-config" role="group" aria-label="Spots search range">
-            <label class="campo-check" for="chk-modo-misto">
-              <input type="checkbox" id="chk-modo-misto" />
-              <span data-i18n="shapes.mixed_label">Modo misto (retas nas ruas)</span>
+        <details class="painel-acordeao" open>
+          <summary data-i18n="shapes.spots_mixed">Ruas ↔ Livre e Spots</summary>
+          <div class="spots-config" role="group" aria-label="Spots and free-line blend">
+            <div class="settings-row__topo">
+              <label for="input-mixed-slider">Equilíbrio do desenho</label>
+              <span id="rotulo-mixed-pct" class="painel-etiqueta">0% · Ruas</span>
+            </div>
+            <label class="campo-slider" for="input-mixed-slider">
+              <span>Ruas</span>
+              <input type="range" id="input-mixed-slider" min="0" max="100" step="5" value="0" />
+              <span>Livre</span>
             </label>
-            <div class="spots-config__linha">
-              <label for="input-mixed-ratio" data-i18n="shapes.mixed_ratio">Desvio mín.</label>
-              <input
-                type="number"
-                id="input-mixed-ratio"
-                min="1.05"
-                max="4.0"
-                step="0.05"
-                value="1.20"
-              />
-              <label for="input-mixed-stray">Stray m</label>
-              <input type="number" id="input-mixed-stray" min="5" max="200" step="5" value="35" />
-            </div>
-            <div class="spots-config__linha">
-              <label for="select-mixed-type">Salto</label>
-              <select id="select-mixed-type" class="settings-select">
-                <option value="livre" selected>Livre (reta)</option>
-                <option value="pausa">Pausa (trkseg)</option>
-              </select>
-            </div>
+            <label class="campo-check" for="chk-mixed-as-pause">
+              <input type="checkbox" id="chk-mixed-as-pause" />
+              <span>Marcar retas livres como Pausa (fora da km e &lt;trkseg&gt; separado)</span>
+            </label>
             <div class="spots-config__linha">
               <label for="input-spot-min-km">Min km</label>
               <input
@@ -2025,6 +2014,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=21"></script>
+    <script type="module" src="js/main.js?v=22"></script>
   </body>
 </html>

@@ -82,12 +82,24 @@ let estadoCalculo = 'idle';
 let mensagem = '';
 let aoSairDoModo = () => {};
 let modoMistoAtivo = false;
+let mixLivrePct = 0;
 let ratioMisto = 1.2;
 let strayMistoM = 35;
 let tipoSaltoMisto = 'livre';
 let spotsAtuais = [];
 let rotaModos = null;
 let aplicarSpotAtual = () => {};
+
+function paramsPorPct(pct) {
+  const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+  if (clamped >= 100) return { minAirM: 0, minRatio: 1.0, maxStrayM: 0 };
+  const f = clamped / 100;
+  return {
+    minAirM: clamped >= 95 ? 0 : 40,
+    minRatio: Math.round((2.4 - f * 1.38) * 100) / 100,
+    maxStrayM: Math.round(120 - f * 115),
+  };
+}
 
 export function obterGeometriaForma() {
   const forma = formaId ? getForma(formaId) : null;
@@ -100,16 +112,22 @@ export function obterGeometriaForma() {
 }
 
 function opcoesMisto() {
-  const input = document.getElementById('input-mixed-ratio');
-  const val = Number(input?.value);
-  const minRatio = Number.isFinite(val) && val >= 1.05 && val <= 4 ? val : ratioMisto;
-  const inputStray = document.getElementById('input-mixed-stray');
-  const sVal = Number(inputStray?.value);
-  const maxStrayM = Number.isFinite(sVal) && sVal >= 5 && sVal <= 200 ? sVal : strayMistoM;
-  const selTipo = document.getElementById('select-mixed-type');
-  const tipoSalto =
-    selTipo?.value === 'pausa' || selTipo?.value === 'livre' ? selTipo.value : tipoSaltoMisto;
-  return { minAirM: 50, minRatio, maxStrayM, tipoSalto };
+  const chkPause = document.getElementById('chk-mixed-as-pause');
+  const tipoSalto = chkPause ? (chkPause.checked ? 'pausa' : 'livre') : tipoSaltoMisto;
+  return {
+    minAirM: mixLivrePct >= 95 ? 0 : 40,
+    minRatio: ratioMisto,
+    maxStrayM: strayMistoM,
+    tipoSalto,
+  };
+}
+
+function atualizarRotuloSliderMisto() {
+  const el = document.getElementById('rotulo-mixed-pct');
+  if (!el) return;
+  if (!modoMistoAtivo || mixLivrePct <= 0) el.textContent = '0% · Ruas';
+  else if (mixLivrePct >= 100) el.textContent = '100% · Livre';
+  else el.textContent = `${mixLivrePct}% · Misto`;
 }
 
 function distanciaPontoCordaM(p, a, b) {
@@ -133,7 +151,8 @@ function distanciaPontoCordaM(p, a, b) {
 function metricasSpot(spot) {
   const wps = Array.isArray(spot.wps) ? spot.wps : [];
   if (modoMistoAtivo && wps.length >= 2 && Array.isArray(spot.rotaOriginal)) {
-    const misto = extrairSegmentosMistos(wps, spot.rotaOriginal, opcoesMisto());
+    const ops = opcoesMisto();
+    const misto = extrairSegmentosMistos(wps, spot.rotaOriginal, ops);
     const distKm = misto.distanciaAtivaM / 1000;
     const ov = calcularMetricasRota(
       misto.trechos.map((tr) => tr.pts),
@@ -141,58 +160,122 @@ function metricasSpot(spot) {
       misto.trechos.map((tr) => tr.modo),
     ).sobreposicaoPct;
     const fid = calcularFidelidadeMolde(spot.molde, misto.pontos);
+    const score =
+      fid.matchPct - fid.averageStrayM * 0.15 - ov * 0.35 - Math.abs(distKm - alvoKm) * 5;
     return {
       distanciaKm: distKm,
       overlapPct: ov,
       matchPct: fid.matchPct,
-      pausas: misto.totalPausas,
+      score,
+      pausas: misto.totalSaltos,
+      tipoSalto: ops.tipoSalto,
       rota: misto.pontos,
+      trechos: misto.trechos,
       modos: misto.modos,
     };
   }
+  const distKm = spot.distanciaTotalKm;
+  const ov = spot.overlapBasePct;
+  const matchPct = spot.matchBasePct ?? spot.matchPct;
+  const desvio = spot.desvioBaseM ?? 0;
   return {
-    distanciaKm: spot.distanciaTotalKm,
-    overlapPct: spot.overlapBasePct,
-    matchPct: spot.matchBasePct ?? spot.matchPct,
+    distanciaKm: distKm,
+    overlapPct: ov,
+    matchPct,
+    score: matchPct - desvio * 0.15 - ov * 0.35 - Math.abs(distKm - alvoKm) * 5,
     pausas: 0,
+    tipoSalto: 'livre',
     rota: spot.rotaOriginal,
+    trechos: null,
     modos: null,
   };
 }
 
 function atualizarSpotsParaModoMisto() {
   if (spotsAtuais.length === 0) return;
-  spotsAtuais = spotsAtuais.map((spot) => {
+  const atualizados = spotsAtuais.map((spot) => {
     const m = metricasSpot(spot);
     return {
       ...spot,
       distanciaKm: m.distanciaKm,
       overlapPct: m.overlapPct,
       matchPct: m.matchPct,
+      score: m.score,
       pausas: m.pausas,
+      tipoSalto: m.tipoSalto,
+      rota: m.rota,
+      trechos: m.trechos,
     };
   });
+  const baseline = atualizados.find((r) => r.label === 'Where it was') || null;
+  const outros = atualizados
+    .filter((r) => r.label !== 'Where it was')
+    .sort((a, b) => b.score - a.score);
+  spotsAtuais = baseline ? [baseline, ...outros] : outros;
   renderizarListaSpots(spotsAtuais, aplicarSpotAtual);
+}
+
+/**
+ * Controla a transição contínua `0% (somente ruas) ↔ 100% (máximo reta livre)`
+ * e recalcula preview, métricas e miniaturas de `Spots` em tempo real.
+ * @param {number} pct
+ * @param {{tipoSalto?:'livre'|'pausa'}} [opcoes]
+ */
+export function definirMixLivre(pct, opcoes = {}) {
+  const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+  mixLivrePct = clamped;
+  modoMistoAtivo = clamped > 0;
+  const p = paramsPorPct(clamped);
+  ratioMisto = p.minRatio;
+  strayMistoM = p.maxStrayM;
+  const slider = document.getElementById('input-mixed-slider');
+  if (slider) slider.value = String(clamped);
+  if (opcoes.tipoSalto === 'pausa' || opcoes.tipoSalto === 'livre') {
+    tipoSaltoMisto = opcoes.tipoSalto;
+    const chkPause = document.getElementById('chk-mixed-as-pause');
+    if (chkPause) chkPause.checked = tipoSaltoMisto === 'pausa';
+  }
+  atualizarRotuloSliderMisto();
+  if (formaId && rota && rota.length >= 2) {
+    mensagem = modoMistoAtivo
+      ? 'Route adjusted dynamically. Click “Use route” to keep it.'
+      : 'Route fitted to the streets. Click “Use route” to keep it.';
+    recalcularModosMistos();
+    desenharRota();
+    publicar();
+  }
+  atualizarSpotsParaModoMisto();
 }
 
 export function definirModoMisto(ativo, opcoes = {}) {
   modoMistoAtivo = Boolean(ativo);
+  if (!modoMistoAtivo) {
+    mixLivrePct = 0;
+  } else if (mixLivrePct <= 0) {
+    mixLivrePct = 65;
+  }
   if (Number.isFinite(Number(opcoes.minRatio))) {
-    ratioMisto = Math.max(1.05, Math.min(4, Number(opcoes.minRatio)));
-    const elRatio = document.getElementById('input-mixed-ratio');
-    if (elRatio) elRatio.value = String(ratioMisto);
+    ratioMisto = Math.max(1.0, Math.min(4, Number(opcoes.minRatio)));
+  } else if (modoMistoAtivo) {
+    ratioMisto = paramsPorPct(mixLivrePct).minRatio;
   }
   if (Number.isFinite(Number(opcoes.maxStrayM))) {
-    strayMistoM = Math.max(5, Math.min(200, Number(opcoes.maxStrayM)));
-    const elStray = document.getElementById('input-mixed-stray');
-    if (elStray) elStray.value = String(strayMistoM);
+    strayMistoM = Math.max(0, Math.min(200, Number(opcoes.maxStrayM)));
+  } else if (modoMistoAtivo) {
+    strayMistoM = paramsPorPct(mixLivrePct).maxStrayM;
   }
   if (opcoes.tipoSalto === 'pausa' || opcoes.tipoSalto === 'livre') {
     tipoSaltoMisto = opcoes.tipoSalto;
-    const elTipo = document.getElementById('select-mixed-type');
-    if (elTipo) elTipo.value = tipoSaltoMisto;
+    const chkPause = document.getElementById('chk-mixed-as-pause');
+    if (chkPause) chkPause.checked = tipoSaltoMisto === 'pausa';
   }
+  const slider = document.getElementById('input-mixed-slider');
+  if (slider) slider.value = String(modoMistoAtivo ? mixLivrePct : 0);
+  atualizarRotuloSliderMisto();
   if (formaId && rota && rota.length >= 2) {
+    mensagem = modoMistoAtivo
+      ? 'Route adjusted dynamically. Click “Use route” to keep it.'
+      : 'Route fitted to the streets. Click “Use route” to keep it.';
     recalcularModosMistos();
     desenharRota();
     publicar();
@@ -998,13 +1081,16 @@ export async function procurarMelhorEncaixe() {
       const fidBase = calcularFidelidadeMolde(molde, res);
       const overlapBasePct = calcularMetricasRota([res], perfilAtual(), ['rua']).sobreposicaoPct;
 
+      const ops = opcoesMisto();
       let distanciaKm = distanciaTotalKm;
       let overlapPct = overlapBasePct;
       let matchPct = fidBase.matchPct;
       let desvio = fidBase.averageStrayM;
       let pausas = 0;
+      let rotaCard = res;
+      let trechosCard = null;
       if (modoMistoAtivo) {
-        const misto = extrairSegmentosMistos(wpsArestas, res, opcoesMisto());
+        const misto = extrairSegmentosMistos(wpsArestas, res, ops);
         distanciaKm = misto.distanciaAtivaM / 1000;
         pausas = misto.totalSaltos;
         overlapPct = calcularMetricasRota(
@@ -1015,6 +1101,8 @@ export async function procurarMelhorEncaixe() {
         const fidMisto = calcularFidelidadeMolde(molde, misto.pontos);
         matchPct = fidMisto.matchPct;
         desvio = fidMisto.averageStrayM;
+        rotaCard = misto.pontos;
+        trechosCard = misto.trechos;
       }
 
       // Score simétrico honesto: F1 match - desvio médio - overlap real - distância fora do alvo.
@@ -1027,7 +1115,8 @@ export async function procurarMelhorEncaixe() {
         center: cand.center,
         size: cand.size,
         scaleX: cand.scaleX,
-        rota: res,
+        rota: rotaCard,
+        trechos: trechosCard,
         rotaOriginal: res,
         wps: wpsArestas,
         molde,
@@ -1035,9 +1124,11 @@ export async function procurarMelhorEncaixe() {
         distanciaTotalKm,
         matchPct,
         matchBasePct: fidBase.matchPct,
+        desvioBaseM: fidBase.averageStrayM,
         overlapPct,
         overlapBasePct,
         pausas,
+        tipoSalto: ops.tipoSalto,
       };
     };
 
