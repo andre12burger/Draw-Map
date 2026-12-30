@@ -1983,25 +1983,33 @@ export async function gerarSpots({ aplicarMelhor = false } = {}) {
 
   if (meu !== versao) return false;
 
-  const baseline = resultados.find((r) => r.label === 'Where it was') || null;
+  const baselineRaw = resultados.find((r) => r.label === 'Where it was') || null;
   let outros = resultados
     .filter((r) => r.label !== 'Where it was')
     .sort((a, b) => b.score - a.score);
   let avisoMascara = '';
+  let baseline = baselineRaw;
   if (mascaraArea) {
     const estritos = outros.filter((r) => (r.maskCovPct ?? 0) >= 98);
     if (estritos.length > 0) {
       outros = estritos;
-    } else {
+      // Quando o usuário apagou ruas sob a forma original e existem alternativas
+      // 100% dentro da máscara, exclui o baseline bloqueado para não sugerir área proibida.
+      if (baseline && (baseline.maskCovPct ?? 0) < 98) {
+        baseline = null;
+      }
+    } else if (!baseline || (baseline.maskCovPct ?? 0) < 98) {
       avisoMascara =
         'Nenhum local coube 100% na área pintada — reduza a distância alvo ou amplie a máscara.';
     }
   }
   const ordenados = (baseline ? [baseline, ...outros] : outros).map((s) => ({
     ...s,
-    deltaF1: baseline && s !== baseline ? s.matchPct - baseline.matchPct : 0,
+    deltaF1: baselineRaw && s !== baselineRaw ? s.matchPct - baselineRaw.matchPct : 0,
     deltaKm:
-      baseline && s !== baseline ? Number((s.distanciaKm - baseline.distanciaKm).toFixed(1)) : 0,
+      baselineRaw && s !== baselineRaw
+        ? Number((s.distanciaKm - baselineRaw.distanciaKm).toFixed(1))
+        : 0,
   }));
   const melhor = ordenados.find((r) => r.label !== 'Where it was') ?? ordenados[0];
 

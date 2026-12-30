@@ -155,7 +155,12 @@ export function inicializarPreview() {
 
   mapa.on('mousemove', (evento) => {
     const ferramenta = getCampo('ferramentaAtiva');
-    if (ferramenta === 'mao' || ferramenta === 'lapis' || ferramenta === 'forma') {
+    if (
+      ferramenta === 'mao' ||
+      ferramenta === 'lapis' ||
+      ferramenta === 'forma' ||
+      ferramenta === 'selecionar'
+    ) {
       limparPrevia();
       return;
     }

@@ -68,6 +68,8 @@ function ferramentaLapisAtiva() {
 }
 
 function permiteArrastar() {
+  const f = getCampo('ferramentaAtiva');
+  if (f === 'selecionar') return false;
   return !ferramentaLapisAtiva() || espacoPressionado;
 }
 
@@ -77,7 +79,9 @@ function permiteArrastar() {
  */
 function sincronizarArrasto() {
   const mapa = getMap();
+  const emSelecao = getCampo('ferramentaAtiva') === 'selecionar';
   const desenhoAtivo = ferramentaLapisAtiva() && !espacoPressionado;
+  const bloquearMapa = desenhoAtivo || emSelecao;
 
   if (permiteArrastar()) {
     mapa.dragging.enable();
@@ -93,8 +97,8 @@ function sincronizarArrasto() {
     else handler.enable();
   };
 
-  alternar(mapa.doubleClickZoom, desenhoAtivo);
-  alternar(mapa.boxZoom, desenhoAtivo);
+  alternar(mapa.doubleClickZoom, bloquearMapa);
+  alternar(mapa.boxZoom, bloquearMapa);
   alternar(mapa.keyboard, desenhoAtivo);
 }
 

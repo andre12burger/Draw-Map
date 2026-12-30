@@ -22,7 +22,7 @@ import {
   reajustarEstudioForma,
 } from '../map/shape-studio.js';
 
-const FERRAMENTAS = new Set(['mao', 'rua', 'livre', 'lapis', 'forma']);
+const FERRAMENTAS = new Set(['mao', 'rua', 'livre', 'lapis', 'forma', 'selecionar']);
 const PERFIS = new Set(['bike', 'foot', 'free', 'pause']);
 const CHAVES_PERFIL = Object.freeze({
   bike: 'dock.cycling',
@@ -34,6 +34,7 @@ const CHAVES_PERFIL = Object.freeze({
 let inicializado = false;
 let ultimoPerfilRota = null;
 let ferramentaAntesForma = 'rua';
+let ferramentaAntesSelecionar = 'rua';
 let formaAbertaComMao = false;
 
 function aplicarDom(estado) {
@@ -67,20 +68,33 @@ function aplicarDom(estado) {
   container.classList.toggle('cursor-lapis', estado.ferramentaAtiva === 'lapis');
   container.classList.toggle('cursor-forma', estado.ferramentaAtiva === 'forma');
   container.classList.toggle('cursor-mao', estado.ferramentaAtiva === 'mao');
+  container.classList.toggle('cursor-selecionar', estado.ferramentaAtiva === 'selecionar');
+  const emSel = estado.ferramentaAtiva === 'selecionar';
+  document.querySelectorAll('#btn-selecionar-trecho, #btn-selecionar-dock').forEach((b) => {
+    b.classList.toggle('ativo', emSel);
+    b.setAttribute('aria-pressed', String(emSel));
+  });
+  if (emSel) {
+    getMap().dragging.disable();
+  }
   sincronizarArrasto();
 }
 
 /**
- * @param {'mao'|'rua'|'livre'|'lapis'|'forma'} ferramenta
+ * @param {'mao'|'rua'|'livre'|'lapis'|'forma'|'selecionar'} ferramenta
  */
 export function definirFerramenta(ferramenta) {
   if (!FERRAMENTAS.has(ferramenta)) return;
   const atual = getCampo('ferramentaAtiva');
   if (atual === ferramenta) {
-    // Clicar em `Forma` novamente fecha o estúdio rapidamente sem precisar buscar `Remover forma`.
+    // Clicar novamente em `Forma` ou `Selecionar` fecha o modo rapidamente.
     if (ferramenta === 'forma') {
       formaAbertaComMao = false;
       definirFerramenta(ferramentaAntesForma === 'forma' ? 'rua' : ferramentaAntesForma);
+    } else if (ferramenta === 'selecionar') {
+      definirFerramenta(
+        ferramentaAntesSelecionar === 'selecionar' ? 'rua' : ferramentaAntesSelecionar,
+      );
     }
     return;
   }
@@ -89,6 +103,15 @@ export function definirFerramenta(ferramenta) {
   if (ferramenta === 'mao' && (atual === 'forma' || formaAbertaComMao)) {
     formaAbertaComMao = true;
     atualizarEstado({ ferramentaAtiva: 'mao' }, { registrarHistorico: false });
+    aplicarDom(getEstado());
+    return;
+  }
+
+  if (ferramenta === 'selecionar' && atual !== 'selecionar') {
+    ferramentaAntesSelecionar = atual === 'forma' ? 'rua' : atual;
+    cancelarLapis();
+    limparPrevia();
+    atualizarEstado({ ferramentaAtiva: 'selecionar' }, { registrarHistorico: false });
     aplicarDom(getEstado());
     return;
   }

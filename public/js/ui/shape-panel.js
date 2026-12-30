@@ -12,6 +12,10 @@
 import { ESTILOS_MAPA, getEstiloMapa } from '../map/map.js';
 import { t } from '../core/i18n.js';
 
+function rotuloSpot(label) {
+  return label === 'Where it was' ? t('spots.original') : label;
+}
+
 export const FORMAS_PAINEL = Object.freeze({
   triangulo: 'Triangle',
   estrela: 'Star',
@@ -494,17 +498,36 @@ export function renderizarListaSpots(spots, aoSelecionar, ativoLabel = '') {
     };
   }
 
-  const els = ultimosSpots.map((spot) => {
+  const els = [];
+  if (spotsEmNumeros) {
+    const cab = document.createElement('div');
+    cab.className = 'spots-tabela__cabecalho';
+    for (const chave of [
+      'spots.col_name',
+      'spots.col_match',
+      'spots.col_overlap',
+      'spots.col_dist',
+    ]) {
+      const span = document.createElement('span');
+      span.textContent = t(chave);
+      cab.appendChild(span);
+    }
+    els.push(cab);
+  }
+
+  for (const spot of ultimosSpots) {
+    const nomeVisivel = rotuloSpot(spot.label);
+    const foraMascara = Number.isFinite(spot.maskCovPct) && spot.maskCovPct < 98;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className =
-      spot.label === ultimoSpotAtivo
-        ? spotsEmNumeros
-          ? 'spot-row ativo'
-          : 'spot-card ativo'
-        : spotsEmNumeros
-          ? 'spot-row'
-          : 'spot-card';
+    const baseCls = spotsEmNumeros ? 'spot-row' : 'spot-card';
+    btn.className = [
+      baseCls,
+      spot.label === ultimoSpotAtivo ? 'ativo' : '',
+      foraMascara ? 'spot-fora-mascara' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
 
     const cor = spot.corridor;
     const corTxt = cor
@@ -515,11 +538,12 @@ export function renderizarListaSpots(spots, aoSelecionar, ativoLabel = '') {
         ? ` · vs original: ${spot.deltaF1 >= 0 ? '+' : ''}${spot.deltaF1}% F1, ${spot.deltaKm >= 0 ? '+' : ''}${spot.deltaKm.toFixed(1)} km`
         : '';
     const offRoadTxt = spot.offRoadM > 70 ? ` · ${spot.offRoadM} m off-road` : '';
-    btn.title = `${spot.label}: ${spot.matchPct}% F1 · ${spot.overlapPct}% overlap · ${formatarKm(spot.distanciaKm)} km${corTxt}${vsTxt}${offRoadTxt}`;
+    const maskTxt = foraMascara ? ` · ${t('spots.out_of_mask')}` : '';
+    btn.title = `${nomeVisivel}: ${spot.matchPct}% F1 · ${spot.overlapPct}% overlap · ${formatarKm(spot.distanciaKm)} km${corTxt}${vsTxt}${offRoadTxt}${maskTxt}`;
 
     if (spotsEmNumeros) {
       const nome = document.createElement('strong');
-      nome.textContent = spot.label;
+      nome.textContent = foraMascara ? `${nomeVisivel}*` : nomeVisivel;
       const match = document.createElement('span');
       match.textContent = `${spot.matchPct}%`;
       const ov = document.createElement('span');
@@ -533,7 +557,8 @@ export function renderizarListaSpots(spots, aoSelecionar, ativoLabel = '') {
       leg.className = 'spot-card__legenda';
       const sufixo = spot.tipoSalto === 'pausa' ? 'P' : 'L';
       const saltoTag = spot.pausas > 0 ? ` · ${spot.pausas}${sufixo}` : '';
-      leg.textContent = `${spot.label} · ${formatarKm(spot.distanciaKm)} km${saltoTag}`;
+      const foraTag = foraMascara ? ` · ${t('spots.out_tag')}` : '';
+      leg.textContent = `${nomeVisivel} · ${formatarKm(spot.distanciaKm)} km${saltoTag}${foraTag}`;
       btn.appendChild(leg);
     }
 
@@ -542,8 +567,8 @@ export function renderizarListaSpots(spots, aoSelecionar, ativoLabel = '') {
       ultimoCallbackSpot(spot);
       renderizarListaSpots(ultimosSpots, ultimoCallbackSpot, spot.label);
     });
-    return btn;
-  });
+    els.push(btn);
+  }
 
   container.replaceChildren(...els);
 }
