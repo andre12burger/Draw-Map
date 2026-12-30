@@ -222,4 +222,24 @@ describe('map/image-overlay — integração Leaflet (jsdom)', () => {
     await expect(mostrarImagem({ url: '  ' })).resolves.toBeNull();
     await expect(mostrarImagem({})).resolves.toBeNull();
   });
+
+  it('rotaciona somente o <img> interno sem deslocar os bounds do wrapper', async () => {
+    await mostrarImagem({
+      url: IMAGEM,
+      center: CENTRO,
+      size: 1000,
+      aspectRatio: 1,
+      interativa: false,
+    });
+    const boundsAntes = camadaImagem().getBounds();
+    const atualizado = atualizarImagem({ rotation: 35 });
+    expect(atualizado.rotation).toBe(35);
+    expect(atualizado.interativa).toBe(false);
+    const img = camadaImagem().getElement();
+    expect(img.style.transform).toBe('rotate(35deg)');
+    expect(img.style.rotate).toBe('');
+    const boundsDepois = camadaImagem().getBounds();
+    expect(boundsDepois.getNorth()).toBeCloseTo(boundsAntes.getNorth(), 6);
+    expect(boundsDepois.getWest()).toBeCloseTo(boundsAntes.getWest(), 6);
+  });
 });

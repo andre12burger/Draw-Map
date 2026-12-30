@@ -1219,6 +1219,60 @@ export async function ajustarForma() {
     : 'Route fitted to the streets. Click “Use route” to keep it.';
   if (foraMascara) mensagem += ' · Parte do desenho está fora da área pintada.';
   desenharRota();
+  // Sempre mantém `Spots` populado com a posição atual (0 HTTP extra) quando
+  // ainda não foram geradas variações adicionais via `Melhor local`.
+  if (spotsAtuais.length === 0) {
+    const moldeBase = paresDaForma(forma);
+    const wpsBase = waypointsArestasOriginais(forma);
+    const fidBase = calcularFidelidadeMolde(moldeBase, resultado);
+    const ovBase = calcularMetricasRota([resultado], perfilAtual(), ['rua']).sobreposicaoPct;
+    const distTotalKm = totalLength(resultado) / 1000;
+    const ops = opcoesMisto();
+    const baseSpot = {
+      label: 'Where it was',
+      score: fidBase.matchPct - fidBase.averageStrayM * 0.15 - ovBase * 0.35,
+      rotation: forma.rotation ?? 0,
+      center: forma.center,
+      size: forma.size,
+      scaleX: forma.scaleX ?? 1,
+      rota: pontosMistosAtuais ?? resultado,
+      trechos: trechosMistosAtuais,
+      rotaOriginal: resultado,
+      wps: wpsBase,
+      molde: moldeBase,
+      distanciaKm:
+        modoMistoAtivo && distanciaAtivaAtualKm !== null ? distanciaAtivaAtualKm : distTotalKm,
+      distanciaTotalKm: distTotalKm,
+      matchPct: fidBase.matchPct,
+      matchBasePct: fidBase.matchPct,
+      desvioBaseM: fidBase.averageStrayM,
+      overlapPct: ovBase,
+      overlapBasePct: ovBase,
+      pausas: totalPausasAtual,
+      corridor: corredorAtual,
+      offRoadM: calcularMaxSnapDistM(moldeBase, resultado),
+      maskCovPct: 100,
+      snapPenalty: 0,
+      maskPenalty: 0,
+      tipoSalto: ops.tipoSalto,
+    };
+    spotsAtuais = [baseSpot];
+    aplicarSpotAtual = (spot) => {
+      if (!formaId || !spot) return;
+      atualizarForma(formaId, {
+        rotation: spot.rotation,
+        center: spot.center,
+        size: spot.size,
+        scaleX: spot.scaleX,
+      });
+      sincronizarOverlayComForma(getForma(formaId));
+      rota = spot.rotaOriginal ?? spot.rota;
+      recalcularModosMistos();
+      desenharRota();
+      publicar();
+    };
+    renderizarListaSpots(spotsAtuais, aplicarSpotAtual, 'Where it was');
+  }
   publicar();
   return resultado;
 }
@@ -1355,6 +1409,8 @@ export function fecharEstudioForma() {
   formaId = null;
   rota = null;
   corredorAtual = null;
+  spotsAtuais = [];
+  renderizarListaSpots([], () => {});
   estadoCalculo = 'idle';
   mensagem = '';
   mostrarPainelForma(false);
@@ -1386,9 +1442,14 @@ export function selecionarForma(nome) {
   if (formaId) removerForma(formaId);
 
   formaNome = nome;
+  spotsAtuais = [];
   destacarFormaSelecionada(nome);
   criarFormaNoMapa({ centro, tamanho, rotacao });
-  agendarAjuste(120);
+  if (obterGrafoLocal()) {
+    void procurarMelhorEncaixe();
+  } else {
+    agendarAjuste(120);
+  }
 }
 
 /**
@@ -1889,6 +1950,7 @@ export function aplicarFormaPersonalizada(definicao, mensagemSucesso = '') {
   if (formaId) removerForma(formaId);
 
   formaNome = definicao.id;
+  spotsAtuais = [];
   destacarFormaSelecionada('');
   criarFormaNoMapa({ centro, tamanho, rotacao });
   if (obterGrafoLocal()) {

@@ -474,13 +474,16 @@ export function renderizarListaSpots(spots, aoSelecionar, ativoLabel = '') {
   const btnNumbers = elemento('btn-spots-numbers');
   if (!secao || !container) return;
 
+  secao.hidden = false;
   if (ultimosSpots.length === 0) {
-    secao.hidden = true;
-    container.replaceChildren();
+    container.className = '';
+    const vazio = document.createElement('p');
+    vazio.className = 'spots-vazio';
+    vazio.textContent = 'Clique em Melhor local para gerar variações dentro da área.';
+    container.replaceChildren(vazio);
     return;
   }
 
-  secao.hidden = false;
   container.className = spotsEmNumeros ? 'spots-tabela' : 'spots-grade';
   if (btnNumbers) {
     btnNumbers.classList.toggle('ativo', spotsEmNumeros);

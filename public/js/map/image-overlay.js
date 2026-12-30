@@ -128,7 +128,8 @@ function decorarElemento(camada) {
   elemento.setAttribute('draggable', 'false');
   elemento.style.pointerEvents = 'none';
   elemento.style.transformOrigin = 'center center';
-  elemento.style.rotate = estado?.rotation ? `${estado.rotation}deg` : '';
+  elemento.style.transform = estado?.rotation ? `rotate(${estado.rotation}deg)` : '';
+  elemento.style.rotate = '';
 }
 
 function distanciaEmPontos(a, b) {
@@ -261,6 +262,91 @@ function ligarAlca(chave, marcador) {
   });
 }
 
+function criarCamadaImagem(url, bounds, opacidade, rotacao) {
+  if (typeof globalThis.L?.Layer?.extend === 'function') {
+    const Camada = L.Layer.extend({
+      initialize(src, b, opts = {}) {
+        this._url = src;
+        this._bounds = L.latLngBounds(b);
+        this.options = { pane: PANE_IMAGEM, opacity: OPACIDADE_PADRAO, rotation: 0, ...opts };
+      },
+      onAdd(mapa) {
+        this._mapa = mapa;
+        const pane = garantirPane(mapa);
+        const wrap = document.createElement('div');
+        wrap.className = 'reference-image-wrap ph-no-capture';
+        const img = document.createElement('img');
+        img.src = this._url;
+        img.className = 'reference-image-layer ph-no-capture';
+        img.style.opacity = String(this.options.opacity);
+        img.style.width = '100%';
+        img.style.height = '100%';
+        img.style.display = 'block';
+        img.style.pointerEvents = 'none';
+        img.style.transformOrigin = 'center center';
+        img.style.transform = this.options.rotation ? `rotate(${this.options.rotation}deg)` : '';
+        wrap.appendChild(img);
+        this._wrap = wrap;
+        this._img = img;
+        pane.appendChild(wrap);
+        mapa.on('viewreset zoom zoomend moveend', this._posicionar, this);
+        this._posicionar();
+        this.fire('add');
+      },
+      onRemove(mapa) {
+        mapa.off('viewreset zoom zoomend moveend', this._posicionar, this);
+        this._wrap?.remove();
+        this._wrap = null;
+        this._img = null;
+        this._mapa = null;
+      },
+      _posicionar() {
+        if (!this._mapa || !this._wrap || !this._bounds) return;
+        const nw = this._mapa.latLngToLayerPoint(this._bounds.getNorthWest());
+        const se = this._mapa.latLngToLayerPoint(this._bounds.getSouthEast());
+        // O Leaflet posiciona apenas o wrapper (sem rotação), evitando o bug de
+        // transladar um elemento já rotacionado em torno da origem do pane.
+        L.DomUtil.setPosition(this._wrap, nw);
+        this._wrap.style.width = `${Math.max(1, se.x - nw.x)}px`;
+        this._wrap.style.height = `${Math.max(1, se.y - nw.y)}px`;
+      },
+      getBounds() {
+        return this._bounds;
+      },
+      setBounds(novosBounds) {
+        this._bounds = L.latLngBounds(novosBounds);
+        this._posicionar();
+        return this;
+      },
+      setOpacity(val) {
+        this.options.opacity = val;
+        if (this._img) this._img.style.opacity = String(val);
+        return this;
+      },
+      setRotation(deg) {
+        this.options.rotation = deg;
+        if (this._img) this._img.style.transform = deg ? `rotate(${deg}deg)` : '';
+        return this;
+      },
+      getElement() {
+        return this._img;
+      },
+    });
+    return new Camada(url, bounds, {
+      pane: PANE_IMAGEM,
+      opacity: opacidade,
+      rotation: rotacao,
+    });
+  }
+  return L.imageOverlay(url, bounds, {
+    opacity: opacidade,
+    interactive: false,
+    pane: PANE_IMAGEM,
+    className: 'ph-no-capture reference-image-layer',
+    alt: '',
+  });
+}
+
 function renderizar() {
   if (!estado) return;
 
@@ -269,18 +355,14 @@ function renderizar() {
   const bounds = boundsAtuais();
 
   if (!estado.camada) {
-    estado.camada = L.imageOverlay(estado.url, bounds, {
-      opacity: estado.opacity,
-      interactive: false,
-      pane: PANE_IMAGEM,
-      className: 'ph-no-capture reference-image-layer',
-      alt: '',
-    }).addTo(mapa);
-
+    estado.camada = criarCamadaImagem(estado.url, bounds, estado.opacity, estado.rotation).addTo(
+      mapa,
+    );
     estado.camada.on('add', () => decorarElemento(estado.camada));
   } else {
     estado.camada.setBounds(bounds);
     estado.camada.setOpacity(estado.opacity);
+    estado.camada.setRotation?.(estado.rotation);
   }
 
   decorarElemento(estado.camada);

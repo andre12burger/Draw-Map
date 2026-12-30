@@ -2144,6 +2144,19 @@ input {
   z-index: 350;
 }
 
+.reference-image-wrap {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.spots-vazio {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+
 .area-mask-bloco {
   display: flex;
   flex-direction: column;
