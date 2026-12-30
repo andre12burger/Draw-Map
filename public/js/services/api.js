@@ -257,7 +257,7 @@ const MAX_PONTOS_POR_REQUISICAO = 25;
  * Roteia 2–25 pontos numa única chamada (`POST /api/route-points`), validando
  * as pernas no servidor (≤ 8000 m) e usando o cache de 500 entradas.
  * @param {Array<{lat:number,lng:number}>} pontos
- * @param {{perfil?:'bike'|'foot', timeout?:number, sinal?:AbortSignal|null}} [opcoes]
+ * @param {{perfil?:'bike'|'foot'|'shortest', timeout?:number, sinal?:AbortSignal|null}} [opcoes]
  * @returns {Promise<Array<[number,number,number]>|null>}
  */
 export async function rotearPontos(pontos, { perfil = 'bike', timeout, sinal = null } = {}) {
@@ -267,7 +267,7 @@ export async function rotearPontos(pontos, { perfil = 'bike', timeout, sinal = n
 
   const corpo = {
     points: pontos.map((ponto) => [Number(ponto.lat), Number(ponto.lng)]),
-    profile: perfil === 'foot' ? 'foot' : 'bike',
+    profile: perfil === 'foot' ? 'foot' : perfil === 'shortest' ? 'shortest' : 'bike',
   };
 
   return comRetentativa(async () => {

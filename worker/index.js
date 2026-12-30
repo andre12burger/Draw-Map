@@ -30,6 +30,7 @@ const PERFIS_ROTA = Object.freeze({
   bicycle: 'fastbike',
   fastbike: 'fastbike',
   trekking: 'trekking',
+  shortest: 'shortest',
   foot: 'hiking-beta',
   hiking: 'hiking-beta',
   'hiking-beta': 'hiking-beta',

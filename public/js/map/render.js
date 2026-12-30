@@ -29,17 +29,19 @@ let ultimoEstado = null;
 
 let aoArrastarPonto = () => {};
 let aoInserirPonto = () => {};
+let aoInserirNaLinha = () => {};
 let aoMenuMarcador = () => {};
 let alcaLinha = null;
 let linhaRubber = null;
 let indiceAlcaAtual = null;
 
 /**
- * @param {{arrastarPonto:Function, inserirPonto:Function, menuMarcador?:Function}} handlers
+ * @param {{arrastarPonto:Function, inserirPonto:Function, inserirNaLinha?:Function, menuMarcador?:Function}} handlers
  */
-export function configurarHandlers({ arrastarPonto, inserirPonto, menuMarcador }) {
+export function configurarHandlers({ arrastarPonto, inserirPonto, inserirNaLinha, menuMarcador }) {
   aoArrastarPonto = arrastarPonto;
   aoInserirPonto = inserirPonto;
+  aoInserirNaLinha = typeof inserirNaLinha === 'function' ? inserirNaLinha : inserirPonto;
   if (typeof menuMarcador === 'function') aoMenuMarcador = menuMarcador;
 }
 
@@ -306,7 +308,7 @@ function criarLinha(segmento, modo, indice, pesoLinha) {
   };
   const aoInserir = (evento) => {
     L.DomEvent.stopPropagation(evento);
-    aoInserirPonto(indice, { lat: evento.latlng.lat, lng: evento.latlng.lng });
+    aoInserirNaLinha(indice, { lat: evento.latlng.lat, lng: evento.latlng.lng });
   };
 
   hit.on('mousemove', aoMover);

@@ -214,7 +214,91 @@ export async function adicionarPonto(latlng, modoLivre = false, opcoes = {}) {
 }
 
 /**
- * Insere um ponto no meio de um trecho existente (botão direito na linha).
+ * Insere um ponto exatamente sobre a geometria existente de um trecho, sem
+ * re-rotear e sem desviar a rota atual (0 chamadas HTTP).
+ * @param {number} indice - índice do trecho (1..n-1)
+ * @param {{lat:number,lng:number}} latlng
+ * @returns {boolean}
+ */
+export function inserirPontoNaLinha(indice, latlng) {
+  const clicado = normalizarLatLng(latlng);
+  if (!clicado || ocupado) return false;
+
+  const estado = getEstado();
+  const coordenadas = estado.coordenadasNiveis;
+  const modos = estado.modosTraco;
+
+  if (!Number.isInteger(indice) || indice < 1 || indice >= coordenadas.length) {
+    return false;
+  }
+
+  const seg = estado.segmentosRota[indice];
+  if (!Array.isArray(seg) || seg.length < 2) return false;
+
+  const mLat = 111_320;
+  const mLng = 111_320 * Math.cos((clicado.lat * Math.PI) / 180);
+  let melhorJ = 1;
+  let melhorU = 0;
+  let melhorD2 = Infinity;
+
+  for (let j = 1; j < seg.length; j += 1) {
+    const a = seg[j - 1];
+    const b = seg[j];
+    const ax = (a[1] - clicado.lng) * mLng;
+    const ay = (a[0] - clicado.lat) * mLat;
+    const bx = (b[1] - clicado.lng) * mLng;
+    const by = (b[0] - clicado.lat) * mLat;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const u = len2 <= 1e-9 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
+    const px = ax + u * dx;
+    const py = ay + u * dy;
+    const d2 = px * px + py * py;
+    if (d2 < melhorD2) {
+      melhorD2 = d2;
+      melhorJ = j;
+      melhorU = u;
+    }
+  }
+
+  const a = seg[melhorJ - 1];
+  const b = seg[melhorJ];
+  const projLat = a[0] + (b[0] - a[0]) * melhorU;
+  const projLng = a[1] + (b[1] - a[1]) * melhorU;
+  const temZ = a.length >= 3 || b.length >= 3;
+  const pontoProj = temZ
+    ? [
+        projLat,
+        projLng,
+        (Number(a[2]) || 0) + ((Number(b[2]) || 0) - (Number(a[2]) || 0)) * melhorU,
+      ]
+    : [projLat, projLng];
+
+  const segAntes = seg.slice(0, melhorJ).map((pt) => [...pt]);
+  if (segAntes.length < 2 || distanciaMetros(segAntes[segAntes.length - 1], pontoProj) >= 0.2) {
+    segAntes.push([...pontoProj]);
+  }
+
+  const segDepois = seg.slice(melhorJ).map((pt) => [...pt]);
+  if (segDepois.length < 2 || distanciaMetros(pontoProj, segDepois[0]) >= 0.2) {
+    segDepois.unshift([...pontoProj]);
+  }
+
+  const modo = modos[indice] === 'pausa' ? 'pausa' : modos[indice] === 'livre' ? 'livre' : 'rua';
+  const novoPonto = { lat: projLat, lng: projLng };
+
+  coordenadas.splice(indice, 0, novoPonto);
+  estado.segmentosRota.splice(indice, 0, segAntes);
+  modos.splice(indice, 0, modo);
+  estado.segmentosRota[indice + 1] = segDepois;
+
+  aplicar(estado);
+  return true;
+}
+
+/**
+ * Insere um ponto no meio de um trecho existente (arrasto da alça para outra rua).
  * As duas metades são calculadas ANTES de mutar o estado; se qualquer uma falhar,
  * nada é alterado. Funciona inclusive no último trecho.
  * @param {number} indice - índice do trecho (1..n-1)

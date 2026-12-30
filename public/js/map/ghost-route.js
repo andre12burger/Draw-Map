@@ -10,10 +10,12 @@ import { haversine, totalLength } from '../core/geo.js';
 import { rotearPontos } from '../services/api.js';
 import { getSettings } from '../core/settings.js';
 import { getMap } from './map.js';
+import { carregarRuasSilencioso, obterGrafoLocal, rotearLocalSeCoberto } from './layers.js';
 
 const DEBOUNCE_MS = 650;
 const MAX_PONTOS_LOTE = 25;
 const MAX_CACHE_PERNAS = 300;
+const PERFIL_FANTASMA = 'shortest';
 const VELOCIDADE_KMH = Object.freeze({ bike: 18, foot: 9 });
 const PENALIDADE_CURVA_S = 8;
 
@@ -241,7 +243,7 @@ export function agendarRotaFantasma(estado, { imediato = false } = {}) {
 
   const executar = async () => {
     temporizador = null;
-    if (typeof fetch !== 'function') {
+    if (typeof fetch !== 'function' && !obterGrafoLocal()) {
       publicar({ calculando: false, falhou: true });
       return;
     }
@@ -252,15 +254,33 @@ export function agendarRotaFantasma(estado, { imediato = false } = {}) {
     let somaLivreRealM = 0;
     let totalVertices = 0;
     let algumFalhou = false;
+    let tentouSnapshot = false;
 
     for (const bloco of blocos) {
       if (meu !== versao) return;
+
+      if (!obterGrafoLocal() && !tentouSnapshot && typeof fetch === 'function') {
+        tentouSnapshot = true;
+        await carregarRuasSilencioso({ apenasSnapshot: true });
+        if (meu !== versao) return;
+      }
+
+      // Prefere caminho mínimo no grafo local (sem penalidade de calçada do hiking-beta).
+      const local = rotearLocalSeCoberto(bloco.pontos);
+      if (Array.isArray(local) && local.length >= 2) {
+        trechosCalculados.push(local);
+        somaLivreRealM += totalLength(local);
+        totalVertices += local.length;
+        continue;
+      }
 
       // Se todos os pares do bloco já estiverem no cache local, evita rede.
       let blocoCompleto = true;
       const trechosDoCache = [];
       for (let i = 1; i < bloco.pontos.length; i += 1) {
-        const c = cacheTrechos.get(chavePerna(perfil, bloco.pontos[i - 1], bloco.pontos[i]));
+        const c = cacheTrechos.get(
+          chavePerna(PERFIL_FANTASMA, bloco.pontos[i - 1], bloco.pontos[i]),
+        );
         if (c) trechosDoCache.push(c);
         else {
           blocoCompleto = false;
@@ -290,7 +310,11 @@ export function agendarRotaFantasma(estado, { imediato = false } = {}) {
         continue;
       }
 
-      const resultado = await rotearPontos(bloco.pontos, { perfil, sinal, timeout: 12_000 });
+      const resultado = await rotearPontos(bloco.pontos, {
+        perfil: PERFIL_FANTASMA,
+        sinal,
+        timeout: 12_000,
+      });
       if (meu !== versao) return;
 
       if (!Array.isArray(resultado) || resultado.length < 2) {
@@ -304,7 +328,7 @@ export function agendarRotaFantasma(estado, { imediato = false } = {}) {
 
       // Guarda no cache quando o bloco é uma única perna (2 pontos).
       if (bloco.pontos.length === 2) {
-        salvarCache(chavePerna(perfil, bloco.pontos[0], bloco.pontos[1]), resultado);
+        salvarCache(chavePerna(PERFIL_FANTASMA, bloco.pontos[0], bloco.pontos[1]), resultado);
       }
     }
 

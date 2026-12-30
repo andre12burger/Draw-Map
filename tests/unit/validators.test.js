@@ -86,6 +86,7 @@ describe('validators', () => {
 
   it('mapeia perfis públicos para o BRouter', () => {
     expect(mapearPerfilRota('bike')).toBe('fastbike');
+    expect(mapearPerfilRota('shortest')).toBe('shortest');
     expect(mapearPerfilRota('foot')).toBe('hiking-beta');
     expect(mapearPerfilRota('hiking')).toBe('hiking-beta');
     expect(mapearPerfilRota(' BIKE ')).toBe('fastbike');

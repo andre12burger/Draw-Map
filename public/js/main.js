@@ -41,6 +41,7 @@ import {
   alternarModoSegmento,
   aoArrastarPonto,
   aoInserirPonto,
+  inserirPontoNaLinha,
   apararAntes,
   apararDepois,
   definirInicio,
@@ -205,8 +206,8 @@ mapa.on('contextmenu', (evento) => {
   if (proximo) {
     itens.push({
       rotulo: t('ctx.insert_here'),
-      acao: async () => {
-        const ok = await aoInserirPonto(proximo.indice, proximo.pos);
+      acao: () => {
+        const ok = inserirPontoNaLinha(proximo.indice, proximo.pos);
         if (ok) mostrarToast(t('toast.point_inserted'), { tipo: 'info', duracao: 1800 });
       },
     });
@@ -263,6 +264,11 @@ configurarHandlers({
   arrastarPonto: aoArrastarPonto,
   inserirPonto: async (indice, pos) => {
     const ok = await aoInserirPonto(indice, pos);
+    if (ok) mostrarToast(t('toast.point_inserted'), { tipo: 'info', duracao: 1800 });
+    return ok;
+  },
+  inserirNaLinha: (indice, pos) => {
+    const ok = inserirPontoNaLinha(indice, pos);
     if (ok) mostrarToast(t('toast.point_inserted'), { tipo: 'info', duracao: 1800 });
     return ok;
   },

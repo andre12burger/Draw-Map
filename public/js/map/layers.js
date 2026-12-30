@@ -185,13 +185,14 @@ export async function carregarGrafoParaBbox(bbox) {
  * visual), usado pelo botão "Align grid", Pencil local e auto-alinhamento de formas.
  * @returns {Promise<Array<{coords:Array<[number, number]>}>>}
  */
-export async function carregarRuasSilencioso() {
+export async function carregarRuasSilencioso({ apenasSnapshot = false } = {}) {
   const bbox = bboxAtual();
   if (segmentosGrafoLocal.length > 0 && bboxCobreCentro(bboxGrafoLocal, bbox)) {
     return segmentosGrafoLocal;
   }
   const snapLista = await carregarSnapshotSeDisponivel(bbox);
   if (snapLista) return snapLista;
+  if (apenasSnapshot) return [];
   if (bbox.north - bbox.south > 0.25 || bbox.east - bbox.west > 0.25) return [];
 
   try {

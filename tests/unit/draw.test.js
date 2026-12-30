@@ -19,6 +19,7 @@ import {
   alternarModoSegmento,
   aoArrastarPonto,
   aoInserirPonto,
+  inserirPontoNaLinha,
   apararAntes,
   apararDepois,
   definirInicio,
@@ -35,6 +36,7 @@ import {
   removerPonto,
 } from '../../public/js/map/draw.js';
 import { buscarRota, buscarRotaLote, obterPontoRua } from '../../public/js/services/api.js';
+import { calcularDistanciaTotal } from '../../public/js/map/distance.js';
 import { redesenhar } from '../../public/js/map/render.js';
 import { commitEstado, getEstado, resetarEstado } from '../../public/js/core/state.js';
 import { tamanho as tamanhoHistorico } from '../../public/js/core/history.js';
@@ -119,6 +121,41 @@ describe('draw', () => {
       estado.coordenadasNiveis[1].lat,
       estado.coordenadasNiveis[1].lng,
     ]);
+  });
+
+  it('divide o trecho existente in-place sem re-rotear nem alterar a distância', () => {
+    const seg = [
+      [-32.04, -52.12, 10],
+      [-32.04, -52.115, 20],
+      [-32.04, -52.11, 30],
+    ];
+    const distAntes = calcularDistanciaTotal([[], seg], ['rua', 'rua']) / 1000;
+    commitEstado({
+      coordenadasNiveis: [
+        { lat: -32.04, lng: -52.12 },
+        { lat: -32.04, lng: -52.11 },
+      ],
+      segmentosRota: [[[-32.04, -52.12]], seg],
+      modosTraco: ['rua', 'rua'],
+      distanciaTotal: distAntes,
+      contadorPontos: 2,
+    });
+
+    const ok = inserirPontoNaLinha(1, { lat: -32.0402, lng: -52.1175 });
+
+    expect(ok).toBe(true);
+    expect(buscarRota).not.toHaveBeenCalled();
+    const estado = getEstado();
+    expect(estado.coordenadasNiveis).toHaveLength(3);
+    expect(estado.segmentosRota).toHaveLength(3);
+    expect(estado.modosTraco).toEqual(['rua', 'rua', 'rua']);
+    expect(estado.coordenadasNiveis[1].lat).toBeCloseTo(-32.04, 6);
+    expect(estado.coordenadasNiveis[1].lng).toBeCloseTo(-52.1175, 6);
+    expect(estado.segmentosRota[1][estado.segmentosRota[1].length - 1][2]).toBeCloseTo(15, 3);
+    expect(estado.segmentosRota[2][0]).toEqual(
+      estado.segmentosRota[1][estado.segmentosRota[1].length - 1],
+    );
+    expect(estado.distanciaTotal).toBeCloseTo(distAntes, 6);
   });
 
   it('não muta o estado se a segunda metade da inserção falhar', async () => {

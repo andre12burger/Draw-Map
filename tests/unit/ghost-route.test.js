@@ -4,7 +4,18 @@ vi.mock('../../public/js/services/api.js', () => ({
   rotearPontos: vi.fn(),
 }));
 
+vi.mock('../../public/js/map/layers.js', () => ({
+  carregarRuasSilencioso: vi.fn(async () => []),
+  obterGrafoLocal: vi.fn(() => null),
+  rotearLocalSeCoberto: vi.fn(() => null),
+}));
+
 import { rotearPontos } from '../../public/js/services/api.js';
+import {
+  carregarRuasSilencioso,
+  obterGrafoLocal,
+  rotearLocalSeCoberto,
+} from '../../public/js/map/layers.js';
 import {
   agendarRotaFantasma,
   agruparBlocosLivres,
@@ -18,6 +29,9 @@ describe('map/ghost-route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetarCacheFantasma();
+    obterGrafoLocal.mockReturnValue(null);
+    carregarRuasSilencioso.mockResolvedValue([]);
+    rotearLocalSeCoberto.mockReturnValue(null);
   });
 
   afterEach(() => {
@@ -98,7 +112,52 @@ describe('map/ghost-route', () => {
     expect(metricas.distanciaRealKm).toBeGreaterThan(0.25);
     expect(metricas.tempoRealMin).toBeGreaterThanOrEqual(1);
     expect(rotearPontos).toHaveBeenCalledTimes(1);
+    expect(rotearPontos).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({ perfil: 'shortest' }),
+    );
     expect(eventos.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('prefere caminho mínimo local no grafo de ruas sem chamar rotearPontos', async () => {
+    obterGrafoLocal.mockReturnValue({});
+    rotearLocalSeCoberto.mockReturnValueOnce([
+      [-32.041, -52.121, 0],
+      [-32.0415, -52.1215, 0],
+      [-32.042, -52.122, 0],
+    ]);
+
+    agendarRotaFantasma(
+      {
+        perfilRota: 'foot',
+        distanciaTotal: 0.25,
+        coordenadasNiveis: [
+          { lat: -32.04, lng: -52.12 },
+          { lat: -32.041, lng: -52.121 },
+          { lat: -32.042, lng: -52.122 },
+        ],
+        segmentosRota: [
+          [[-32.04, -52.12]],
+          [
+            [-32.04, -52.12],
+            [-32.041, -52.121],
+          ],
+          [
+            [-32.041, -52.121],
+            [-32.042, -52.122],
+          ],
+        ],
+        modosTraco: ['rua', 'rua', 'livre'],
+      },
+      { imediato: true },
+    );
+
+    await vi.waitFor(() => expect(obterMetricasFantasma().calculando).toBe(false));
+    const metricas = obterMetricasFantasma();
+    expect(metricas.temTrechosLivres).toBe(true);
+    expect(metricas.distanciaRealKm).toBeGreaterThan(0.25);
+    expect(rotearPontos).not.toHaveBeenCalled();
+    expect(carregarRuasSilencioso).not.toHaveBeenCalled();
   });
 
   it('alterna visibilidade da camada fantasma sem quebrar o estado', () => {
