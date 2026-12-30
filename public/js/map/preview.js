@@ -9,7 +9,12 @@
 import { getCampo } from '../core/state.js';
 import { haversine } from '../core/geo.js';
 import { obterPerfilRotaApi, obterSnap } from '../services/api.js';
-import { rotearLocalSeCoberto, snapGrafoLocal } from './layers.js';
+import {
+  carregarRuasSilencioso,
+  obterGrafoLocal,
+  rotearLocalSeCoberto,
+  snapGrafoLocal,
+} from './layers.js';
 import { getMap, obterEstilosDinamicos } from './map.js';
 
 const ATRASO_SNAP_MS = 450;
@@ -25,6 +30,7 @@ let sequencia = 0;
 let ultimoTamanho = 0;
 let ultimoModoLivre = null;
 let ultimoSnap = null;
+let tentouSnapshot = false;
 
 function removerGuia() {
   if (linhaGuia) {
@@ -187,6 +193,11 @@ export function inicializarPreview() {
       Array.isArray(coordsAtuais) && coordsAtuais.length > 0
         ? coordsAtuais[coordsAtuais.length - 1]
         : null;
+
+    if (!obterGrafoLocal() && !tentouSnapshot) {
+      tentouSnapshot = true;
+      void carregarRuasSilencioso({ apenasSnapshot: true });
+    }
 
     const snapLocal = snapGrafoLocal(posicao.lat, posicao.lng);
     if (snapLocal) {

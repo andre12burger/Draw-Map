@@ -20,6 +20,7 @@ export const CORES_PADRAO = Object.freeze({
 export const SETTINGS_PADRAO = Object.freeze({
   language: IDIOMA_PADRAO,
   followLines: 3, // 1 = Comfort, 2 = Balanced, 3 = Match (shortest path)
+  followLinesMigrated: true,
   units: 'km', // 'km' | 'mi'
   cruisingSpeedKmh: 18,
   walkingPaceMinKm: 6.5,
@@ -71,6 +72,8 @@ function mesclar(parcial) {
   base.language = normalizarIdioma(parcial.language);
   const follow = Math.round(limitarNumero(parcial.followLines, 1, 3, base.followLines));
   base.followLines = follow;
+  base.followLinesMigrated =
+    typeof parcial.followLinesMigrated === 'boolean' ? parcial.followLinesMigrated : true;
   base.units = parcial.units === 'mi' ? 'mi' : 'km';
   base.cruisingSpeedKmh = limitarNumero(parcial.cruisingSpeedKmh, 5, 60, base.cruisingSpeedKmh);
   base.walkingPaceMinKm = limitarNumero(parcial.walkingPaceMinKm, 3, 20, base.walkingPaceMinKm);
@@ -115,12 +118,26 @@ function notificar() {
 }
 
 export function inicializarSettings() {
+  let migrou = false;
   try {
     const bruto = localStorage.getItem(CHAVE_STORAGE);
-    atual = bruto ? mesclar(JSON.parse(bruto)) : clonarPadrao();
+    if (bruto) {
+      const parsed = JSON.parse(bruto);
+      if (parsed && typeof parsed === 'object' && parsed.followLinesMigrated !== true) {
+        if (Number(parsed.followLines) === 2) {
+          parsed.followLines = 3;
+          migrou = true;
+        }
+        parsed.followLinesMigrated = true;
+      }
+      atual = mesclar(parsed);
+    } else {
+      atual = clonarPadrao();
+    }
   } catch {
     atual = clonarPadrao();
   }
+  if (migrou) persistir();
   setIdioma(atual.language);
   return getSettings();
 }

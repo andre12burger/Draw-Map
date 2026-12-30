@@ -43,6 +43,18 @@ describe('core/settings', () => {
     resetarSettings();
     expect(getSettings().units).toBe('km');
     expect(getSettings().language).toBe('pt-BR');
+    expect(getSettings().followLines).toBe(3);
+  });
+
+  it('migra followLines legado 2 -> 3 uma única vez sem travar escolha manual depois', () => {
+    localStorage.setItem('draw-map-settings-v1', JSON.stringify({ followLines: 2 }));
+    inicializarSettings();
+    expect(getSettings().followLines).toBe(3);
+    expect(getSettings().followLinesMigrated).toBe(true);
+
+    atualizarSettings({ followLines: 2 });
+    inicializarSettings();
+    expect(getSettings().followLines).toBe(2);
   });
 
   it('formata unidades km/mi, elevação e rumo cardinal', () => {

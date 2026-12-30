@@ -14,7 +14,7 @@ import {
 } from './core/state.js';
 import { tamanho as tamanhoUndo, tamanhoRedo } from './core/history.js';
 import { calcularMetricasRota, detectarVerticesSaltoIsolados } from './core/metrics.js';
-import { indicesNoPoligono, indicesQuebrasRota } from './core/selection.js';
+import { indicesQuebrasRota, indicesTocandoPoligono } from './core/selection.js';
 import { importarArquivoRota } from './core/route-import.js';
 import { gerarLinkCompartilhavel, lerRotaDaUrl } from './core/share.js';
 import {
@@ -1520,6 +1520,7 @@ function limparFormaSelecao() {
     poligonoLaco = null;
   }
   inicioCaixa = null;
+  ultimoBoundsCaixa = null;
   pontosLaco = [];
 }
 
@@ -1545,8 +1546,8 @@ function desenharDestaqueSelecao(sel) {
       seg.map(([lat, lng]) => [lat, lng]),
       {
         color: '#2563eb',
-        weight: 9,
-        opacity: 0.38,
+        weight: 11,
+        opacity: 0.45,
         lineCap: 'round',
         lineJoin: 'round',
         interactive: false,
@@ -1558,16 +1559,17 @@ function desenharDestaqueSelecao(sel) {
     const pt = coords[i];
     if (!pt) continue;
     L.circleMarker([pt.lat, pt.lng], {
-      radius: 9,
+      radius: 15,
       color: '#2563eb',
-      weight: 2.5,
+      weight: 3,
       fillColor: '#60a5fa',
-      fillOpacity: 0.25,
+      fillOpacity: 0.2,
       interactive: false,
       className: 'selecao-destaque-ponto',
     }).addTo(grupo);
   }
   camadaDestaqueSel = grupo.addTo(mapa);
+  grupo.eachLayer?.((l) => l.bringToFront?.());
 }
 
 function limparSelecaoCaixa({ manterBarra = false } = {}) {
@@ -1701,6 +1703,34 @@ mapa.on('mousedown', (evento) => {
   }).addTo(mapa);
 });
 
+let ultimoBoundsCaixa = null;
+
+function finalizarArrastoSelecao(latlngFim = null) {
+  if (!modoSelecao || modoMoverSel) return;
+  const estado = getEstado();
+  const coords = estado.coordenadasNiveis;
+  const segs = estado.segmentosRota;
+  if (tipoSelecao === 'lasso' && pontosLaco.length >= 3) {
+    const poly = pontosLaco.map((p) => [p.lat, p.lng]);
+    pontosLaco = [];
+    finalizarHitsSelecao(indicesTocandoPoligono(coords, segs, poly));
+    return;
+  }
+  if (!inicioCaixa) return;
+  const bounds = latlngFim
+    ? L.latLngBounds(inicioCaixa, latlngFim)
+    : ultimoBoundsCaixa || L.latLngBounds(inicioCaixa, inicioCaixa);
+  inicioCaixa = null;
+  ultimoBoundsCaixa = null;
+  const poly = [
+    [bounds.getSouth(), bounds.getWest()],
+    [bounds.getSouth(), bounds.getEast()],
+    [bounds.getNorth(), bounds.getEast()],
+    [bounds.getNorth(), bounds.getWest()],
+  ];
+  finalizarHitsSelecao(indicesTocandoPoligono(coords, segs, poly));
+}
+
 mapa.on('mousemove', (evento) => {
   if (!modoSelecao || modoMoverSel) return;
   if (tipoSelecao === 'lasso' && poligonoLaco && pontosLaco.length > 0) {
@@ -1709,27 +1739,17 @@ mapa.on('mousemove', (evento) => {
     return;
   }
   if (inicioCaixa && retanguloSelecao) {
-    retanguloSelecao.setBounds(L.latLngBounds(inicioCaixa, evento.latlng));
+    ultimoBoundsCaixa = L.latLngBounds(inicioCaixa, evento.latlng);
+    retanguloSelecao.setBounds(ultimoBoundsCaixa);
   }
 });
 
 mapa.on('mouseup', (evento) => {
-  if (!modoSelecao || modoMoverSel) return;
-  const coords = getEstado().coordenadasNiveis;
-  if (tipoSelecao === 'lasso' && pontosLaco.length >= 3) {
-    const poly = pontosLaco.map((p) => [p.lat, p.lng]);
-    pontosLaco = [];
-    finalizarHitsSelecao(indicesNoPoligono(coords, poly));
-    return;
-  }
-  if (!inicioCaixa) return;
-  const bounds = L.latLngBounds(inicioCaixa, evento.latlng);
-  inicioCaixa = null;
-  const hits = [];
-  for (let i = 0; i < coords.length; i += 1) {
-    if (bounds.contains([coords[i].lat, coords[i].lng])) hits.push(i);
-  }
-  finalizarHitsSelecao(hits);
+  finalizarArrastoSelecao(evento.latlng);
+});
+
+window.addEventListener('mouseup', () => {
+  if (inicioCaixa || pontosLaco.length > 0) finalizarArrastoSelecao(null);
 });
 
 document.getElementById('btn-sel-street')?.addEventListener('click', async () => {

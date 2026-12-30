@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   indicesNoPoligono,
   indicesQuebrasRota,
+  indicesTocandoPoligono,
   pontoEmPoligono,
 } from '../../public/js/core/selection.js';
 import { construirGrafoViario, rotearMultiPontoLocal } from '../../public/js/core/road-graph.js';
@@ -32,6 +33,32 @@ describe('core/selection (Laço & Quebras)', () => {
   it('indicesQuebrasRota identifica apenas trechos em pausa', () => {
     expect(indicesQuebrasRota(['rua', 'rua', 'pausa', 'livre', 'pausa'])).toEqual([2, 4]);
     expect(indicesQuebrasRota(['rua', 'livre'])).toEqual([]);
+  });
+
+  it('indicesTocandoPoligono seleciona trecho mesmo sem waypoints dentro da caixa', () => {
+    const coords = [
+      { lat: -32.04, lng: -52.12 },
+      { lat: -32.04, lng: -52.1 },
+      { lat: -32.05, lng: -52.1 },
+    ];
+    const segs = [
+      [[-32.04, -52.12]],
+      [
+        [-32.04, -52.12],
+        [-32.04, -52.1],
+      ],
+      [
+        [-32.04, -52.1],
+        [-32.05, -52.1],
+      ],
+    ];
+    const caixaMeio = [
+      [-32.042, -52.112],
+      [-32.042, -52.108],
+      [-32.038, -52.108],
+      [-32.038, -52.112],
+    ];
+    expect(indicesTocandoPoligono(coords, segs, caixaMeio)).toEqual([0, 1]);
   });
 });
 
