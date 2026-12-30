@@ -1444,10 +1444,341 @@ document.getElementById('btn-sel-clear')?.addEventListener('click', () => {
 
 document.getElementById('input-fidelidade')?.addEventListener('input', (evento) => {
   const valor = Number(evento.target.value);
+  const perfilBase = getCampo('perfilRota');
   atualizarSettings({ followLines: valor });
-  if (valor === 1) definirPerfilRotaApi('trekking');
-  else if (valor === 3) definirPerfilRotaApi('shortest');
-  else definirPerfilRotaApi(getCampo('perfilRota'));
+  const rotulo = document.getElementById('rotulo-fidelidade');
+  if (valor === 1) {
+    definirPerfilRotaApi(perfilBase === 'bike' ? 'trekking' : 'hiking-beta');
+    if (rotulo) {
+      rotulo.textContent =
+        perfilBase === 'bike'
+          ? 'Novos trechos: Conforto (ciclovias/trekking)'
+          : 'Novos trechos: Conforto (igual ao padrão em Caminhada)';
+    }
+  } else if (valor === 3) {
+    definirPerfilRotaApi('shortest');
+    if (rotulo) rotulo.textContent = 'Novos trechos: Fidelidade (caminho mais curto)';
+  } else {
+    definirPerfilRotaApi(perfilBase);
+    if (rotulo) {
+      rotulo.textContent =
+        perfilBase === 'bike'
+          ? 'Novos trechos: Padrão (fastbike)'
+          : 'Novos trechos: Padrão (hiking-beta)';
+    }
+  }
+});
+
+// Menu unificado de comandos e atalhos (≡, estilo RouteDoodle)
+const btnMenuComandos = document.getElementById('btn-menu-comandos');
+const menuComandos = document.getElementById('menu-comandos');
+
+function criarCheckMenuSvg() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'menu-cmd__check');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', 'm5 12 5 5L20 7');
+  svg.appendChild(p);
+  return svg;
+}
+
+function fecharMenuComandos() {
+  if (!menuComandos || !btnMenuComandos) return;
+  menuComandos.hidden = true;
+  btnMenuComandos.setAttribute('aria-expanded', 'false');
+}
+
+function renderizarMenuComandos() {
+  if (!menuComandos) return;
+  const estado = getEstado();
+  const s = getSettings();
+  const ativo = (id) => document.getElementById(id)?.getAttribute('aria-pressed') === 'true';
+
+  const secoes = [
+    {
+      titulo: 'Camadas (Mostrar / Ocultar)',
+      itens: [
+        {
+          rotulo: 'Imagem de referência',
+          kbd: 'Q',
+          marcado: visibilidade.imagem,
+          acao: () => alternarVisibilidade('imagem'),
+        },
+        {
+          rotulo: 'Desenho (pontos)',
+          kbd: 'W',
+          marcado: visibilidade.desenho,
+          acao: () => alternarVisibilidade('desenho'),
+        },
+        {
+          rotulo: 'Rota calculada',
+          kbd: 'E',
+          marcado: visibilidade.rota,
+          acao: () => alternarVisibilidade('rota'),
+        },
+        {
+          rotulo: 'Alternar tudo',
+          kbd: 'A',
+          acao: () => {
+            const todos = Object.values(visibilidade).every(Boolean);
+            for (const ch of Object.keys(visibilidade)) {
+              definirVisibilidade(ch, !todos, { silenciarAviso: true });
+            }
+            mostrarAvisoCamada(t(todos ? 'layer.all_hidden' : 'layer.all_shown'));
+          },
+        },
+        {
+          rotulo: 'Mostrar e centralizar',
+          kbd: 'Shift+A',
+          acao: () => {
+            for (const ch of Object.keys(visibilidade)) {
+              definirVisibilidade(ch, true, { silenciarAviso: true });
+            }
+            centralizarNaRota();
+            mostrarAvisoCamada(t('layer.all_centered'));
+          },
+        },
+        {
+          rotulo: 'Ocultar tudo',
+          kbd: '0',
+          acao: () => {
+            for (const ch of Object.keys(visibilidade)) {
+              definirVisibilidade(ch, false, { silenciarAviso: true });
+            }
+            mostrarAvisoCamada(t('layer.all_hidden_hint'));
+          },
+        },
+      ],
+    },
+    {
+      titulo: 'Edição',
+      itens: [
+        {
+          rotulo: 'Desfazer',
+          kbd: 'Ctrl+Z',
+          desabilitado: tamanhoUndo() === 0,
+          acao: () => document.getElementById('btn-desfazer')?.click(),
+        },
+        {
+          rotulo: 'Refazer',
+          kbd: 'Ctrl+Y',
+          desabilitado: tamanhoRedo() === 0,
+          acao: () => document.getElementById('btn-refazer')?.click(),
+        },
+        {
+          rotulo: 'Pontos',
+          kbd: '1',
+          marcado: estado.ferramentaAtiva === 'rua' && estado.perfilUi !== 'free',
+          acao: () => definirFerramenta('rua'),
+        },
+        {
+          rotulo: 'Livre (reta)',
+          kbd: '2',
+          marcado: estado.perfilUi === 'free',
+          acao: () => document.querySelector('[data-perfil="free"]')?.click(),
+        },
+        {
+          rotulo: 'Lápis',
+          kbd: '3',
+          marcado: estado.ferramentaAtiva === 'lapis',
+          acao: () => definirFerramenta('lapis'),
+        },
+        {
+          rotulo: 'Formas / Auto-Fit',
+          kbd: '4',
+          marcado: estado.ferramentaAtiva === 'forma',
+          acao: () => definirFerramenta('forma'),
+        },
+        {
+          rotulo: 'Alternar Pausa',
+          kbd: 'P',
+          marcado: estado.perfilUi === 'pause',
+          acao: () => {
+            const emPausa = getCampo('perfilUi') === 'pause';
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+            if (emPausa === (getCampo('perfilUi') === 'pause')) {
+              mostrarToast(t(emPausa ? 'toast.pause_off' : 'toast.pause_on'), { tipo: 'info' });
+            }
+          },
+        },
+        {
+          rotulo: 'Inverter rota',
+          acao: () => document.getElementById('btn-inverter-rota')?.click(),
+        },
+        {
+          rotulo: 'Limpar ruído',
+          acao: () => document.getElementById('btn-limpar-ruido')?.click(),
+        },
+        {
+          rotulo: 'Limpar rota',
+          acao: () => document.getElementById('btn-limpar')?.click(),
+        },
+      ],
+    },
+    {
+      titulo: 'Compartilhar e Busca',
+      itens: [
+        {
+          rotulo: 'Compartilhar e Exportar…',
+          acao: () => definirMenuExportar(true),
+        },
+        {
+          rotulo: 'Copiar link',
+          acao: () => document.getElementById('btn-compartilhar-modal')?.click(),
+        },
+        {
+          rotulo: 'Buscar local ou forma',
+          kbd: '/ · F',
+          acao: () => {
+            const inp = document.getElementById('input-endereco');
+            inp?.focus();
+            inp?.select?.();
+          },
+        },
+        {
+          rotulo: 'Explorar ícones e imagens…',
+          acao: () => {
+            definirFerramenta('forma');
+            document.getElementById('btn-abrir-descoberta')?.click();
+          },
+        },
+        {
+          rotulo: 'Minha localização',
+          kbd: 'Shift+L',
+          acao: () => irParaMinhaLocalizacao(),
+        },
+      ],
+    },
+    {
+      titulo: 'Mapa e Configurações',
+      itens: [
+        {
+          rotulo: 'Cobertura de ruas',
+          kbd: 'C',
+          marcado: ativo('btn-camada-cobertura'),
+          acao: () => document.getElementById('btn-camada-cobertura')?.click(),
+        },
+        {
+          rotulo: 'Camada de ruas',
+          kbd: 'R',
+          marcado: ativo('btn-camada-ruas'),
+          acao: () => document.getElementById('btn-camada-ruas')?.click(),
+        },
+        {
+          rotulo: 'Barreiras',
+          kbd: 'B',
+          marcado: ativo('btn-camada-barreiras'),
+          acao: () => document.getElementById('btn-camada-barreiras')?.click(),
+        },
+        {
+          rotulo: 'Métricas da rota',
+          kbd: 'T',
+          marcado: !document.getElementById('kpis-rota')?.hidden,
+          acao: () => {
+            const kpis = document.getElementById('kpis-rota');
+            if (kpis) kpis.hidden = !kpis.hidden;
+          },
+        },
+        {
+          rotulo: `Unidades: ${s.units === 'mi' ? 'mi' : 'km'}`,
+          kbd: 'Ctrl+Shift+U',
+          acao: () => {
+            const prox = getSettings().units === 'km' ? 'mi' : 'km';
+            atualizarSettings({ units: prox });
+            mostrarToast(t(prox === 'mi' ? 'toast.units_mi' : 'toast.units_km'), {
+              tipo: 'info',
+              duracao: 1800,
+            });
+          },
+        },
+        {
+          rotulo: 'Configurações…',
+          kbd: ',',
+          acao: () => document.getElementById('btn-abrir-settings')?.click(),
+        },
+      ],
+    },
+  ];
+
+  const frag = document.createDocumentFragment();
+  secoes.forEach((sec, si) => {
+    if (si > 0) {
+      const hr = document.createElement('hr');
+      hr.className = 'menu-cmd__sep';
+      frag.appendChild(hr);
+    }
+    const h = document.createElement('div');
+    h.className = 'menu-cmd__titulo';
+    h.textContent = sec.titulo;
+    frag.appendChild(h);
+
+    for (const item of sec.itens) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'menu-cmd__item';
+      btn.setAttribute('role', 'menuitem');
+      if (item.desabilitado) btn.disabled = true;
+
+      const chk = document.createElement('span');
+      chk.className = 'menu-cmd__chk-slot';
+      if (item.marcado) chk.appendChild(criarCheckMenuSvg());
+
+      const lbl = document.createElement('span');
+      lbl.className = 'menu-cmd__rotulo';
+      lbl.textContent = item.rotulo;
+
+      btn.append(chk, lbl);
+      if (item.kbd) {
+        const kbd = document.createElement('kbd');
+        kbd.className = 'menu-cmd__kbd';
+        kbd.textContent = item.kbd;
+        btn.appendChild(kbd);
+      }
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        fecharMenuComandos();
+        item.acao();
+      });
+      frag.appendChild(btn);
+    }
+  });
+
+  const nota = document.createElement('p');
+  nota.className = 'menu-cmd__nota';
+  nota.textContent =
+    'Extras: Shift+Q/W/E isola camada · Shift+Clique reta livre · Botão do meio move · Botão dir. na linha insere · Espaço move no Lápis · Esc fecha.';
+  frag.appendChild(nota);
+
+  menuComandos.replaceChildren(frag);
+}
+
+btnMenuComandos?.addEventListener('click', (evento) => {
+  evento.stopPropagation();
+  const abrir = Boolean(menuComandos?.hidden);
+  if (abrir) renderizarMenuComandos();
+  if (menuComandos) menuComandos.hidden = !abrir;
+  btnMenuComandos.setAttribute('aria-expanded', String(abrir));
+});
+
+document.addEventListener('click', (evento) => {
+  if (!menuComandos || menuComandos.hidden) return;
+  if (!menuComandos.contains(evento.target) && !btnMenuComandos?.contains(evento.target)) {
+    fecharMenuComandos();
+  }
+});
+
+window.addEventListener('keydown', (evento) => {
+  if (evento.key === 'Escape' && menuComandos && !menuComandos.hidden) {
+    fecharMenuComandos();
+  }
 });
 
 document.getElementById('btn-demo-coracao')?.addEventListener('click', () => {

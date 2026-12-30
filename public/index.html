@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=25" />
+    <link rel="stylesheet" href="css/style.css?v=26" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -20,6 +20,30 @@
 
     <header id="barra-superior" class="barra-superior">
       <div class="marca" aria-label="Draw Map">
+        <button
+          type="button"
+          id="btn-menu-comandos"
+          class="btn-fantasma btn-menu-comandos"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="menu-comandos"
+          title="Comandos e atalhos"
+          aria-label="Abrir menu de comandos e atalhos"
+        >
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M4 6h16"></path>
+            <path d="M4 12h16"></path>
+            <path d="M4 18h16"></path>
+          </svg>
+        </button>
         <svg
           class="icone icone--marca"
           viewBox="0 0 24 24"
@@ -35,6 +59,13 @@
           <path d="M8.5 18H11a3 3 0 0 0 3-3V9a3 3 0 0 1 1.5-2.6"></path>
         </svg>
         <span class="marca__texto">Draw Map</span>
+        <div
+          id="menu-comandos"
+          class="menu-comandos"
+          role="menu"
+          aria-label="Comandos e atalhos"
+          hidden
+        ></div>
       </div>
 
       <form id="form-busca" class="busca" role="search">
@@ -408,11 +439,18 @@
               </button>
             </div>
           </div>
-          <label class="campo-slider" for="input-fidelidade">
+          <label
+            class="campo-slider"
+            for="input-fidelidade"
+            title="Afeta novos cliques/traços: 1=Conforto (ciclovias no modo Ciclismo) · 2=Padrão · 3=Mais curto"
+          >
             <span data-i18n="route.comfort">Conforto</span>
             <input type="range" id="input-fidelidade" min="1" max="3" step="1" value="2" />
             <span data-i18n="route.match">Fidelidade</span>
           </label>
+          <p class="ajuda-mini" id="rotulo-fidelidade">
+            Novos trechos: Padrão (1=Conforto/ciclovias · 2=Padrão · 3=Mais curto)
+          </p>
         </div>
 
         <div class="painel-bloco" role="group" aria-label="Import route or image">
@@ -482,15 +520,18 @@
         <details class="painel-acordeao">
           <summary data-i18n="route.shortcuts">Atalhos</summary>
           <ul class="ajuda">
-            <li><b>Click:</b> snap to streets</li>
-            <li><b>Shift + click:</b> straight free line</li>
-            <li><b>Middle-click drag:</b> pan in any tool</li>
-            <li><b>Right-click line:</b> insert waypoint</li>
-            <li><b>1 / 2 / 3 / 4:</b> Points / Free / Pencil / Shape</li>
-            <li><b>P:</b> toggle Pause jump mode</li>
-            <li><b>Q / W / E:</b> toggle Image / Drawing / Route</li>
-            <li><b>Space:</b> pan in Pencil mode</li>
-            <li><b>Ctrl + Z / Y:</b> undo / redo</li>
+            <li><b>1 / 2 / 3 / 4:</b> Pontos / Livre / Lápis / Forma</li>
+            <li><b>P:</b> alternar salto de Pausa</li>
+            <li><b>Q / W / E:</b> Imagem / Desenho / Rota (<b>Shift+</b> isola)</li>
+            <li><b>A / Shift+A / 0:</b> tudo / centralizar / ocultar tudo</li>
+            <li><b>C / R / B:</b> Cobertura / Ruas / Barreiras</li>
+            <li><b>T:</b> métricas da rota · <b>,</b> Configurações</li>
+            <li><b>/ ou F:</b> Buscar · <b>Shift+L:</b> minha localização</li>
+            <li><b>Ctrl+Z / Ctrl+Y:</b> desfazer / refazer</li>
+            <li><b>Ctrl+Shift+U:</b> alternar km / mi</li>
+            <li><b>Shift+Clique:</b> reta livre · <b>Meio:</b> mover mapa</li>
+            <li><b>Dir. na linha:</b> inserir ponto · <b>Espaço:</b> mover no Lápis</li>
+            <li><b>Esc:</b> fechar menu / cancelar</li>
           </ul>
           <p class="meta-dev-linha">Routing calls: <span id="contador-api">0</span></p>
         </details>
@@ -764,6 +805,66 @@
                 <option value="wide" data-i18n="shapes.area_wide">Ampla (~2×)</option>
               </select>
             </label>
+            <div class="area-mask-bloco" role="group" aria-label="Drawing area mask">
+              <div class="settings-row__topo">
+                <span class="spots-area-label" data-i18n="area.title"
+                  >Área de desenho (máscara)</span
+                >
+                <span id="area-mask-info" class="area-mask-info"></span>
+              </div>
+              <div class="area-mask-acoes">
+                <button
+                  type="button"
+                  id="btn-area-fill"
+                  class="btn btn-contorno btn-mini"
+                  data-i18n="area.fill"
+                  title="Preencher área da cidade (recorta água automaticamente se Ruas estiver ativo)"
+                >
+                  Preencher
+                </button>
+                <button
+                  type="button"
+                  id="btn-area-erase"
+                  class="btn btn-contorno btn-mini"
+                  aria-pressed="false"
+                  data-i18n="area.erase"
+                  title="Apagar ruas, quadras ou água da área de encaixe"
+                >
+                  Borracha
+                </button>
+                <button
+                  type="button"
+                  id="btn-area-paint"
+                  class="btn btn-contorno btn-mini"
+                  aria-pressed="false"
+                  data-i18n="area.paint"
+                  title="Pintar de volta áreas permitidas"
+                >
+                  Pincel
+                </button>
+                <button
+                  type="button"
+                  id="btn-area-clear"
+                  class="btn btn-contorno btn-mini"
+                  data-i18n="area.clear"
+                  title="Remover máscara de área"
+                >
+                  Limpar
+                </button>
+              </div>
+              <label class="campo-slider area-mask-raio" for="input-area-radius">
+                <span>Raio</span>
+                <input
+                  type="range"
+                  id="input-area-radius"
+                  min="150"
+                  max="1200"
+                  step="50"
+                  value="350"
+                />
+                <span id="rotulo-area-radius">350 m</span>
+              </label>
+            </div>
           </div>
         </details>
 
@@ -2082,6 +2183,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=26"></script>
+    <script type="module" src="js/main.js?v=27"></script>
   </body>
 </html>

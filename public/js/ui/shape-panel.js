@@ -511,7 +511,8 @@ export function renderizarListaSpots(spots, aoSelecionar, ativoLabel = '') {
       spot.label !== 'Where it was' && Number.isFinite(spot.deltaF1)
         ? ` · vs original: ${spot.deltaF1 >= 0 ? '+' : ''}${spot.deltaF1}% F1, ${spot.deltaKm >= 0 ? '+' : ''}${spot.deltaKm.toFixed(1)} km`
         : '';
-    btn.title = `${spot.label}: ${spot.matchPct}% F1 · ${spot.overlapPct}% overlap · ${formatarKm(spot.distanciaKm)} km${corTxt}${vsTxt}`;
+    const offRoadTxt = spot.offRoadM > 70 ? ` · ${spot.offRoadM} m off-road` : '';
+    btn.title = `${spot.label}: ${spot.matchPct}% F1 · ${spot.overlapPct}% overlap · ${formatarKm(spot.distanciaKm)} km${corTxt}${vsTxt}${offRoadTxt}`;
 
     if (spotsEmNumeros) {
       const nome = document.createElement('strong');

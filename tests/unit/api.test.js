@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buscarRota,
+  definirPerfilRotaApi,
   getTotalRequisicoes,
   limparCacheRotas,
+  obterPerfilRotaApi,
   obterSnap,
   rotearPontos,
 } from '../../public/js/services/api.js';
@@ -200,5 +202,16 @@ describe('services/api', () => {
       [-32.04, -52.11, 6],
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('definirPerfilRotaApi preserva trekking (Conforto), fastbike, hiking-beta e shortest', () => {
+    definirPerfilRotaApi('trekking');
+    expect(obterPerfilRotaApi()).toBe('trekking');
+    definirPerfilRotaApi('shortest');
+    expect(obterPerfilRotaApi()).toBe('shortest');
+    definirPerfilRotaApi('bike');
+    expect(obterPerfilRotaApi()).toBe('fastbike');
+    definirPerfilRotaApi('foot');
+    expect(obterPerfilRotaApi()).toBe('hiking-beta');
   });
 });

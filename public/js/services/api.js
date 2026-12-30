@@ -12,6 +12,7 @@ let perfilAtivo = 'hiking-beta';
  */
 export function definirPerfilRotaApi(perfil) {
   if (perfil === 'bike' || perfil === 'fastbike') perfilAtivo = 'fastbike';
+  else if (perfil === 'trekking') perfilAtivo = 'trekking';
   else if (perfil === 'shortest') perfilAtivo = 'shortest';
   else perfilAtivo = 'hiking-beta';
 }

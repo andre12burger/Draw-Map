@@ -29,6 +29,7 @@ import {
   aplicarTextoComoForma,
   atualizarAlvo,
   calcularBboxBusca,
+  calcularMaxSnapDistM,
   calcularWaypointsDaForma,
   definirMixLivre,
   definirModoMisto,
@@ -398,5 +399,46 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
       tipoSalto: 'livre',
     });
     expect(res.corridor).toEqual({ same: 1, widened: 1, skipped: 1 });
+  });
+
+  it('maxSaltosRatio limita arestas convertidas para retas livres (20% não vira 8/9)', () => {
+    const wps = Array.from({ length: 10 }, (_, i) => [-32.04, -52.12 + i * 0.002]);
+    const rota = [];
+    for (let i = 0; i < wps.length - 1; i += 1) {
+      rota.push([wps[i][0], wps[i][1], 0]);
+      // Todas as 9 arestas têm desvio grande (ex.: contornando água)
+      rota.push([wps[i][0] + 0.0012 + i * 0.0001, (wps[i][1] + wps[i + 1][1]) / 2, 0]);
+    }
+    rota.push([wps[wps.length - 1][0], wps[wps.length - 1][1], 0]);
+
+    const r20 = extrairSegmentosMistos(wps, rota, {
+      minAirM: 40,
+      minRatio: 1.2,
+      maxStrayM: 35,
+      maxSaltosRatio: 0.2,
+      tipoSalto: 'livre',
+    });
+    expect(r20.totalSaltos).toBe(2); // ~20% de 9 arestas, não 9!
+
+    const r100 = extrairSegmentosMistos(wps, rota, {
+      minAirM: 40,
+      minRatio: 1.2,
+      maxStrayM: 35,
+      maxSaltosRatio: 1,
+      tipoSalto: 'livre',
+    });
+    expect(r100.totalSaltos).toBe(9);
+  });
+
+  it('calcularMaxSnapDistM detecta vértice distante da malha (ex.: água)', () => {
+    const molde = [
+      [-32.04, -52.12],
+      [-32.035, -52.12], // ~556 m afastado da rota
+    ];
+    const rota = [
+      [-32.04, -52.12],
+      [-32.04, -52.118],
+    ];
+    expect(calcularMaxSnapDistM(molde, rota)).toBeGreaterThan(500);
   });
 });

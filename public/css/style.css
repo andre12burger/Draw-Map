@@ -266,12 +266,13 @@ input {
 }
 
 .marca {
+  position: relative;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   height: 40px;
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-3) 0 var(--space-2);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
@@ -280,6 +281,117 @@ input {
   font-weight: 600;
   letter-spacing: -0.02em;
   white-space: nowrap;
+}
+
+.btn-menu-comandos {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.menu-comandos {
+  position: absolute;
+  top: 48px;
+  left: 0;
+  width: min(290px, calc(100vw - 24px));
+  max-height: calc(100vh - 148px);
+  overflow-y: auto;
+  padding: 8px 6px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-popover);
+}
+
+.menu-cmd__titulo {
+  padding: 6px 10px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.menu-cmd__sep {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 5px 8px;
+}
+
+.menu-cmd__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-cmd__item:hover:not(:disabled) {
+  background: var(--surface-active);
+}
+
+.menu-cmd__item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.menu-cmd__chk-slot {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fit);
+}
+
+.menu-cmd__check {
+  width: 13px;
+  height: 13px;
+}
+
+.menu-cmd__rotulo {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.menu-cmd__kbd {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.menu-cmd__nota {
+  margin: 6px 10px 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  white-space: normal;
+}
+
+.ajuda-mini {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--ink-muted);
 }
 
 /* Search Pill */
@@ -2018,6 +2130,51 @@ input {
 
 .spots-search-bbox {
   pointer-events: none;
+}
+
+.spots-mask-rect {
+  pointer-events: none;
+}
+
+.area-mask-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.spots-area-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.area-mask-info {
+  font-size: 10px;
+  color: var(--fit);
+  font-variant-numeric: tabular-nums;
+}
+
+.area-mask-acoes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.area-mask-acoes .btn {
+  padding: 4px 2px;
+  font-size: 10.5px;
+}
+
+.area-mask-acoes .btn.ativo {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+.area-mask-raio {
+  font-size: 10.5px;
 }
 
 .secao-spots {

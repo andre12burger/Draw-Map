@@ -26,6 +26,14 @@ import {
 } from '../core/geo.js';
 import { getCampo } from '../core/state.js';
 import { calcularFidelidadeMolde, calcularMetricasRota } from '../core/metrics.js';
+import {
+  amostrarCentrosMascara,
+  aplicarPincelMascara,
+  coberturaNaMascara,
+  contarCelulasAtivas,
+  criarMascaraArea,
+  retangulosFundidosMascara,
+} from './search-area.js';
 import { buscarRotaLote, rotearPontos } from '../services/api.js';
 import { mostrarToast } from '../ui/toast.js';
 import {
@@ -76,6 +84,12 @@ let alvoKm = 2;
 let rota = null;
 let camadaRota = null;
 let camadaBboxBusca = null;
+let camadaMascaraArea = null;
+let mascaraArea = null;
+let modoPincelArea = 'off';
+let pintandoMascara = false;
+let raioPincelAreaM = 350;
+let listenersPincelLigados = false;
 let versao = 0;
 let controlador = null;
 let temporizador = null;
@@ -139,16 +153,54 @@ export function calcularBboxBusca(centro, tamanhoM, modo = 'tight', mapaBounds =
 }
 
 /**
- * Restringe um ponto `{lat, lng}` para dentro de um `bbox`.
+ * Restringe um ponto `{lat, lng}` para dentro de um `bbox`, aplicando margem
+ * opcional (meio-tamanho da forma) para manter pontas externas dentro da área.
  * @param {{lat:number, lng:number}} centro
  * @param {{minLat:number, maxLat:number, minLng:number, maxLng:number}|null} bbox
+ * @param {number} [margemM=0]
  */
-export function restringirCentroAoBbox(centro, bbox) {
+export function restringirCentroAoBbox(centro, bbox, margemM = 0) {
   if (!bbox) return centro;
+  const latRef = (bbox.minLat + bbox.maxLat) * 0.5;
+  const cosLat = Math.max(0.1, Math.cos((latRef * Math.PI) / 180));
+  const mLat = margemM > 0 ? margemM / METROS_POR_GRAU : 0;
+  const mLng = margemM > 0 ? margemM / (METROS_POR_GRAU * cosLat) : 0;
+  const minLat = Math.min(latRef, bbox.minLat + mLat);
+  const maxLat = Math.max(latRef, bbox.maxLat - mLat);
+  const lngMid = (bbox.minLng + bbox.maxLng) * 0.5;
+  const minLng = Math.min(lngMid, bbox.minLng + mLng);
+  const maxLng = Math.max(lngMid, bbox.maxLng - mLng);
   return {
-    lat: limitar(Number(centro.lat), bbox.minLat, bbox.maxLat),
-    lng: limitar(Number(centro.lng), bbox.minLng, bbox.maxLng),
+    lat: limitar(Number(centro.lat), minLat, maxLat),
+    lng: limitar(Number(centro.lng), minLng, maxLng),
   };
+}
+
+/**
+ * Mede o pior afastamento (m) entre cada vértice do molde e a rota real pelas
+ * ruas — detecta pontas que caíram em água/lagoa ou fora da malha viária.
+ * @param {Array<[number, number]>} molde
+ * @param {Array<[number, number]>} rotaPts
+ */
+export function calcularMaxSnapDistM(molde, rotaPts) {
+  if (
+    !Array.isArray(molde) ||
+    molde.length === 0 ||
+    !Array.isArray(rotaPts) ||
+    rotaPts.length === 0
+  ) {
+    return 0;
+  }
+  let pior = 0;
+  for (const pm of molde) {
+    let menor = Infinity;
+    for (const pr of rotaPts) {
+      const d = haversine(pm, pr);
+      if (d < menor) menor = d;
+    }
+    if (menor > pior) pior = menor;
+  }
+  return Math.round(pior);
 }
 
 function limparBboxBusca() {
@@ -186,14 +238,177 @@ function desenharBboxBusca(bbox) {
   }
 }
 
+function limparMascaraVisual() {
+  if (!camadaMascaraArea) return;
+  try {
+    getMap().removeLayer(camadaMascaraArea);
+  } catch {
+    // Em testes sem mapa ativo, ignora.
+  }
+  camadaMascaraArea = null;
+}
+
+function desenharMascaraArea() {
+  limparMascaraVisual();
+  if (!mascaraArea || typeof globalThis.L?.layerGroup !== 'function') return;
+  const rects = retangulosFundidosMascara(mascaraArea);
+  if (rects.length === 0) return;
+  try {
+    const grupo = L.layerGroup();
+    for (const bounds of rects) {
+      L.rectangle(bounds, {
+        color: '#0f766e',
+        weight: 0,
+        fillColor: '#0f766e',
+        fillOpacity: 0.16,
+        interactive: false,
+        className: 'spots-mask-rect',
+      }).addTo(grupo);
+    }
+    camadaMascaraArea = grupo.addTo(getMap());
+  } catch {
+    camadaMascaraArea = null;
+  }
+}
+
+function atualizarUiMascaraArea() {
+  const info = document.getElementById('area-mask-info');
+  if (info) {
+    if (!mascaraArea) {
+      info.textContent = '';
+    } else {
+      const ativas = contarCelulasAtivas(mascaraArea);
+      const total = mascaraArea.cols * mascaraArea.rows;
+      const pct = total > 0 ? Math.round((ativas / total) * 100) : 0;
+      const tag = mascaraArea.recortadaPorRuas ? ' · só ruas' : '';
+      info.textContent = `${pct}% ativa${tag}`;
+    }
+  }
+  const btnErase = document.getElementById('btn-area-erase');
+  const btnPaint = document.getElementById('btn-area-paint');
+  if (btnErase) {
+    btnErase.classList.toggle('ativo', modoPincelArea === 'erase');
+    btnErase.setAttribute('aria-pressed', String(modoPincelArea === 'erase'));
+  }
+  if (btnPaint) {
+    btnPaint.classList.toggle('ativo', modoPincelArea === 'paint');
+    btnPaint.setAttribute('aria-pressed', String(modoPincelArea === 'paint'));
+  }
+}
+
+function onMaskMouseDown(evento) {
+  if (modoPincelArea === 'off' || !mascaraArea) return;
+  if (evento.originalEvent && evento.originalEvent.button !== 0) return;
+  pintandoMascara = true;
+  if (
+    aplicarPincelMascara(mascaraArea, evento.latlng, raioPincelAreaM, modoPincelArea === 'paint') >
+    0
+  ) {
+    desenharMascaraArea();
+    atualizarUiMascaraArea();
+  }
+}
+
+function onMaskMouseMove(evento) {
+  if (!pintandoMascara || modoPincelArea === 'off' || !mascaraArea) return;
+  if (
+    aplicarPincelMascara(mascaraArea, evento.latlng, raioPincelAreaM, modoPincelArea === 'paint') >
+    0
+  ) {
+    desenharMascaraArea();
+    atualizarUiMascaraArea();
+  }
+}
+
+function onMaskMouseUp() {
+  pintandoMascara = false;
+}
+
+function garantirListenersPincel() {
+  if (listenersPincelLigados) return;
+  try {
+    const mapa = getMap();
+    if (!mapa?.on) return;
+    mapa.on('mousedown', onMaskMouseDown);
+    mapa.on('mousemove', onMaskMouseMove);
+    mapa.on('mouseup', onMaskMouseUp);
+    listenersPincelLigados = true;
+  } catch {
+    // Em testes sem mapa ativo, ignora.
+  }
+}
+
+export function obterMascaraArea() {
+  return mascaraArea;
+}
+
+export function definirModoPincelArea(modo) {
+  const proximo = modo === 'erase' || modo === 'paint' ? modo : 'off';
+  if (proximo !== 'off' && !mascaraArea) {
+    preencherAreaBusca();
+  }
+  modoPincelArea = proximo;
+  pintandoMascara = false;
+  try {
+    const mapa = getMap();
+    if (mapa?.dragging) {
+      if (modoPincelArea === 'off') mapa.dragging.enable();
+      else mapa.dragging.disable();
+    }
+    mapa?.getContainer?.()?.classList?.toggle('cursor-lapis', modoPincelArea !== 'off');
+  } catch {
+    // Ignora em ambiente headless sem mapa.
+  }
+  if (modoPincelArea !== 'off') garantirListenersPincel();
+  atualizarUiMascaraArea();
+}
+
+export function preencherAreaBusca() {
+  const mapa = getMap();
+  const bounds = mapa?.getBounds?.();
+  const centro =
+    formaId && getForma(formaId)?.center ? getForma(formaId).center : mapa?.getCenter?.();
+  if (!centro) return null;
+  const tamanho = formaId && getForma(formaId)?.size ? getForma(formaId).size : 1500;
+  const bbox = bounds
+    ? calcularBboxBusca(centro, tamanho, 'viewport', bounds)
+    : calcularBboxBusca(centro, tamanho, 'wide');
+  const ruas = obterRuasLocais();
+  mascaraArea = criarMascaraArea(bbox, { cols: 24, rows: 16, ruas });
+  limparBboxBusca();
+  desenharMascaraArea();
+  atualizarUiMascaraArea();
+  garantirListenersPincel();
+  mostrarToast(
+    mascaraArea.recortadaPorRuas
+      ? 'Área preenchida apenas sobre ruas carregadas. Use a Borracha para excluir quadras.'
+      : 'Área preenchida. Use a Borracha para apagar água/bairros (ative "Ruas" p/ recorte automático).',
+    { tipo: 'info', duracao: 3200 },
+  );
+  return mascaraArea;
+}
+
+export function limparAreaBusca() {
+  mascaraArea = null;
+  limparMascaraVisual();
+  definirModoPincelArea('off');
+  atualizarUiMascaraArea();
+}
+
 function paramsPorPct(pct) {
   const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
-  if (clamped >= 100) return { minAirM: 0, minRatio: 1.0, maxStrayM: 0 };
+  if (clamped <= 0) {
+    return { minAirM: 40, minRatio: Infinity, maxStrayM: Infinity, maxSaltosRatio: 0 };
+  }
+  if (clamped >= 100) {
+    return { minAirM: 0, minRatio: 1.0, maxStrayM: 0, maxSaltosRatio: 1 };
+  }
   const f = clamped / 100;
   return {
     minAirM: clamped >= 95 ? 0 : 40,
     minRatio: Math.round((2.4 - f * 1.38) * 100) / 100,
     maxStrayM: Math.round(120 - f * 115),
+    maxSaltosRatio: f,
   };
 }
 
@@ -210,11 +425,14 @@ export function obterGeometriaForma() {
 function opcoesMisto() {
   const chkPause = document.getElementById('chk-mixed-as-pause');
   const tipoSalto = chkPause ? (chkPause.checked ? 'pausa' : 'livre') : tipoSaltoMisto;
+  const maxSaltosRatio =
+    !modoMistoAtivo || mixLivrePct <= 0 ? 0 : mixLivrePct >= 100 ? 1 : mixLivrePct / 100;
   return {
     minAirM: mixLivrePct >= 95 ? 0 : 40,
     minRatio: ratioMisto,
     maxStrayM: strayMistoM,
     tipoSalto,
+    maxSaltosRatio,
   };
 }
 
@@ -440,6 +658,7 @@ export function extrairSegmentosMistos(waypoints, rotaPts, opcoes = {}) {
   let distanciaAtivaM = 0;
   let totalSaltos = 0;
   const corridor = { same: 0, widened: 0, skipped: 0 };
+  const arestas = [];
 
   for (let k = 0; k < indices.length - 1; k += 1) {
     const ini = indices[k];
@@ -456,8 +675,38 @@ export function extrairSegmentosMistos(waypoints, rotaPts, opcoes = {}) {
         if (s > maiorStray) maiorStray = s;
       }
     }
-    const usarSalto = dAir >= minAirM && (dStreet / dAir >= minRatio || maiorStray >= maxStrayM);
-    if (usarSalto) {
+    const razao = dAir > 0 ? dStreet / dAir : 1;
+    const elegivel = dAir >= minAirM && (razao >= minRatio || maiorStray >= maxStrayM);
+    const severidade = Math.max(0, razao - 1) + maiorStray / Math.max(40, dAir);
+    arestas.push({ ini, fim, a, b, dAir, dStreet, maiorStray, razao, elegivel, severidade });
+  }
+
+  // Quando `maxSaltosRatio` é informado (slider Equilíbrio), limita a quantidade
+  // real de arestas convertidas para retas livres — evita que 20% vire 8/9!
+  const saltosSet = new Set();
+  if (Number.isFinite(Number(opcoes.maxSaltosRatio))) {
+    const ratioCap = Math.max(0, Math.min(1, Number(opcoes.maxSaltosRatio)));
+    const cap =
+      ratioCap <= 0
+        ? 0
+        : ratioCap >= 1
+          ? arestas.length
+          : Math.max(1, Math.round(ratioCap * arestas.length));
+    const ranqueadas = arestas
+      .map((ar, idx) => ({ idx, elegivel: ar.elegivel, severidade: ar.severidade }))
+      .filter((item) => item.elegivel)
+      .sort((x, y) => y.severidade - x.severidade)
+      .slice(0, cap);
+    for (const item of ranqueadas) saltosSet.add(item.idx);
+  } else {
+    arestas.forEach((ar, idx) => {
+      if (ar.elegivel) saltosSet.add(idx);
+    });
+  }
+
+  for (let k = 0; k < arestas.length; k += 1) {
+    const { ini, fim, a, b, dAir, dStreet, maiorStray, razao } = arestas[k];
+    if (saltosSet.has(k)) {
       pontosSaida.push(b);
       modosSaida.push(tipoSalto);
       trechos.push({ modo: tipoSalto, pts: [a, b] });
@@ -468,8 +717,7 @@ export function extrairSegmentosMistos(waypoints, rotaPts, opcoes = {}) {
       distanciaAtivaM += dStreet;
       const alargado =
         dAir >= minAirM &&
-        (dStreet / dAir >= Math.max(1.12, minRatio * 0.82) ||
-          maiorStray >= Math.max(20, maxStrayM * 0.7));
+        (razao >= Math.max(1.12, minRatio * 0.82) || maiorStray >= Math.max(20, maxStrayM * 0.7));
       if (alargado) corridor.widened += 1;
       else corridor.same += 1;
       const ptsTrecho = [];
@@ -956,6 +1204,8 @@ export function fecharEstudioForma() {
   cancelarCalculo();
   limparCamadaRota();
   limparBboxBusca();
+  definirModoPincelArea('off');
+  limparMascaraVisual();
   if (formaId) removerForma(formaId);
 
   formaId = null;
@@ -1087,72 +1337,98 @@ export async function procurarMelhorEncaixe() {
   const areaModo = document.getElementById('select-spot-area')?.value || 'tight';
   const mapaBounds =
     areaModo === 'viewport' && typeof getMap === 'function' ? getMap()?.getBounds?.() : null;
-  const bboxBusca = calcularBboxBusca(base.center, base.size, areaModo, mapaBounds);
-  desenharBboxBusca(bboxBusca);
+  const bboxBusca = mascaraArea
+    ? mascaraArea.bbox
+    : calcularBboxBusca(base.center, base.size, areaModo, mapaBounds);
+  if (mascaraArea) {
+    limparBboxBusca();
+    desenharMascaraArea();
+  } else {
+    desenharBboxBusca(bboxBusca);
+  }
 
   const perimetroBase = Math.max(100, perimetroDaForma(base));
   const escalaParaKm = (km) =>
     limitar(base.size * ((km * 1000) / perimetroBase), SHAPE_MIN_SIZE_M, TAMANHO_MAX_M);
   const midKm = (minKm + maxKm) / 2;
 
-  const offsets = [
-    {
-      label: 'Where it was',
-      size: base.size,
-      rotation: base.rotation,
-      scaleX: base.scaleX ?? 1,
-      center: base.center,
-    },
-    {
-      label: 'Spot 1',
-      size: escalaParaKm(minKm),
-      rotation: anguloMalha ?? base.rotation,
-      scaleX: 1,
-      center: base.center,
-    },
-    {
-      label: 'Spot 2',
-      size: escalaParaKm(midKm),
-      rotation: anguloMalha ?? base.rotation,
-      scaleX: 1,
-      center: base.center,
-    },
-    {
-      label: 'Spot 3',
-      size: escalaParaKm(maxKm),
-      rotation: anguloMalha ?? base.rotation,
-      scaleX: 1,
-      center: base.center,
-    },
-    {
-      label: 'Spot 4',
-      size: base.size,
-      rotation: (anguloMalha ?? base.rotation) + rotMax,
-      scaleX: 1 + stretchMax,
-      center: deslocarCentro(base.center, base.size * 0.14, 45),
-    },
-    {
-      label: 'Spot 5',
-      size: base.size,
-      rotation: (anguloMalha ?? base.rotation) - rotMax,
-      scaleX: Math.max(0.7, 1 - stretchMax),
-      center: deslocarCentro(base.center, base.size * 0.14, 225),
-    },
-    {
-      label: 'Spot 6',
-      size: escalaParaKm(midKm),
-      rotation: (anguloMalha ?? base.rotation) + Math.round(rotMax * 0.5),
-      scaleX: 1,
-      center: deslocarCentro(base.center, base.size * 0.18, 135),
-    },
-    {
-      label: 'Spot 7',
-      size: escalaParaKm(midKm),
-      rotation: (anguloMalha ?? base.rotation) - Math.round(rotMax * 0.5),
-      scaleX: 1,
-      center: deslocarCentro(base.center, base.size * 0.18, 315),
-    },
-  ];
+  const centrosMascara = mascaraArea ? amostrarCentrosMascara(mascaraArea, 8) : [];
+  const offsets =
+    centrosMascara.length > 0
+      ? [
+          {
+            label: 'Where it was',
+            size: base.size,
+            rotation: base.rotation,
+            scaleX: base.scaleX ?? 1,
+            center: base.center,
+          },
+          ...centrosMascara.map((c, idx) => ({
+            label: `Spot ${idx + 1}`,
+            size: idx % 2 === 0 ? escalaParaKm(midKm) : base.size,
+            rotation: anguloMalha ?? base.rotation,
+            scaleX: 1,
+            center: c,
+          })),
+        ]
+      : [
+          {
+            label: 'Where it was',
+            size: base.size,
+            rotation: base.rotation,
+            scaleX: base.scaleX ?? 1,
+            center: base.center,
+          },
+          {
+            label: 'Spot 1',
+            size: escalaParaKm(minKm),
+            rotation: anguloMalha ?? base.rotation,
+            scaleX: 1,
+            center: base.center,
+          },
+          {
+            label: 'Spot 2',
+            size: escalaParaKm(midKm),
+            rotation: anguloMalha ?? base.rotation,
+            scaleX: 1,
+            center: base.center,
+          },
+          {
+            label: 'Spot 3',
+            size: escalaParaKm(maxKm),
+            rotation: anguloMalha ?? base.rotation,
+            scaleX: 1,
+            center: base.center,
+          },
+          {
+            label: 'Spot 4',
+            size: base.size,
+            rotation: (anguloMalha ?? base.rotation) + rotMax,
+            scaleX: 1 + stretchMax,
+            center: deslocarCentro(base.center, base.size * 0.14, 45),
+          },
+          {
+            label: 'Spot 5',
+            size: base.size,
+            rotation: (anguloMalha ?? base.rotation) - rotMax,
+            scaleX: Math.max(0.7, 1 - stretchMax),
+            center: deslocarCentro(base.center, base.size * 0.14, 225),
+          },
+          {
+            label: 'Spot 6',
+            size: escalaParaKm(midKm),
+            rotation: (anguloMalha ?? base.rotation) + Math.round(rotMax * 0.5),
+            scaleX: 1,
+            center: deslocarCentro(base.center, base.size * 0.18, 135),
+          },
+          {
+            label: 'Spot 7',
+            size: escalaParaKm(midKm),
+            rotation: (anguloMalha ?? base.rotation) - Math.round(rotMax * 0.5),
+            scaleX: 1,
+            center: deslocarCentro(base.center, base.size * 0.18, 315),
+          },
+        ];
 
   // Se houver grafo local, expandimos para 10 candidatos (0 chamadas HTTP).
   if (local) {
@@ -1179,7 +1455,8 @@ export async function procurarMelhorEncaixe() {
   try {
     const avaliarCandidato = async (cand) => {
       if (meu !== versao) return null;
-      const centroLimitado = restringirCentroAoBbox(cand.center, bboxBusca);
+      const margemFormaM = cand.label === 'Where it was' ? 0 : cand.size * 0.45;
+      const centroLimitado = restringirCentroAoBbox(cand.center, bboxBusca, margemFormaM);
       atualizarForma(formaId, {
         rotation: cand.rotation,
         center: centroLimitado,
@@ -1231,9 +1508,18 @@ export async function procurarMelhorEncaixe() {
         corridor = misto.corridor;
       }
 
-      // Score simétrico honesto: F1 match - desvio médio - overlap real - distância fora do alvo.
+      // Penaliza pontas que caíram em água/fora da malha viária ou fora da máscara ativa.
+      const offRoadM = calcularMaxSnapDistM(molde, res);
+      const snapPenalty = offRoadM > 70 ? (offRoadM - 70) * 0.25 : 0;
+      const maskCov = mascaraArea ? coberturaNaMascara(mascaraArea, molde) : 1;
+      const maskPenalty = mascaraArea ? (1 - maskCov) * 85 : 0;
       const score =
-        matchPct - desvio * 0.15 - overlapPct * 0.35 - Math.abs(distanciaKm - alvoKm) * 5;
+        matchPct -
+        desvio * 0.15 -
+        overlapPct * 0.35 -
+        Math.abs(distanciaKm - alvoKm) * 5 -
+        snapPenalty -
+        maskPenalty;
       return {
         label: cand.label,
         score,
@@ -1255,6 +1541,8 @@ export async function procurarMelhorEncaixe() {
         overlapBasePct,
         pausas,
         corridor,
+        offRoadM,
+        maskCovPct: Math.round(maskCov * 100),
         tipoSalto: ops.tipoSalto,
       };
     };
@@ -1317,7 +1605,8 @@ export async function procurarMelhorEncaixe() {
       spot.label !== 'Where it was' && Number.isFinite(spot.deltaF1)
         ? ` (${spot.deltaF1 >= 0 ? '+' : ''}${spot.deltaF1}% F1 vs original)`
         : '';
-    mensagem = `Better fit found — ${spot.label}: ${spot.matchPct}% F1 · ${spot.overlapPct}% overlap · ${dShow.toFixed(1)} km${vsTxt}`;
+    const offRoadTxt = spot.offRoadM > 70 ? ` · ${spot.offRoadM} m off-road` : '';
+    mensagem = `Better fit found — ${spot.label}: ${spot.matchPct}% F1 · ${spot.overlapPct}% overlap · ${dShow.toFixed(1)} km${vsTxt}${offRoadTxt}`;
     desenharRota();
     publicar();
   };
@@ -1532,4 +1821,18 @@ export function inicializarEstudioForma({ aoSairDoModo: aoSair } = {}) {
   });
 
   definirAlvoKm(obterAlvoKm());
+
+  document.getElementById('btn-area-fill')?.addEventListener('click', () => preencherAreaBusca());
+  document.getElementById('btn-area-erase')?.addEventListener('click', () => {
+    definirModoPincelArea(modoPincelArea === 'erase' ? 'off' : 'erase');
+  });
+  document.getElementById('btn-area-paint')?.addEventListener('click', () => {
+    definirModoPincelArea(modoPincelArea === 'paint' ? 'off' : 'paint');
+  });
+  document.getElementById('btn-area-clear')?.addEventListener('click', () => limparAreaBusca());
+  document.getElementById('input-area-radius')?.addEventListener('input', (evento) => {
+    raioPincelAreaM = Math.max(150, Math.min(1200, Number(evento.target.value) || 350));
+    const lbl = document.getElementById('rotulo-area-radius');
+    if (lbl) lbl.textContent = `${raioPincelAreaM} m`;
+  });
 }
