@@ -1,14 +1,21 @@
 /**
  * @file map/search-area.js
- * @description Máscara espacial de área de desenho/busca para o motor `Spots`:
- * grade booleana leve (`cols × rows`) renderizada com faixas horizontais
- * fundidas (run-length) em SVG — permite preencher a cidade (recortando
- * automaticamente água/vazios quando há ruas locais carregadas) e apagar ou
- * repintar bairros, quadras ou ruas com pincel/borracha em 60 fps.
+ * @description Máscara espacial raster de alta resolução para a área de desenho
+ * do motor `Spots`:
+ * - Preenchimento inteligente: (1) segmentos de ruas locais (quando carregados),
+ *   (2) detecção terra/água sobre tiles OSM já renderizados na tela (zero CORS
+ *   extra e zero chamadas de API) com flood-fill conectado a partir do centro
+ *   da forma/mapa para isolar a península/cidade da água e de ilhas vizinhas, ou
+ *   (3) fallback para a vista atual.
+ * - Pincel e Borracha suaves estilo Paint (cápsulas redondas contínuas em
+ *   buffer `Uint8Array`, renderizadas em `<canvas>` único com borda de contorno).
  */
 
 const METROS_POR_GRAU = 111_320;
 const MAX_SPAN_DEG = 0.5;
+const LARGURA_PADRAO = 512;
+const ALTURA_MIN = 160;
+const ALTURA_MAX = 384;
 
 function limitar(v, min, max) {
   return Math.min(max, Math.max(min, v));
@@ -18,17 +25,7 @@ function pontoNoBbox(lat, lng, bbox) {
   return lat >= bbox.minLat && lat <= bbox.maxLat && lng >= bbox.minLng && lng <= bbox.maxLng;
 }
 
-/**
- * Cria uma máscara de células para um bbox. Se `ruas` contiver geometrias
- * locais (`{coords: [[lat,lng], ...]}`), ativa automaticamente apenas células
- * alcançáveis pelas ruas (com margem opcional de 1 célula).
- * @param {{minLat:number, maxLat:number, minLng:number, maxLng:number}} bbox
- * @param {{cols?:number, rows?:number, ruas?:Array, margemCelulas?:number}} [opcoes]
- */
-export function criarMascaraArea(
-  bbox,
-  { cols = 24, rows = 16, ruas = null, margemCelulas = 0 } = {},
-) {
+function normalizarBbox(bbox) {
   const latCentro = (bbox.minLat + bbox.maxLat) / 2;
   const halfCap = MAX_SPAN_DEG / 2;
   const norm = {
@@ -37,73 +34,453 @@ export function criarMascaraArea(
     minLng: bbox.minLng,
     maxLng: bbox.maxLng,
   };
-  const dLat = Math.max(1e-5, norm.maxLat - norm.minLat);
   const dLng = Math.max(1e-5, norm.maxLng - norm.minLng);
   if (dLng > MAX_SPAN_DEG) {
     const lngC = (norm.minLng + norm.maxLng) / 2;
     norm.minLng = lngC - halfCap;
     norm.maxLng = lngC + halfCap;
   }
+  return norm;
+}
 
-  const c = Math.max(4, Math.min(48, Math.round(cols)));
-  const r = Math.max(4, Math.min(36, Math.round(rows)));
-  const total = c * r;
-  const ativas = new Uint8Array(total);
-  const temRuas = Array.isArray(ruas) && ruas.length > 0;
-
-  if (!temRuas) {
-    ativas.fill(1);
-  } else {
-    const sLat = (norm.maxLat - norm.minLat) / r;
-    const sLng = (norm.maxLng - norm.minLng) / c;
-    const bruto = new Uint8Array(total);
-    let marcouAlguma = false;
-    for (const item of ruas) {
-      const coords = Array.isArray(item?.coords) ? item.coords : item;
-      if (!Array.isArray(coords)) continue;
-      for (const pt of coords) {
-        const lat = Number(pt?.[0]);
-        const lng = Number(pt?.[1]);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-        if (!pontoNoBbox(lat, lng, norm)) continue;
-        const row = limitar(Math.floor((lat - norm.minLat) / sLat), 0, r - 1);
-        const col = limitar(Math.floor((lng - norm.minLng) / sLng), 0, c - 1);
-        bruto[row * c + col] = 1;
-        marcouAlguma = true;
-      }
-    }
-    if (!marcouAlguma) {
-      ativas.fill(1);
-    } else if (margemCelulas > 0) {
-      for (let row = 0; row < r; row += 1) {
-        for (let col = 0; col < c; col += 1) {
-          if (!bruto[row * c + col]) continue;
-          for (let dr = -margemCelulas; dr <= margemCelulas; dr += 1) {
-            for (let dc = -margemCelulas; dc <= margemCelulas; dc += 1) {
-              const nr = row + dr;
-              const nc = col + dc;
-              if (nr >= 0 && nr < r && nc >= 0 && nc < c) ativas[nr * c + nc] = 1;
-            }
-          }
-        }
-      }
-    } else {
-      ativas.set(bruto);
-    }
-  }
-
+function dimensoesPadrao(norm) {
+  const latC = (norm.minLat + norm.maxLat) * 0.5;
+  const cosLat = Math.max(0.15, Math.cos((latC * Math.PI) / 180));
+  const dLat = Math.max(1e-5, norm.maxLat - norm.minLat);
+  const dLng = Math.max(1e-5, norm.maxLng - norm.minLng);
+  const aspect = dLat / (dLng * cosLat);
   return {
-    bbox: norm,
-    cols: c,
-    rows: r,
-    ativas,
-    recortadaPorRuas: temRuas,
-    padraoKm: dLat,
+    cols: LARGURA_PADRAO,
+    rows: limitar(Math.round(LARGURA_PADRAO * aspect), ALTURA_MIN, ALTURA_MAX),
   };
 }
 
 /**
- * Conta células ativas na máscara.
+ * Classifica um pixel RGB de tile padrão OpenStreetMap Carto como água
+ * (oceanos, lagoas, rios, canais, linhas tracejadas de balsa e rótulos azuis).
+ * @param {number} r
+ * @param {number} g
+ * @param {number} b
+ * @returns {boolean}
+ */
+export function ehCorAguaOsm(r, g, b) {
+  // Água padrão OSM Carto (#aad3df) e variações de rios/lagos/costa
+  if (b >= 180 && b - r >= 22 && b >= g - 4) return true;
+  // Canais profundos, rótulos hidrográficos e linhas tracejadas de balsa
+  if (b >= 140 && b - r >= 28 && b > g) return true;
+  return false;
+}
+
+function geoParaGrid(lat, lng, bbox, cols, rows) {
+  const x = ((lng - bbox.minLng) / Math.max(1e-9, bbox.maxLng - bbox.minLng)) * cols;
+  const y = ((lat - bbox.minLat) / Math.max(1e-9, bbox.maxLat - bbox.minLat)) * rows;
+  return { x, y };
+}
+
+/**
+ * Mantém apenas a componente conexa de terra que contém `semente` (ou o pixel
+ * ativo mais próximo dela), removendo ilhas/margens opostas separadas por água.
+ */
+export function inundarComponenteConectado(mascara, semente) {
+  if (!mascara?.ativas || !semente) return 0;
+  const { bbox, cols, rows, ativas } = mascara;
+  const pt = geoParaGrid(Number(semente.lat), Number(semente.lng), bbox, cols, rows);
+  let sx = limitar(Math.floor(pt.x), 0, cols - 1);
+  let sy = limitar(Math.floor(pt.y), 0, rows - 1);
+
+  if (ativas[sy * cols + sx] !== 1) {
+    // Se a semente cair na água, procura o ponto de terra mais próximo em raio local.
+    const maxR = Math.max(8, Math.round(Math.min(cols, rows) * 0.28));
+    let achou = false;
+    for (let rad = 1; rad <= maxR && !achou; rad += 1) {
+      for (let dy = -rad; dy <= rad && !achou; dy += 1) {
+        for (let dx = -rad; dx <= rad && !achou; dx += 1) {
+          if (Math.abs(dx) !== rad && Math.abs(dy) !== rad) continue;
+          const nx = sx + dx;
+          const ny = sy + dy;
+          if (nx >= 0 && nx < cols && ny >= 0 && ny < rows && ativas[ny * cols + nx] === 1) {
+            sx = nx;
+            sy = ny;
+            achou = true;
+          }
+        }
+      }
+    }
+    if (!achou) return 0;
+  }
+
+  const total = cols * rows;
+  const visitado = new Uint8Array(total);
+  const fila = new Int32Array(total);
+  let ini = 0;
+  let fim = 0;
+  const startIdx = sy * cols + sx;
+  visitado[startIdx] = 1;
+  fila[fim++] = startIdx;
+
+  while (ini < fim) {
+    const idx = fila[ini++];
+    const row = (idx / cols) | 0;
+    const col = idx - row * cols;
+
+    if (col > 0) {
+      const n = idx - 1;
+      if (ativas[n] === 1 && !visitado[n]) {
+        visitado[n] = 1;
+        fila[fim++] = n;
+      }
+    }
+    if (col < cols - 1) {
+      const n = idx + 1;
+      if (ativas[n] === 1 && !visitado[n]) {
+        visitado[n] = 1;
+        fila[fim++] = n;
+      }
+    }
+    if (row > 0) {
+      const n = idx - cols;
+      if (ativas[n] === 1 && !visitado[n]) {
+        visitado[n] = 1;
+        fila[fim++] = n;
+      }
+    }
+    if (row < rows - 1) {
+      const n = idx + cols;
+      if (ativas[n] === 1 && !visitado[n]) {
+        visitado[n] = 1;
+        fila[fim++] = n;
+      }
+    }
+  }
+
+  ativas.set(visitado);
+  return fim;
+}
+
+/**
+ * Remove micro-furos internos (ícones azuis, rótulos ou escudos rodoviários sobre
+ * terra) sem fechar canais largos de água.
+ */
+function selarMicroFuros(mascara, passadas = 2) {
+  const { cols, rows, ativas } = mascara;
+  const copia = new Uint8Array(ativas.length);
+  for (let p = 0; p < passadas; p += 1) {
+    copia.set(ativas);
+    for (let row = 1; row < rows - 1; row += 1) {
+      const base = row * cols;
+      for (let col = 1; col < cols - 1; col += 1) {
+        const idx = base + col;
+        if (copia[idx] === 1) continue;
+        const viz = copia[idx - 1] + copia[idx + 1] + copia[idx - cols] + copia[idx + cols];
+        if (viz >= 3) ativas[idx] = 1;
+      }
+    }
+  }
+}
+
+/**
+ * Pinta/apaga uma cápsula arredondada contínua (estilo pincel/borracha do Paint)
+ * entre `p1` e `p2` no buffer da máscara. Retorna `{ alteradas, dirty }`.
+ */
+export function aplicarSegmentoPincelMascara(mascara, p1, p2, raioM = 250, ativo = false) {
+  if (!mascara?.ativas || !p1 || !p2) return { alteradas: 0, dirty: null };
+  const { bbox, cols, rows, ativas } = mascara;
+  const lat1 = Number(Array.isArray(p1) ? p1[0] : p1.lat);
+  const lng1 = Number(Array.isArray(p1) ? p1[1] : p1.lng);
+  const lat2 = Number(Array.isArray(p2) ? p2[0] : p2.lat);
+  const lng2 = Number(Array.isArray(p2) ? p2[1] : p2.lng);
+  if (![lat1, lng1, lat2, lng2].every(Number.isFinite)) return { alteradas: 0, dirty: null };
+
+  const latRef = (lat1 + lat2) * 0.5;
+  const cosLat = Math.max(0.1, Math.cos((latRef * Math.PI) / 180));
+  const rM = Math.max(10, Number(raioM) || 250);
+  const r2 = rM * rM;
+  const sLat = (bbox.maxLat - bbox.minLat) / rows;
+  const sLng = (bbox.maxLng - bbox.minLng) / cols;
+
+  const padLat = rM / METROS_POR_GRAU;
+  const padLng = rM / (METROS_POR_GRAU * cosLat);
+  const minRow = limitar(
+    Math.floor((Math.min(lat1, lat2) - padLat - bbox.minLat) / sLat),
+    0,
+    rows - 1,
+  );
+  const maxRow = limitar(
+    Math.ceil((Math.max(lat1, lat2) + padLat - bbox.minLat) / sLat),
+    0,
+    rows - 1,
+  );
+  const minCol = limitar(
+    Math.floor((Math.min(lng1, lng2) - padLng - bbox.minLng) / sLng),
+    0,
+    cols - 1,
+  );
+  const maxCol = limitar(
+    Math.ceil((Math.max(lng1, lng2) + padLng - bbox.minLng) / sLng),
+    0,
+    cols - 1,
+  );
+
+  const ax = 0;
+  const ay = 0;
+  const bx = (lng2 - lng1) * METROS_POR_GRAU * cosLat;
+  const by = (lat2 - lat1) * METROS_POR_GRAU;
+  const lenSq = bx * bx + by * by;
+  const valor = ativo ? 1 : 0;
+  let alteradas = 0;
+
+  for (let row = minRow; row <= maxRow; row += 1) {
+    const cLat = bbox.minLat + (row + 0.5) * sLat;
+    const py = (cLat - lat1) * METROS_POR_GRAU;
+    const base = row * cols;
+    for (let col = minCol; col <= maxCol; col += 1) {
+      const idx = base + col;
+      if (ativas[idx] === valor) continue;
+      const cLng = bbox.minLng + (col + 0.5) * sLng;
+      const px = (cLng - lng1) * METROS_POR_GRAU * cosLat;
+      let dx;
+      let dy;
+      if (lenSq <= 1e-4) {
+        dx = px - ax;
+        dy = py - ay;
+      } else {
+        const t = limitar((px * bx + py * by) / lenSq, 0, 1);
+        dx = px - t * bx;
+        dy = py - t * by;
+      }
+      if (dx * dx + dy * dy <= r2) {
+        ativas[idx] = valor;
+        alteradas += 1;
+      }
+    }
+  }
+
+  return {
+    alteradas,
+    dirty: alteradas > 0 ? { minRow, maxRow, minCol, maxCol } : null,
+  };
+}
+
+/**
+ * Pinta (`ativo = true`) ou apaga (`ativo = false`) disco redondo em torno de `centro`.
+ */
+export function aplicarPincelMascara(mascara, centro, raioM = 250, ativo = false) {
+  return aplicarSegmentoPincelMascara(mascara, centro, centro, raioM, ativo).alteradas;
+}
+
+/**
+ * Cria uma máscara raster para um bbox. Prioridade:
+ * 1) `ruas` locais → rasteriza segmentos viários em cápsulas orgânicas;
+ * 2) `terraMask` (`Uint8Array` `cols×rows`) → contorno terra/água (OSM);
+ * 3) Preenchimento completo da vista.
+ * @param {{minLat:number, maxLat:number, minLng:number, maxLng:number}} bbox
+ * @param {{cols?:number, rows?:number, ruas?:Array, raioRuaM?:number, terraMask?:Uint8Array, semente?:{lat:number,lng:number}}} [opcoes]
+ */
+export function criarMascaraArea(
+  bbox,
+  { cols, rows, ruas = null, raioRuaM = 115, terraMask = null, semente = null } = {},
+) {
+  const norm = normalizarBbox(bbox);
+  const auto = dimensoesPadrao(norm);
+  const c = cols ? Math.max(4, Math.min(512, Math.round(cols))) : auto.cols;
+  const r = rows ? Math.max(4, Math.min(512, Math.round(rows))) : auto.rows;
+  const total = c * r;
+  const ativas = new Uint8Array(total);
+  const mascara = {
+    bbox: norm,
+    cols: c,
+    rows: r,
+    ativas,
+    recortadaPorRuas: false,
+    origem: 'viewport',
+    padraoKm: Math.max(1e-5, norm.maxLat - norm.minLat),
+  };
+
+  const temRuas = Array.isArray(ruas) && ruas.length > 0;
+  if (temRuas) {
+    let marcou = false;
+    for (const item of ruas) {
+      const coords = Array.isArray(item?.coords) ? item.coords : item;
+      if (!Array.isArray(coords) || coords.length === 0) continue;
+      if (coords.length === 1) {
+        const pt = coords[0];
+        if (aplicarPincelMascara(mascara, pt, raioRuaM, true) > 0) marcou = true;
+        continue;
+      }
+      for (let i = 0; i < coords.length - 1; i += 1) {
+        const a = coords[i];
+        const b = coords[i + 1];
+        if (!a || !b) continue;
+        if (
+          !pontoNoBbox(Number(a[0]), Number(a[1]), norm) &&
+          !pontoNoBbox(Number(b[0]), Number(b[1]), norm)
+        ) {
+          continue;
+        }
+        const res = aplicarSegmentoPincelMascara(mascara, a, b, raioRuaM, true);
+        if (res.alteradas > 0) marcou = true;
+      }
+    }
+    if (marcou) {
+      mascara.recortadaPorRuas = true;
+      mascara.origem = 'roads';
+      selarMicroFuros(mascara, 1);
+      return mascara;
+    }
+  }
+
+  if (terraMask instanceof Uint8Array && terraMask.length === total) {
+    ativas.set(terraMask);
+    if (semente) {
+      const mantidas = inundarComponenteConectado(mascara, semente);
+      if (mantidas === 0) {
+        ativas.set(terraMask);
+      }
+    }
+    selarMicroFuros(mascara, 2);
+    const totalAtivas = contarCelulasAtivas(mascara);
+    if (totalAtivas > 0) {
+      mascara.origem = 'osm-land';
+      return mascara;
+    }
+  }
+
+  ativas.fill(1);
+  return mascara;
+}
+
+/**
+ * Extrai a máscara terra/água diretamente dos tiles OSM já exibidos no mapa
+ * (`crossOrigin: 'anonymous'`), com zero requisições extras de rede.
+ * Retorna `{ cols, rows, terraMask }` ou `null` se não houver tiles legíveis.
+ */
+export function extrairMascaraTerraDeMapa(mapa, bbox, { semente = null } = {}) {
+  if (!mapa?.getContainer || !mapa?.containerPointToLatLng || typeof document === 'undefined') {
+    return null;
+  }
+  const container = mapa.getContainer();
+  const imgs = Array.from(container.querySelectorAll('.leaflet-tile-pane img.leaflet-tile')).filter(
+    (img) =>
+      img.complete &&
+      img.naturalWidth > 0 &&
+      typeof img.src === 'string' &&
+      img.src.includes('tile.openstreetmap.org'),
+  );
+  if (imgs.length === 0) return null;
+
+  const norm = normalizarBbox(bbox);
+  const { cols, rows } = dimensoesPadrao(norm);
+  const canvas = document.createElement('canvas');
+  canvas.width = cols;
+  canvas.height = rows;
+  const ctx = canvas.getContext?.('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+
+  const contRect = container.getBoundingClientRect();
+  const dLng = Math.max(1e-6, norm.maxLng - norm.minLng);
+  const dLat = Math.max(1e-6, norm.maxLat - norm.minLat);
+
+  try {
+    let desenhou = 0;
+    for (const img of imgs) {
+      const r = img.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      const nw = mapa.containerPointToLatLng([r.left - contRect.left, r.top - contRect.top]);
+      const se = mapa.containerPointToLatLng([r.right - contRect.left, r.bottom - contRect.top]);
+      const dx = ((nw.lng - norm.minLng) / dLng) * cols;
+      const dy = ((norm.maxLat - nw.lat) / dLat) * rows;
+      const dw = ((se.lng - nw.lng) / dLng) * cols;
+      const dh = ((nw.lat - se.lat) / dLat) * rows;
+      if (dx + dw < 0 || dx > cols || dy + dh < 0 || dy > rows) continue;
+      ctx.drawImage(img, dx, dy, dw, dh);
+      desenhou += 1;
+    }
+    if (desenhou === 0) return null;
+
+    const { data } = ctx.getImageData(0, 0, cols, rows);
+    const terraMask = new Uint8Array(cols * rows);
+    let terra = 0;
+    let agua = 0;
+    // O buffer lógico tem row=0 em minLat (sul) e canvas tem y=0 em maxLat (norte).
+    for (let cy = 0; cy < rows; cy += 1) {
+      const row = rows - 1 - cy;
+      const rowOff = row * cols;
+      const pixRow = cy * cols * 4;
+      for (let col = 0; col < cols; col += 1) {
+        const i = pixRow + col * 4;
+        const a = data[i + 3];
+        if (a < 128) continue;
+        if (ehCorAguaOsm(data[i], data[i + 1], data[i + 2])) {
+          agua += 1;
+        } else {
+          terraMask[rowOff + col] = 1;
+          terra += 1;
+        }
+      }
+    }
+    const carregados = terra + agua;
+    if (carregados < cols * rows * 0.1 || terra === 0) return null;
+    // Se praticamente não há água (ex.: cidade do interior ou tile stub), retorna mesmo assim
+    // como `terraMask` apenas se recortou algo; senão deixa cair no fallback normal.
+    if (agua < cols * rows * 0.008) return null;
+
+    return criarMascaraArea(norm, { cols, rows, terraMask, semente });
+  } catch {
+    // Canvas contaminado por CORS ou indisponível no navegador.
+    return null;
+  }
+}
+
+/**
+ * Renderiza o buffer `Uint8Array` em um `<canvas>` com preenchimento translúcido
+ * suave e contorno nítido em `--fit` (`#0f766e`). Suporta atualização parcial (`dirty`).
+ */
+export function renderizarMascaraNoCanvas(mascara, canvas, dirty = null) {
+  if (!mascara?.ativas || !canvas) return;
+  const { cols, rows, ativas } = mascara;
+  if (canvas.width !== cols) canvas.width = cols;
+  if (canvas.height !== rows) canvas.height = rows;
+  const ctx = canvas.getContext?.('2d');
+  if (!ctx) return;
+
+  const minRow = dirty ? Math.max(0, dirty.minRow - 2) : 0;
+  const maxRow = dirty ? Math.min(rows - 1, dirty.maxRow + 2) : rows - 1;
+  const minCol = dirty ? Math.max(0, dirty.minCol - 2) : 0;
+  const maxCol = dirty ? Math.min(cols - 1, dirty.maxCol + 2) : cols - 1;
+
+  const subW = maxCol - minCol + 1;
+  const subH = maxRow - minRow + 1;
+  const img = ctx.createImageData(subW, subH);
+  const out = img.data;
+
+  for (let row = minRow; row <= maxRow; row += 1) {
+    const cy = maxRow - row;
+    const base = row * cols;
+    for (let col = minCol; col <= maxCol; col += 1) {
+      const idx = base + col;
+      if (ativas[idx] !== 1) continue;
+      const ehBorda =
+        row === 0 ||
+        row === rows - 1 ||
+        col === 0 ||
+        col === cols - 1 ||
+        ativas[idx - 1] === 0 ||
+        ativas[idx + 1] === 0 ||
+        ativas[idx - cols] === 0 ||
+        ativas[idx + cols] === 0;
+      const outIdx = (cy * subW + (col - minCol)) * 4;
+      out[outIdx] = 15;
+      out[outIdx + 1] = 118;
+      out[outIdx + 2] = 110;
+      out[outIdx + 3] = ehBorda ? 220 : 54;
+    }
+  }
+
+  ctx.putImageData(img, minCol, rows - 1 - maxRow);
+}
+
+/**
+ * Conta pixels ativos na máscara.
  */
 export function contarCelulasAtivas(mascara) {
   if (!mascara?.ativas) return 0;
@@ -113,39 +490,7 @@ export function contarCelulasAtivas(mascara) {
 }
 
 /**
- * Pinta (`ativo = true`) ou apaga (`ativo = false`) células cujo centro cai
- * dentro de `raioM` de `{lat, lng}`. Retorna quantas células mudaram.
- */
-export function aplicarPincelMascara(mascara, centro, raioM = 350, ativo = false) {
-  if (!mascara?.ativas || !centro) return 0;
-  const { bbox, cols, rows, ativas } = mascara;
-  const sLat = (bbox.maxLat - bbox.minLat) / rows;
-  const sLng = (bbox.maxLng - bbox.minLng) / cols;
-  const cosLat = Math.max(0.1, Math.cos((Number(centro.lat) * Math.PI) / 180));
-  const r2 = Math.max(10, Number(raioM) || 350) ** 2;
-  const valor = ativo ? 1 : 0;
-  let alteradas = 0;
-
-  for (let row = 0; row < rows; row += 1) {
-    const cLat = bbox.minLat + (row + 0.5) * sLat;
-    const dy = (cLat - centro.lat) * METROS_POR_GRAU;
-    if (dy * dy > r2) continue;
-    for (let col = 0; col < cols; col += 1) {
-      const idx = row * cols + col;
-      if (ativas[idx] === valor) continue;
-      const cLng = bbox.minLng + (col + 0.5) * sLng;
-      const dx = (cLng - centro.lng) * METROS_POR_GRAU * cosLat;
-      if (dx * dx + dy * dy <= r2) {
-        ativas[idx] = valor;
-        alteradas += 1;
-      }
-    }
-  }
-  return alteradas;
-}
-
-/**
- * Verifica se um ponto `[lat, lng]` ou `{lat, lng}` cai em célula ativa.
+ * Verifica se um ponto `[lat, lng]` ou `{lat, lng}` cai na área permitida.
  */
 export function pontoPermitidoNaMascara(mascara, ponto) {
   if (!mascara?.ativas || !ponto) return true;
@@ -180,50 +525,24 @@ export function coberturaNaMascara(mascara, pontos) {
 }
 
 /**
- * Converte a máscara em faixas horizontais fundidas (run-length) para desenhar
- * com poucos `<rect>` SVG em qualquer mapa Leaflet.
- */
-export function retangulosFundidosMascara(mascara) {
-  if (!mascara?.ativas) return [];
-  const { bbox, cols, rows, ativas } = mascara;
-  const sLat = (bbox.maxLat - bbox.minLat) / rows;
-  const sLng = (bbox.maxLng - bbox.minLng) / cols;
-  const rects = [];
-  for (let row = 0; row < rows; row += 1) {
-    let inicio = -1;
-    for (let col = 0; col <= cols; col += 1) {
-      const ativo = col < cols && ativas[row * cols + col] === 1;
-      if (ativo && inicio === -1) {
-        inicio = col;
-      } else if (!ativo && inicio !== -1) {
-        rects.push([
-          [bbox.minLat + row * sLat, bbox.minLng + inicio * sLng],
-          [bbox.minLat + (row + 1) * sLat, bbox.minLng + col * sLng],
-        ]);
-        inicio = -1;
-      }
-    }
-  }
-  return rects;
-}
-
-/**
- * Amostra até `maxPontos` centros espalhados pelas células ativas, dando
- * preferência às células cuja vizinhança também está ativa (longe de bordas/água).
+ * Amostra até `maxPontos` centros espalhados pelas regiões mais internas da
+ * máscara (longe de margens/água/bordas apagadas).
  */
 export function amostrarCentrosMascara(mascara, maxPontos = 8) {
   if (!mascara?.ativas) return [];
   const { bbox, cols, rows, ativas } = mascara;
   const sLat = (bbox.maxLat - bbox.minLat) / rows;
   const sLng = (bbox.maxLng - bbox.minLng) / cols;
+  const passo = Math.max(1, Math.floor(Math.min(cols, rows) / 24));
   const candidatos = [];
 
-  for (let row = 0; row < rows; row += 1) {
-    for (let col = 0; col < cols; col += 1) {
+  for (let row = 0; row < rows; row += passo) {
+    for (let col = 0; col < cols; col += passo) {
       if (ativas[row * cols + col] !== 1) continue;
       let vizinhos = 0;
-      for (let dr = -1; dr <= 1; dr += 1) {
-        for (let dc = -1; dc <= 1; dc += 1) {
+      const rViz = Math.max(1, passo);
+      for (let dr = -rViz; dr <= rViz; dr += rViz) {
+        for (let dc = -rViz; dc <= rViz; dc += rViz) {
           const nr = row + dr;
           const nc = col + dc;
           if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && ativas[nr * cols + nc] === 1) {
@@ -240,7 +559,6 @@ export function amostrarCentrosMascara(mascara, maxPontos = 8) {
   }
 
   if (candidatos.length === 0) return [];
-  // Prioriza células bem internas (evita encostar em água/bordas apagadas)
   candidatos.sort((a, b) => b.vizinhos - a.vizinhos);
   const escolhidos = [];
   const minDistSq = ((bbox.maxLat - bbox.minLat) / Math.max(2, Math.sqrt(maxPontos))) ** 2 * 0.45;

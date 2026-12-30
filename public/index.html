@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=26" />
+    <link rel="stylesheet" href="css/style.css?v=27" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -516,25 +516,6 @@
             </li>
           </ul>
         </details>
-
-        <details class="painel-acordeao">
-          <summary data-i18n="route.shortcuts">Atalhos</summary>
-          <ul class="ajuda">
-            <li><b>1 / 2 / 3 / 4:</b> Pontos / Livre / Lápis / Forma</li>
-            <li><b>P:</b> alternar salto de Pausa</li>
-            <li><b>Q / W / E:</b> Imagem / Desenho / Rota (<b>Shift+</b> isola)</li>
-            <li><b>A / Shift+A / 0:</b> tudo / centralizar / ocultar tudo</li>
-            <li><b>C / R / B:</b> Cobertura / Ruas / Barreiras</li>
-            <li><b>T:</b> métricas da rota · <b>,</b> Configurações</li>
-            <li><b>/ ou F:</b> Buscar · <b>Shift+L:</b> minha localização</li>
-            <li><b>Ctrl+Z / Ctrl+Y:</b> desfazer / refazer</li>
-            <li><b>Ctrl+Shift+U:</b> alternar km / mi</li>
-            <li><b>Shift+Clique:</b> reta livre · <b>Meio:</b> mover mapa</li>
-            <li><b>Dir. na linha:</b> inserir ponto · <b>Espaço:</b> mover no Lápis</li>
-            <li><b>Esc:</b> fechar menu / cancelar</li>
-          </ul>
-          <p class="meta-dev-linha">Routing calls: <span id="contador-api">0</span></p>
-        </details>
       </section>
 
       <section
@@ -797,14 +778,6 @@
               <label for="input-spot-stretch">Stretch %</label>
               <input type="number" id="input-spot-stretch" min="0" max="30" step="5" value="10" />
             </div>
-            <label class="spots-area-select" for="select-spot-area">
-              <span data-i18n="shapes.search_area">Área de busca</span>
-              <select id="select-spot-area">
-                <option value="tight" selected data-i18n="shapes.area_tight">Bairro (~1×)</option>
-                <option value="viewport" data-i18n="shapes.area_viewport">Vista atual</option>
-                <option value="wide" data-i18n="shapes.area_wide">Ampla (~2×)</option>
-              </select>
-            </label>
             <div class="area-mask-bloco" role="group" aria-label="Drawing area mask">
               <div class="settings-row__topo">
                 <span class="spots-area-label" data-i18n="area.title"
@@ -857,12 +830,12 @@
                 <input
                   type="range"
                   id="input-area-radius"
-                  min="150"
-                  max="1200"
-                  step="50"
-                  value="350"
+                  min="50"
+                  max="1500"
+                  step="25"
+                  value="250"
                 />
-                <span id="rotulo-area-radius">350 m</span>
+                <span id="rotulo-area-radius">250 m</span>
               </label>
             </div>
           </div>
@@ -2183,6 +2156,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=27"></script>
+    <script type="module" src="js/main.js?v=28"></script>
   </body>
 </html>

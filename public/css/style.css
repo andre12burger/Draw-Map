@@ -2132,8 +2132,11 @@ input {
   pointer-events: none;
 }
 
-.spots-mask-rect {
+.spots-mask-canvas {
+  position: absolute;
   pointer-events: none;
+  image-rendering: auto;
+  z-index: 350;
 }
 
 .area-mask-bloco {

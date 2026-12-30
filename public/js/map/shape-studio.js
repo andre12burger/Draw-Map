@@ -28,11 +28,12 @@ import { getCampo } from '../core/state.js';
 import { calcularFidelidadeMolde, calcularMetricasRota } from '../core/metrics.js';
 import {
   amostrarCentrosMascara,
-  aplicarPincelMascara,
+  aplicarSegmentoPincelMascara,
   coberturaNaMascara,
   contarCelulasAtivas,
   criarMascaraArea,
-  retangulosFundidosMascara,
+  extrairMascaraTerraDeMapa,
+  renderizarMascaraNoCanvas,
 } from './search-area.js';
 import { buscarRotaLote, rotearPontos } from '../services/api.js';
 import { mostrarToast } from '../ui/toast.js';
@@ -85,10 +86,12 @@ let rota = null;
 let camadaRota = null;
 let camadaBboxBusca = null;
 let camadaMascaraArea = null;
+let cursorPincelArea = null;
 let mascaraArea = null;
 let modoPincelArea = 'off';
 let pintandoMascara = false;
-let raioPincelAreaM = 350;
+let ultimoPontoPincel = null;
+let raioPincelAreaM = 250;
 let listenersPincelLigados = false;
 let versao = 0;
 let controlador = null;
@@ -238,6 +241,48 @@ function desenharBboxBusca(bbox) {
   }
 }
 
+function limparCursorPincel() {
+  if (!cursorPincelArea) return;
+  try {
+    getMap().removeLayer(cursorPincelArea);
+  } catch {
+    // Em testes sem mapa ativo, ignora.
+  }
+  cursorPincelArea = null;
+}
+
+function atualizarCursorPincel(latlng) {
+  if (modoPincelArea === 'off' || !latlng || typeof globalThis.L?.circle !== 'function') {
+    limparCursorPincel();
+    return;
+  }
+  const ehBorracha = modoPincelArea === 'erase';
+  const cor = ehBorracha ? '#b42318' : '#0f766e';
+  try {
+    if (!cursorPincelArea) {
+      cursorPincelArea = L.circle(latlng, {
+        radius: raioPincelAreaM,
+        color: cor,
+        weight: 1.5,
+        dashArray: ehBorracha ? '5, 4' : null,
+        fillColor: cor,
+        fillOpacity: 0.08,
+        interactive: false,
+      }).addTo(getMap());
+    } else {
+      cursorPincelArea.setLatLng(latlng);
+      cursorPincelArea.setRadius(raioPincelAreaM);
+      cursorPincelArea.setStyle({
+        color: cor,
+        dashArray: ehBorracha ? '5, 4' : null,
+        fillColor: cor,
+      });
+    }
+  } catch {
+    cursorPincelArea = null;
+  }
+}
+
 function limparMascaraVisual() {
   if (!camadaMascaraArea) return;
   try {
@@ -248,24 +293,52 @@ function limparMascaraVisual() {
   camadaMascaraArea = null;
 }
 
-function desenharMascaraArea() {
+function criarCamadaMascaraCanvas(mascara) {
+  const Camada = L.Layer.extend({
+    onAdd(mapa) {
+      this._mapa = mapa;
+      const canvas = document.createElement('canvas');
+      canvas.className = 'spots-mask-canvas';
+      this._canvas = canvas;
+      renderizarMascaraNoCanvas(mascara, canvas);
+      mapa.getPanes().overlayPane.appendChild(canvas);
+      mapa.on('viewreset zoom zoomend moveend', this._posicionar, this);
+      this._posicionar();
+    },
+    onRemove(mapa) {
+      mapa.off('viewreset zoom zoomend moveend', this._posicionar, this);
+      this._canvas?.remove();
+      this._canvas = null;
+      this._mapa = null;
+    },
+    _posicionar() {
+      if (!this._mapa || !this._canvas || !mascara?.bbox) return;
+      const nw = this._mapa.latLngToLayerPoint([mascara.bbox.maxLat, mascara.bbox.minLng]);
+      const se = this._mapa.latLngToLayerPoint([mascara.bbox.minLat, mascara.bbox.maxLng]);
+      L.DomUtil.setPosition(this._canvas, nw);
+      this._canvas.style.width = `${Math.max(1, se.x - nw.x)}px`;
+      this._canvas.style.height = `${Math.max(1, se.y - nw.y)}px`;
+    },
+    atualizar(dirty = null) {
+      if (!this._canvas) return;
+      renderizarMascaraNoCanvas(mascara, this._canvas, dirty);
+    },
+  });
+  return new Camada();
+}
+
+function desenharMascaraArea(dirty = null) {
+  if (!mascaraArea || typeof globalThis.L?.Layer?.extend !== 'function') {
+    limparMascaraVisual();
+    return;
+  }
+  if (dirty && camadaMascaraArea?.atualizar) {
+    camadaMascaraArea.atualizar(dirty);
+    return;
+  }
   limparMascaraVisual();
-  if (!mascaraArea || typeof globalThis.L?.layerGroup !== 'function') return;
-  const rects = retangulosFundidosMascara(mascaraArea);
-  if (rects.length === 0) return;
   try {
-    const grupo = L.layerGroup();
-    for (const bounds of rects) {
-      L.rectangle(bounds, {
-        color: '#0f766e',
-        weight: 0,
-        fillColor: '#0f766e',
-        fillOpacity: 0.16,
-        interactive: false,
-        className: 'spots-mask-rect',
-      }).addTo(grupo);
-    }
-    camadaMascaraArea = grupo.addTo(getMap());
+    camadaMascaraArea = criarCamadaMascaraCanvas(mascaraArea).addTo(getMap());
   } catch {
     camadaMascaraArea = null;
   }
@@ -280,7 +353,12 @@ function atualizarUiMascaraArea() {
       const ativas = contarCelulasAtivas(mascaraArea);
       const total = mascaraArea.cols * mascaraArea.rows;
       const pct = total > 0 ? Math.round((ativas / total) * 100) : 0;
-      const tag = mascaraArea.recortadaPorRuas ? ' · só ruas' : '';
+      const tag =
+        mascaraArea.origem === 'roads'
+          ? ' · ruas'
+          : mascaraArea.origem === 'osm-land'
+            ? ' · costa OSM'
+            : '';
       info.textContent = `${pct}% ativa${tag}`;
     }
   }
@@ -300,28 +378,46 @@ function onMaskMouseDown(evento) {
   if (modoPincelArea === 'off' || !mascaraArea) return;
   if (evento.originalEvent && evento.originalEvent.button !== 0) return;
   pintandoMascara = true;
-  if (
-    aplicarPincelMascara(mascaraArea, evento.latlng, raioPincelAreaM, modoPincelArea === 'paint') >
-    0
-  ) {
-    desenharMascaraArea();
+  ultimoPontoPincel = evento.latlng;
+  const res = aplicarSegmentoPincelMascara(
+    mascaraArea,
+    evento.latlng,
+    evento.latlng,
+    raioPincelAreaM,
+    modoPincelArea === 'paint',
+  );
+  if (res.alteradas > 0) {
+    desenharMascaraArea(res.dirty);
     atualizarUiMascaraArea();
   }
 }
 
 function onMaskMouseMove(evento) {
-  if (!pintandoMascara || modoPincelArea === 'off' || !mascaraArea) return;
-  if (
-    aplicarPincelMascara(mascaraArea, evento.latlng, raioPincelAreaM, modoPincelArea === 'paint') >
-    0
-  ) {
-    desenharMascaraArea();
+  if (modoPincelArea === 'off') return;
+  atualizarCursorPincel(evento.latlng);
+  if (!pintandoMascara || !mascaraArea) return;
+  const de = ultimoPontoPincel ?? evento.latlng;
+  ultimoPontoPincel = evento.latlng;
+  const res = aplicarSegmentoPincelMascara(
+    mascaraArea,
+    de,
+    evento.latlng,
+    raioPincelAreaM,
+    modoPincelArea === 'paint',
+  );
+  if (res.alteradas > 0) {
+    desenharMascaraArea(res.dirty);
     atualizarUiMascaraArea();
   }
 }
 
+function onMaskMouseOut() {
+  limparCursorPincel();
+}
+
 function onMaskMouseUp() {
   pintandoMascara = false;
+  ultimoPontoPincel = null;
 }
 
 function garantirListenersPincel() {
@@ -331,7 +427,9 @@ function garantirListenersPincel() {
     if (!mapa?.on) return;
     mapa.on('mousedown', onMaskMouseDown);
     mapa.on('mousemove', onMaskMouseMove);
+    mapa.on('mouseout', onMaskMouseOut);
     mapa.on('mouseup', onMaskMouseUp);
+    window.addEventListener('mouseup', onMaskMouseUp);
     listenersPincelLigados = true;
   } catch {
     // Em testes sem mapa ativo, ignora.
@@ -349,6 +447,8 @@ export function definirModoPincelArea(modo) {
   }
   modoPincelArea = proximo;
   pintandoMascara = false;
+  ultimoPontoPincel = null;
+  if (modoPincelArea === 'off') limparCursorPincel();
   try {
     const mapa = getMap();
     if (mapa?.dragging) {
@@ -374,23 +474,31 @@ export function preencherAreaBusca() {
     ? calcularBboxBusca(centro, tamanho, 'viewport', bounds)
     : calcularBboxBusca(centro, tamanho, 'wide');
   const ruas = obterRuasLocais();
-  mascaraArea = criarMascaraArea(bbox, { cols: 24, rows: 16, ruas });
+  if (Array.isArray(ruas) && ruas.length > 0) {
+    mascaraArea = criarMascaraArea(bbox, { ruas, semente: centro });
+  } else {
+    mascaraArea =
+      extrairMascaraTerraDeMapa(mapa, bbox, { semente: centro }) ??
+      criarMascaraArea(bbox, { semente: centro });
+  }
   limparBboxBusca();
   desenharMascaraArea();
   atualizarUiMascaraArea();
   garantirListenersPincel();
-  mostrarToast(
-    mascaraArea.recortadaPorRuas
-      ? 'Área preenchida apenas sobre ruas carregadas. Use a Borracha para excluir quadras.'
-      : 'Área preenchida. Use a Borracha para apagar água/bairros (ative "Ruas" p/ recorte automático).',
-    { tipo: 'info', duracao: 3200 },
-  );
+  const textoToast =
+    mascaraArea.origem === 'roads'
+      ? 'Contorno preenchido sobre as ruas carregadas. Use a Borracha p/ refinar.'
+      : mascaraArea.origem === 'osm-land'
+        ? 'Contorno da terra detectado no mapa OSM (água/ilhas excluídas). Use a Borracha p/ refinar.'
+        : 'Área preenchida. Use a Borracha suave p/ apagar água/bairros (no estilo OSM o recorte é automático).';
+  mostrarToast(textoToast, { tipo: 'info', duracao: 3400 });
   return mascaraArea;
 }
 
 export function limparAreaBusca() {
   mascaraArea = null;
   limparMascaraVisual();
+  limparCursorPincel();
   definirModoPincelArea('off');
   atualizarUiMascaraArea();
 }
@@ -1334,12 +1442,9 @@ export async function procurarMelhorEncaixe() {
     Number.isFinite(maxKmRaw) && maxKmRaw >= minKm ? maxKmRaw : Math.max(minKm, alvoKm * 1.25);
   const rotMax = Number.isFinite(rotMaxRaw) ? rotMaxRaw : 20;
   const stretchMax = Number.isFinite(stretchMaxRaw) ? stretchMaxRaw / 100 : 0.1;
-  const areaModo = document.getElementById('select-spot-area')?.value || 'tight';
-  const mapaBounds =
-    areaModo === 'viewport' && typeof getMap === 'function' ? getMap()?.getBounds?.() : null;
   const bboxBusca = mascaraArea
     ? mascaraArea.bbox
-    : calcularBboxBusca(base.center, base.size, areaModo, mapaBounds);
+    : calcularBboxBusca(base.center, base.size, 'tight');
   if (mascaraArea) {
     limparBboxBusca();
     desenharMascaraArea();
@@ -1831,7 +1936,8 @@ export function inicializarEstudioForma({ aoSairDoModo: aoSair } = {}) {
   });
   document.getElementById('btn-area-clear')?.addEventListener('click', () => limparAreaBusca());
   document.getElementById('input-area-radius')?.addEventListener('input', (evento) => {
-    raioPincelAreaM = Math.max(150, Math.min(1200, Number(evento.target.value) || 350));
+    raioPincelAreaM = Math.max(50, Math.min(1500, Number(evento.target.value) || 250));
+    if (cursorPincelArea?.setRadius) cursorPincelArea.setRadius(raioPincelAreaM);
     const lbl = document.getElementById('rotulo-area-radius');
     if (lbl) lbl.textContent = `${raioPincelAreaM} m`;
   });

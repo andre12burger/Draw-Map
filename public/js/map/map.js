@@ -214,6 +214,7 @@ function criarCamadaBase(estilo) {
     maxZoom: cfg.maxZoom,
     maxNativeZoom: cfg.maxZoom,
     attribution: cfg.attribution,
+    ...(cfg.url === OSM_URL ? { crossOrigin: 'anonymous' } : {}),
   });
 }
 
