@@ -438,7 +438,7 @@ window.addEventListener('keydown', (evento) => {
 inicializarEstudioForma({ aoSairDoModo: () => definirFerramenta('rua') });
 function aplicarOverlayImagem(
   url,
-  { center, size = 2000, aspectRatio, opacity = 0.45, interativa = true } = {},
+  { center, size = 2000, rotation = 0, aspectRatio, opacity = 0.45, interativa = true } = {},
 ) {
   if (urlImagemReferencia && urlImagemReferencia.startsWith('blob:')) {
     URL.revokeObjectURL(urlImagemReferencia);
@@ -452,6 +452,7 @@ function aplicarOverlayImagem(
     url,
     center: center ?? mapa.getCenter(),
     size,
+    rotation,
     opacity,
     aspectRatio,
     interativa,
@@ -481,6 +482,7 @@ inicializarDiscoveryModal({
       aplicarOverlayImagem(imagemInfo.url, {
         center: geo?.center,
         size: geo?.size,
+        rotation: geo?.rotation ?? 0,
         aspectRatio: imagemInfo.aspectRatio,
         opacity: 0.45,
         interativa: false,

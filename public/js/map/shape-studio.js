@@ -26,6 +26,7 @@ import {
 } from '../core/geo.js';
 import { getCampo } from '../core/state.js';
 import { calcularFidelidadeMolde, calcularMetricasRota } from '../core/metrics.js';
+import { atualizarImagem, getImagemReferencia } from './image-overlay.js';
 import {
   amostrarCentrosMascara,
   aplicarSegmentoPincelMascara,
@@ -1248,8 +1249,20 @@ function iniciarTransformacao() {
  * Chamado após o `dragend` das alças: recalcula imediatamente a rota, já com
  * a geometria final do molde, cancelando qualquer pedido anterior.
  */
+function sincronizarOverlayComForma(forma) {
+  if (!forma) return;
+  const img = getImagemReferencia();
+  if (!img || img.interativa !== false) return;
+  atualizarImagem({
+    center: forma.center,
+    size: forma.size,
+    rotation: forma.rotation ?? 0,
+  });
+}
+
 function finalizarTransformacao() {
   if (!formaId) return;
+  sincronizarOverlayComForma(getForma(formaId));
 
   cancelarCalculo();
   estadoCalculo = 'calculando';
@@ -1278,11 +1291,21 @@ function criarFormaNoMapa({ centro, tamanho, rotacao = 0 } = {}) {
     rotation: rotacaoInicial,
     interativa: true,
     callbacks: {
+      onMoveLive: (f) => sincronizarOverlayComForma(f),
       onTransformStart: iniciarTransformacao,
       onTransformEnd: finalizarTransformacao,
-      onSizeChange: () => publicar(),
-      onRotationChange: () => publicar(),
-      onScaleChange: () => publicar(),
+      onSizeChange: () => {
+        sincronizarOverlayComForma(getForma(formaId));
+        publicar();
+      },
+      onRotationChange: () => {
+        sincronizarOverlayComForma(getForma(formaId));
+        publicar();
+      },
+      onScaleChange: () => {
+        sincronizarOverlayComForma(getForma(formaId));
+        publicar();
+      },
     },
   });
 
@@ -1395,6 +1418,7 @@ export function atualizarAlvo(valorKm) {
   alvoKm = arredondarKm(alvo);
   definirAlvoKm(alvoKm);
   atualizarForma(formaId, { size: tamanho });
+  sincronizarOverlayComForma(getForma(formaId));
   if (spotsAtuais.length > 0) atualizarSpotsParaModoMisto();
   estadoCalculo = 'calculando';
   mensagem = 'Resizing the shape…';
@@ -1739,6 +1763,7 @@ export async function procurarMelhorEncaixe() {
       size: spot.size,
       scaleX: spot.scaleX,
     });
+    sincronizarOverlayComForma(getForma(formaId));
     rota = spot.rotaOriginal ?? spot.rota;
     recalcularModosMistos();
     estadoCalculo = 'pronto';
@@ -1866,7 +1891,11 @@ export function aplicarFormaPersonalizada(definicao, mensagemSucesso = '') {
   formaNome = definicao.id;
   destacarFormaSelecionada('');
   criarFormaNoMapa({ centro, tamanho, rotacao });
-  agendarAjuste(120);
+  if (obterGrafoLocal()) {
+    void procurarMelhorEncaixe();
+  } else {
+    agendarAjuste(120);
+  }
 
   if (mensagemSucesso) {
     mostrarToast(mensagemSucesso, { tipo: 'sucesso', duracao: 2500 });

@@ -106,7 +106,9 @@ function estadoPublico() {
     center: { lat: estado.center[0], lng: estado.center[1] },
     size: estado.size,
     opacity: estado.opacity,
+    rotation: estado.rotation ?? 0,
     aspectRatio: estado.aspectRatio,
+    interativa: Boolean(estado.interativa),
     visible: Boolean(estado.camada),
   };
 }
@@ -125,6 +127,8 @@ function decorarElemento(camada) {
   elemento.setAttribute('alt', '');
   elemento.setAttribute('draggable', 'false');
   elemento.style.pointerEvents = 'none';
+  elemento.style.transformOrigin = 'center center';
+  elemento.style.rotate = estado?.rotation ? `${estado.rotation}deg` : '';
 }
 
 function distanciaEmPontos(a, b) {
@@ -293,6 +297,7 @@ export async function mostrarImagem({
   center,
   size = 2000,
   opacity = OPACIDADE_PADRAO,
+  rotation = 0,
   aspectRatio,
   interativa = true,
   callbacks = {},
@@ -314,6 +319,7 @@ export async function mostrarImagem({
     center: [Number(centro.lat), Number(centro.lng)],
     size: limitarTamanhoImagem(size),
     opacity: limitarOpacidade(opacity),
+    rotation: Number.isFinite(Number(rotation)) ? Number(rotation) : 0,
     aspectRatio: aspecto,
     interativa: Boolean(interativa),
     camada: null,
@@ -326,16 +332,17 @@ export async function mostrarImagem({
 }
 
 /**
- * Atualiza centro, tamanho e/ou opacidade.
- * @param {{center?:{lat:number,lng:number}, size?:number, opacity?:number}} [alteracoes]
+ * Atualiza centro, tamanho, rotação e/ou opacidade.
+ * @param {{center?:{lat:number,lng:number}, size?:number, opacity?:number, rotation?:number}} [alteracoes]
  * @returns {Object|null}
  */
-export function atualizarImagem({ center, size, opacity } = {}) {
+export function atualizarImagem({ center, size, opacity, rotation } = {}) {
   if (!estado) return null;
 
   if (center) estado.center = [Number(center.lat), Number(center.lng)];
   if (Number.isFinite(Number(size))) estado.size = limitarTamanhoImagem(size);
   if (Number.isFinite(Number(opacity))) estado.opacity = limitarOpacidade(opacity);
+  if (Number.isFinite(Number(rotation))) estado.rotation = Number(rotation);
 
   renderizar();
   return estadoPublico();

@@ -1,114 +1,128 @@
+<div align="center">
+
 # Draw Map
 
-Planejador de rotas de **GPS Art / Strava Art** que converte traços livres, formas geométricas, SVGs e texto em traço único em rotas contínuas sobre ruas reais, prontas para exportar em `.gpx`, `.tcx`, `.geojson` ou `.png`.
+**Estúdio web de GPS Art / Strava Art que converte formas, SVGs, imagens e traços livres em rotas reais prontas para o relógio.**
 
-- **Demo online:** https://draw-map-1057590426122.us-east1.run.app
-- **Design System:** [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md)
-- **Guia para agentes:** [`AGENTS.md`](AGENTS.md)
-- **Histórico de versões:** [`CHANGELOG.md`](CHANGELOG.md)
+[![CI][ci-badge]][ci-url]
+[![Live Demo][demo-badge]][demo-url]
+[![License][license-badge]](LICENSE)
+[![Node][node-badge]](package.json)
+[![Zero Cost][cost-badge]][demo-url]
+
+[**Abrir Demo Online**][demo-url] · [**Guia de Ferramentas**](docs/tools-guide.md) · [**Arquitetura**](docs/architecture.md) · [**Algoritmos e Matemática**](docs/algorithms-and-math.md) · [**API & Deploy**](docs/api-and-deployment.md)
+
+<br />
+
+<img src="docs/assets/hero-studio.png" alt="Draw Map — Shape Studio com forma estrela encaixada nas ruas reais de Rio Grande sobre mapa OpenStreetMap" width="960" />
+
+</div>
 
 ## Por que existe
 
-Desenhar Strava Art à mão sobre mapas exige equilibrar silhueta reconhecível, sentido das ruas, distância alvo e ausência de sobreposição excessiva — geralmente alternando entre editores de imagem em camadas e planejadores de rota sem suporte a moldes. O **Draw Map** reúne desenho sobre mapa, alinhamento à grade viária da cidade, camadas de scouting (ruas e barreiras) e exportação multi-formato num único estúdio web sem login e sem dependências de banco de dados.
+Planejar desenhos em mapas (**Strava Art / GPS Art**) costuma exigir malabarismo entre editores de imagem, sobreposição manual e planejadores de rota sem suporte a moldes, pausas ou controle de distorção no relógio. O **Draw Map** unifica todo o fluxo em um único estúdio web sem login, sem banco de dados e a **\$0 de infraestrutura** (Cloudflare Workers + OpenStreetMap): desenhe ou cole uma silhueta, isole a cidade da água com um clique, compare variações (`Spots`), ajuste o equilíbrio entre ruas e retas livres (`Pausa`/`Livre`) e exporte `.gpx` calibrado para o relógio.
 
-## Quick Start
+## Destaques visuais
 
-```bash
-cp .env.example .env
-npm install
-npm start
-```
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <img src="docs/assets/osm-mask.png" alt="Máscara raster 512 px isolando a costa de Rio Grande da Lagoa dos Patos" />
+      <br /><sub><b>Máscara raster 512 px (costa OSM)</b> — isola terra de água/ilhas sem chamadas extras</sub>
+    </td>
+    <td width="33%" align="center">
+      <img src="docs/assets/discovery-modal.png" alt="Modal unificado de descoberta com preview azul de contorno nos cards" />
+      <br /><sub><b>Busca unificada + contorno ao vivo</b> — 128 ícones PT→EN, Openverse/Wikimedia e <code>Ctrl+V</code></sub>
+    </td>
+    <td width="33%" align="center">
+      <img src="docs/assets/command-menu.png" alt="Menu unificado de comandos e atalhos acima dos botões Show/Hide" />
+      <br /><sub><b>Menu unificado <code>≡</code></b> — 27 comandos, checkmarks vivos e badges <code>&lt;kbd&gt;</code></sub>
+    </td>
+  </tr>
+</table>
 
-Requer **Node.js ≥ 22.12** e acesso à internet para tiles OpenStreetMap, Nominatim, BRouter e Overpass API.
+## O que vem pronto
 
-## Funcionalidades principais
+- **4 modos de desenho:** **Pontos** (`1`), **Livre** (`2` / `Shift+Clique`), **Lápis** (`3`, snap local ao grafo) e **Forma** (`4`).
+- **Shape Studio + `Equilíbrio` (`0% Ruas ↔ 100% Livre`):** ajuste contínuo com teto proporcional (`maxSaltosRatio`), opção de marcar retas como **Pausa** (`<trkseg>` separado), alinhamento automático à grade viária (**Alinhar grade**) e espelhamento.
+- **Spots com F1 simétrico e contenção estrita:** compara posição, rotação e escala (`±25%` do alvo) com miniaturas sobre tiles reais, penalidade _off-road_ e rejeição estrita fora da máscara pintada.
+- **Máscara adaptativa + pincel/borracha estilo Paint:** recorte automático por segmentos viários (`Ruas`) ou por pixels terra/água dos próprios tiles OSM já exibidos, com borracha/pincel arredondados de `50–1500 m`.
+- **Vetorização limpa (Moore-Neighbor + Douglas-Peucker):** descarta marcas d'água, preenche buracos internos e sincroniza o overlay de imagem ao mover, redimensionar, girar ou trocar `Spot`.
+- **Otimizador `RPP` e limpeza de ruído:** modo **Pintar ruas obrigatórias**, solver Frederickson (MST + MWPM + Hierholzer) com guardas contra distorção de saltos `Livre`/`Pausa`, mais `Dividir`, `Manter só` e `Limpar ruído`.
+- **Pronto para relógios esportivos:** exportação `.gpx` 1.1 (incl. preset **Huawei / Watch Fit 3**), `.tcx`, `.geojson` e `.png`, detecção/alerta de vértices isolados entre pausas, relevo real `D+` (AWS Terrarium) e alternância **`pt-BR` / `en`**.
 
-- **Modos de desenho:** **Points** (`1`), **Free** (`2` ou `Shift+clique`), **Pencil** (`3`, simplificação + snap ao grafo local) e **Shape** (`4`).
-- **Perfil padrão Walking (`foot`):** alterna livremente entre **Walking**, **Cycling** e **Free** sem destruir moldes ativos.
-- **Shape Studio + Auto-Fit:** formas nativas, catálogo extra (`public/data/shapes.json`), texto single-stroke (estilo Hershey), importação de `.svg`, vetorização de silhueta em imagem de referência, espelhamento horizontal, **Align grid** (detecção do ângulo dominante da malha viária) e **Find a better spot**.
-- **Scouting cartográfico:** camadas **Clean / OSM / Sat**, overlay de **Roads** (alimenta o snap local do lápis) e **Barriers** (rios, ferrovias e rodovias via Overpass).
-- **Edição e histórico:** arraste de marcadores, inserção de ponto intermediário com botão direito, **Undo/Redo** (`Ctrl+Z` / `Ctrl+Y`), botão **Undo** no toast de **Clear All**, inversão de sentido, fechamento de loop e métricas de distância, tempo, curvas e overlap.
-- **Exportação unificada:** GPX 1.1, TCX, GeoJSON e cartão PNG, além de link compartilhável na URL e persistência local versionada (`localStorage`).
+> Veja o manual completo em [`docs/tools-guide.md`](docs/tools-guide.md) e a matemática de cada algoritmo em [`docs/algorithms-and-math.md`](docs/algorithms-and-math.md).
+
+## Invariantes & Limitações
+
+- **Perfil padrão:** inicia sempre em **Caminhada (`foot`)**; pilha de Undo fica somente em memória (nunca no `localStorage`).
+- **Arquitetura zero-build e UI limpa:** ES Modules nativos, Leaflet local (`public/vendor/`), zero emojis na UI e zero `innerHTML` com dados dinâmicos.
+- **Segurança:** CSP `connect-src 'self'`, `AbortSignal.timeout` em todo `fetch()`, allowlist estrita no proxy de imagens (`≤ 2 MB`) e logging JSON estruturado.
+- **Limitações conhecidas:**
+  - Sem contas ou banco de dados — rotas persistem apenas no `localStorage` ou link compartilhável.
+  - Endpoints públicos da **Overpass API** (`/api/roads`, `/api/barriers`) têm limite de `0.25° × 0.25°` e sofrem `504` intermitente a partir da borda da Cloudflare Workers.
+  - **Openverse** pode cair para fallback Wikimedia na borda da Cloudflare; `Ícones` (Iconify) e `Ctrl+V` (Bing P&B / Brave) operam normalmente.
+  - O recorte terra/água automático lê cores do estilo OSM (`OSM`, `Clean`, `Dark`, `Midnight`, `Blueprint`, `Sepia`, `Mono`); em `Satellite`/`Esri` usa `Ruas` ou vista atual.
 
 ## Arquitetura
 
 ```mermaid
 flowchart LR
-    U["Usuário (Browser)"] --> FE["Frontend Estático\nLeaflet + ES Modules\n(public/js/*)"]
-    FE -->|"/api/rota, /api/route-points\n/api/pesquisa, /api/roads, /api/barriers"| API["Express Proxy v2.1.0\nHelmet · CSP · Rate Limit · Cache TTL\n(server/*)"]
-    API --> BR["BRouter\n(Roteamento)"]
-    API --> NM["Nominatim OSM\n(Geocodificação)"]
-    API --> OV["Overpass API\n(Ruas e Barreiras)"]
-    FE -.->|"Tiles"| OSM["OpenStreetMap Tiles"]
+    U["Usuário (Browser)"] --> FE["Frontend Zero-Build\nLeaflet + ES Modules\n(public/js/*)"]
+    FE -->|"/api/*"| EDGE["Proxy Stateless\nCloudflare Worker (worker/index.js)\nou Express (server/*)"]
+    EDGE --> BR["BRouter / Bikerouter / OSRM\n(Failover + Cooldown 60s)"]
+    EDGE --> NM["Nominatim OSM"]
+    EDGE --> OV["Overpass API\n(4 mirrors)"]
+    EDGE --> IC["Iconify + Openverse\n+ Wikimedia"]
+    EDGE --> DEM["AWS Terrarium (D+)"]
+    FE -.->|"Tiles (crossOrigin OSM)"| OSM["OpenStreetMap / Esri / Topo"]
 ```
 
-- **Zero CDN crítico:** Leaflet é copiado localmente para `public/vendor/` pelo `postinstall`.
-- **Estado único e imutável:** `public/js/core/state.js` centraliza snapshots e histórico em memória.
-- **Resiliência HTTP:** proxy com `AbortSignal.timeout`, cache TTL em memória, rate limiting e logs JSON estruturados (`server/lib/logger.js`). No cliente, `public/js/services/api.js` aplica retentativas com `Retry-After` e jitter.
-- **Núcleo geodésico espelhado:** `server/lib/geo.js` (CommonJS) e `public/js/core/geo.js` (ESM) mantêm paridade numérica validada por `tests/unit/geo-parity.test.js`.
+- Detalhamento completo de pastas, caches, failover, segurança e paridade geodésica: [`docs/architecture.md`](docs/architecture.md).
 
-## Invariantes & Limitações
+## Quick Start
 
-- **Branch única:** `main` é a fonte de verdade.
-- **Perfil inicial:** a aplicação inicia sempre em **Walking (`foot`)**.
-- **Design limpo:** zero emojis na interface; seguir tokens e convenções de [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md).
-- **Cache de assets:** `.html`, `.js` e `.css` saem com `Cache-Control: no-cache`; ao alterar frontend estático, incremente `?v=N` em `public/index.html`.
-- **Paridade geo:** qualquer alteração em `public/js/core/geo.js` exige espelhamento em `server/lib/geo.js` (incluindo `detectarAnguloMalha`).
-- **Limitações atuais:**
-  - Sem backend de banco/contas; desenhos persistem apenas no `localStorage` do navegador (ou via link compartilhável).
-  - As camadas Overpass (`/api/roads`, `/api/barriers`) limitam o bounding box a `0.25° × 0.25°` para proteger o serviço público.
-  - Disponibilidade de roteamento e scouting depende das instâncias públicas do BRouter, Nominatim e Overpass.
+```bash
+git clone https://github.com/andre12burger/Draw-Map.git
+cd Draw-Map
+npm install && cp .env.example .env && npm start
+```
+
+Requer **Node.js ≥ 22.12** e conexão para tiles/APIs públicas. Acesse `http://localhost:3000`.
 
 <details>
-<summary>Referência de API e variáveis de ambiente</summary>
+<summary>Documentação técnica, endpoints e comandos</summary>
 
-### Endpoints HTTP
+- **Índice da documentação:** [`docs/README.md`](docs/README.md)
+- **Guia de ferramentas:** [`docs/tools-guide.md`](docs/tools-guide.md)
+- **Arquitetura e fluxo de dados:** [`docs/architecture.md`](docs/architecture.md)
+- **Algoritmos e matemática:** [`docs/algorithms-and-math.md`](docs/algorithms-and-math.md)
+- **Endpoints `/api/*`, `.env` e Cloudflare Workers:** [`docs/api-and-deployment.md`](docs/api-and-deployment.md)
+- **Design System:** [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md) · **Changelog:** [`CHANGELOG.md`](CHANGELOG.md)
 
-| Método | Rota                                      | Descrição                                                     |
-| ------ | ----------------------------------------- | ------------------------------------------------------------- |
-| `GET`  | `/api/health`                             | Status, versão, ambiente e uptime                             |
-| `GET`  | `/api/pesquisa?q=<termo>`                 | Autocomplete via Nominatim (cache 24 h)                       |
-| `GET`  | `/api/rota?lonlats=...&profile=...`       | Roteamento BRouter (proxy com cache)                          |
-| `POST` | `/api/route-points`                       | Roteamento multi-ponto (2–25 pontos, pernas ≤ 8 km)           |
-| `GET`  | `/api/roads?south=&west=&north=&east=`    | Malha viária Overpass (`≤ 0.25°`, cache 30 min)               |
-| `GET`  | `/api/barriers?south=&west=&north=&east=` | Rios, ferrovias e rodovias Overpass (`≤ 0.25°`, cache 30 min) |
-
-### Variáveis de ambiente (`.env`)
-
-| Variável                 | Padrão                                         | Descrição                                        |
-| ------------------------ | ---------------------------------------------- | ------------------------------------------------ |
-| `PORT`                   | `3000`                                         | Porta HTTP                                       |
-| `NODE_ENV`               | `development`                                  | `development`, `production` ou `test`            |
-| `CONTACT_EMAIL`          | `contato@exemplo.com`                          | Contato no `User-Agent` (exigido pelo Nominatim) |
-| `BROUTER_URL`            | `https://brouter.de/brouter`                   | Endpoint primário do BRouter                     |
-| `BROUTER_FALLBACK_URLS`  | `https://bikerouter.de/brouter-engine/brouter` | Espelhos BRouter (CSV; vazio desativa)           |
-| `OSRM_FALLBACK_URL`      | `https://routing.openstreetmap.de`             | Fallback OSRM FOSSGIS (vazio desativa)           |
-| `NOMINATIM_URL`          | `https://nominatim.openstreetmap.org`          | Endpoint do Nominatim                            |
-| `OVERPASS_URL`           | `https://overpass-api.de/api/interpreter`      | Endpoint primário da Overpass API                |
-| `OVERPASS_FALLBACK_URLS` | `https://maps.mail.ru/...`                     | Espelhos Overpass (CSV; vazio desativa)          |
-| `UPSTREAM_TIMEOUT_MS`    | `12000`                                        | Timeout das APIs externas (ms)                   |
-| `RATE_LIMIT_WINDOW_MS`   | `60000`                                        | Janela do rate limit (ms)                        |
-| `RATE_LIMIT_MAX`         | `60`                                           | Máximo de requisições por IP na janela           |
-| `TRUST_PROXY`            | `false`                                        | Ative atrás de proxy reverso (Cloud Run)         |
+| Comando                            | Ação                                       |
+| :--------------------------------- | :----------------------------------------- |
+| `npm run dev`                      | Servidor local com reload (`node --watch`) |
+| `npm run lint`                     | ESLint                                     |
+| `npm run format:check`             | Prettier                                   |
+| `npm test`                         | Testes unitários e Worker (Vitest)         |
+| `npm run test:e2e`                 | Testes E2E desktop + mobile (Playwright)   |
+| `npx --yes wrangler@latest deploy` | Deploy gratuito no Cloudflare Workers      |
 
 </details>
 
-## Scripts e testes
+## Testes & Licença
 
 ```bash
-npm run dev            # Desenvolvimento com reload nativo (node --watch)
-npm run lint           # ESLint
-npm run format:check   # Prettier
-npm test               # Testes unitários e de rotas (Vitest)
-npm run test:e2e       # Testes E2E (Playwright)
+npm run lint && npm run format:check && npm test && npm run test:e2e
 ```
 
-Em ambientes com Chrome/Chromium pré-instalado fora do cache do Playwright:
+Distribuído sob licença **Apache-2.0** — veja [LICENSE](LICENSE).
 
-```bash
-PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/google-chrome npm run test:e2e
-```
-
-## Licença
-
-Apache-2.0
+[ci-badge]: https://github.com/andre12burger/Draw-Map/actions/workflows/ci.yml/badge.svg
+[ci-url]: https://github.com/andre12burger/Draw-Map/actions/workflows/ci.yml
+[demo-badge]: https://img.shields.io/badge/demo-Cloudflare_Workers-0f766e?style=flat-square
+[demo-url]: https://draw-map.andre12burger.workers.dev
+[license-badge]: https://img.shields.io/badge/license-Apache--2.0-121716?style=flat-square
+[node-badge]: https://img.shields.io/badge/node-%E2%89%A522.12-339933?style=flat-square
+[cost-badge]: https://img.shields.io/badge/infra-%240%20free%20tier-d9382e?style=flat-square
