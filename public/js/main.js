@@ -14,7 +14,11 @@ import {
 } from './core/state.js';
 import { tamanho as tamanhoUndo, tamanhoRedo } from './core/history.js';
 import { calcularMetricasRota, detectarVerticesSaltoIsolados } from './core/metrics.js';
-import { indicesQuebrasRota, indicesTocandoPoligono } from './core/selection.js';
+import {
+  cliparSegmentosNoPoligono,
+  indicesQuebrasRota,
+  transformarCoord,
+} from './core/selection.js';
 import { importarArquivoRota } from './core/route-import.js';
 import { gerarLinkCompartilhavel, lerRotaDaUrl } from './core/share.js';
 import {
@@ -41,26 +45,22 @@ import {
   alternarModoSegmento,
   aoArrastarPonto,
   aoInserirPonto,
+  aplicarAcaoRecorte,
   inserirPontoNaLinha,
   apararAntes,
   apararDepois,
   definirInicio,
-  definirModoIntervalo,
   desfazer,
   dividirNoPonto,
   enfileirarPonto,
   estaOcupado,
   fecharLoop,
   idaEVolta,
-  inverterIntervalo,
   inverterRota,
   limparRuidoRota,
   limparTudo,
-  manterIntervalo,
-  moverIntervalo,
   refazer,
   religarQuebra,
-  removerIntervalo,
   removerPonto,
   removerUltimoPonto,
 } from './map/draw.js';
@@ -374,7 +374,7 @@ const btnFecharQuebras = document.getElementById('btn-fechar-quebras');
 let indiceQuebraAtual = -1;
 let quebrasDispensadasTotal = -1;
 let modoSelecao = false;
-let intervaloSelecionado = null;
+let selecaoRecorte = null;
 
 function atualizarPillQuebras(estado) {
   if (!bannerQuebras || !bannerQuebrasTexto) return;
@@ -445,7 +445,7 @@ inscrever((estado) => {
     }
   }
   redesenhar(estado);
-  if (intervaloSelecionado && estado.coordenadasNiveis.length <= intervaloSelecionado.max) {
+  if (selecaoRecorte) {
     limparSelecaoCaixa({ manterBarra: modoSelecao });
   }
   atualizarBotoesHistorico();
@@ -1469,10 +1469,11 @@ const IDS_ACOES_SEL = [
   'btn-sel-street',
   'btn-sel-free',
   'btn-sel-pause',
-  'btn-sel-reverse',
   'btn-sel-keep',
   'btn-sel-delete',
 ];
+const barraSelTransform = document.getElementById('barra-sel-transform');
+const selTransformInfo = document.getElementById('sel-transform-info');
 let tipoSelecao = 'box';
 let modoMoverSel = false;
 let inicioCaixa = null;
@@ -1480,10 +1481,11 @@ let retanguloSelecao = null;
 let pontosLaco = [];
 let poligonoLaco = null;
 let camadaDestaqueSel = null;
-let marcadorMoverSel = null;
+let grupoTransformSel = null;
+let tfEstado = null;
 
 function atualizarBotoesAcaoSelecao() {
-  const tem = Boolean(intervaloSelecionado);
+  const tem = Boolean(selecaoRecorte?.pedacos?.length);
   for (const id of IDS_ACOES_SEL) {
     const el = document.getElementById(id);
     if (el) el.disabled = !tem;
@@ -1500,14 +1502,17 @@ function atualizarBotoesAcaoSelecao() {
     btnSelMove.classList.toggle('ativo', modoMoverSel);
     btnSelMove.setAttribute('aria-pressed', String(modoMoverSel));
   }
+  if (barraSelTransform) barraSelTransform.hidden = !modoMoverSel;
 }
 
 function removerAlcaMoverSelecao() {
-  if (marcadorMoverSel) {
-    mapa.removeLayer(marcadorMoverSel);
-    marcadorMoverSel = null;
+  if (grupoTransformSel) {
+    mapa.removeLayer(grupoTransformSel);
+    grupoTransformSel = null;
   }
+  tfEstado = null;
   modoMoverSel = false;
+  if (barraSelTransform) barraSelTransform.hidden = true;
 }
 
 function limparFormaSelecao() {
@@ -1531,23 +1536,19 @@ function limparDestaqueSelecao() {
   }
 }
 
-function desenharDestaqueSelecao(sel) {
+function desenharDestaqueSelecao(recorte) {
   limparDestaqueSelecao();
-  if (!sel) return;
-  const estado = getEstado();
+  if (!recorte?.pedacos?.length) return;
   const grupo = L.layerGroup();
-  const segs = Array.isArray(estado.segmentosRota) ? estado.segmentosRota : [];
-  const coords = Array.isArray(estado.coordenadasNiveis) ? estado.coordenadasNiveis : [];
 
-  for (let i = Math.max(1, sel.min + 1); i <= Math.min(segs.length - 1, sel.max); i += 1) {
-    const seg = segs[i];
-    if (!Array.isArray(seg) || seg.length < 2) continue;
+  for (const p of recorte.pedacos) {
+    if (!Array.isArray(p.polyline) || p.polyline.length < 2) continue;
     L.polyline(
-      seg.map(([lat, lng]) => [lat, lng]),
+      p.polyline.map(([lat, lng]) => [lat, lng]),
       {
         color: '#2563eb',
-        weight: 11,
-        opacity: 0.45,
+        weight: 10,
+        opacity: 0.48,
         lineCap: 'round',
         lineJoin: 'round',
         interactive: false,
@@ -1555,43 +1556,47 @@ function desenharDestaqueSelecao(sel) {
       },
     ).addTo(grupo);
   }
-  for (let i = Math.max(0, sel.min); i <= Math.min(coords.length - 1, sel.max); i += 1) {
-    const pt = coords[i];
-    if (!pt) continue;
-    L.circleMarker([pt.lat, pt.lng], {
-      radius: 15,
+  for (const pt of recorte.pontosCorte || []) {
+    L.circleMarker(pt, {
+      radius: 6,
       color: '#2563eb',
-      weight: 3,
-      fillColor: '#60a5fa',
-      fillOpacity: 0.2,
+      weight: 2.5,
+      fillColor: '#ffffff',
+      fillOpacity: 1,
       interactive: false,
-      className: 'selecao-destaque-ponto',
+      className: 'selecao-corte-ponto',
     }).addTo(grupo);
   }
   camadaDestaqueSel = grupo.addTo(mapa);
   grupo.eachLayer?.((l) => l.bringToFront?.());
 }
 
+function formatarComprimentoRecorte(metros) {
+  return metros >= 1000 ? `${(metros / 1000).toFixed(2)} km` : `${Math.round(metros)} m`;
+}
+
 function limparSelecaoCaixa({ manterBarra = false } = {}) {
   limparFormaSelecao();
   limparDestaqueSelecao();
   removerAlcaMoverSelecao();
-  intervaloSelecionado = null;
+  selecaoRecorte = null;
   if (infoSelecao) infoSelecao.textContent = '0 pts';
   atualizarBotoesAcaoSelecao();
   if (barraSelecao) barraSelecao.hidden = !manterBarra;
 }
 
-function finalizarHitsSelecao(hits) {
+function finalizarRecorteSelecao(recorte) {
   limparFormaSelecao();
-  if (!hits || hits.length === 0) {
+  if (!recorte?.pedacos?.length) {
     limparSelecaoCaixa({ manterBarra: modoSelecao });
     return;
   }
-  intervaloSelecionado = { min: hits[0], max: hits[hits.length - 1] };
-  desenharDestaqueSelecao(intervaloSelecionado);
+  selecaoRecorte = recorte;
+  desenharDestaqueSelecao(recorte);
   if (infoSelecao) {
-    infoSelecao.textContent = `${intervaloSelecionado.max - intervaloSelecionado.min + 1} pts (#${intervaloSelecionado.min + 1}–#${intervaloSelecionado.max + 1})`;
+    infoSelecao.textContent = tp('sel.slices', recorte.pedacos.length, {
+      dist: formatarComprimentoRecorte(recorte.comprimentoTotalM),
+    });
   }
   atualizarBotoesAcaoSelecao();
   if (barraSelecao) barraSelecao.hidden = false;
@@ -1640,47 +1645,207 @@ window.addEventListener('keydown', (evento) => {
 btnSelBox?.addEventListener('click', () => definirTipoSelecao('box'));
 btnSelLasso?.addEventListener('click', () => definirTipoSelecao('lasso'));
 
+function atualizarPreviewTransformSel() {
+  if (!tfEstado) return;
+  const {
+    pivot,
+    dLat,
+    dLng,
+    scale,
+    rotRad,
+    previewLinhas,
+    alcaCentro,
+    alcaRot,
+    alcaEscala,
+    moldura,
+    baseRotOff,
+    baseEscOff,
+  } = tfEstado;
+  for (let i = 0; i < tfEstado.pedacos.length; i += 1) {
+    const p = tfEstado.pedacos[i];
+    const pts = p.polyline.map(([lat, lng]) =>
+      transformarCoord(lat, lng, pivot, { dLat, dLng, scale, rotRad }),
+    );
+    previewLinhas[i]?.setLatLngs(pts);
+  }
+  const cLat = pivot.lat + dLat;
+  const cLng = pivot.lng + dLng;
+  alcaCentro?.setLatLng([cLat, cLng]);
+  const rPt = transformarCoord(pivot.lat + baseRotOff.lat, pivot.lng + baseRotOff.lng, pivot, {
+    dLat,
+    dLng,
+    scale,
+    rotRad,
+  });
+  const ePt = transformarCoord(pivot.lat + baseEscOff.lat, pivot.lng + baseEscOff.lng, pivot, {
+    dLat,
+    dLng,
+    scale,
+    rotRad,
+  });
+  alcaRot?.setLatLng(rPt);
+  alcaEscala?.setLatLng(ePt);
+  const cantos = tfEstado.cantosBase.map(([lat, lng]) =>
+    transformarCoord(lat, lng, pivot, { dLat, dLng, scale, rotRad }),
+  );
+  moldura?.setLatLngs(cantos);
+  if (selTransformInfo) {
+    const deg = Math.round((rotRad * 180) / Math.PI);
+    selTransformInfo.textContent = `${Math.round(scale * 100)}% · ${deg}°`;
+  }
+}
+
 btnSelMove?.addEventListener('click', () => {
-  if (!intervaloSelecionado) return;
+  if (!selecaoRecorte?.pedacos?.length) return;
   if (modoMoverSel) {
     removerAlcaMoverSelecao();
+    desenharDestaqueSelecao(selecaoRecorte);
     atualizarBotoesAcaoSelecao();
     return;
   }
-  const coords = getEstado().coordenadasNiveis.slice(
-    intervaloSelecionado.min,
-    intervaloSelecionado.max + 1,
+
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const p of selecaoRecorte.pedacos) {
+    for (const [lat, lng] of p.polyline) {
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+    }
+  }
+  const pivot = { lat: (minLat + maxLat) * 0.5, lng: (minLng + maxLng) * 0.5 };
+  const padLat = Math.max(0.00025, (maxLat - minLat) * 0.08);
+  const padLng = Math.max(0.00025, (maxLng - minLng) * 0.08);
+  const sLat = minLat - padLat;
+  const nLat = maxLat + padLat;
+  const wLng = minLng - padLng;
+  const eLng = maxLng + padLng;
+  const baseRotOff = { lat: nLat - pivot.lat + Math.max(0.00035, (nLat - sLat) * 0.25), lng: 0 };
+  const baseEscOff = { lat: sLat - pivot.lat, lng: eLng - pivot.lng };
+  const mLat = 111_320;
+  const mLng = 111_320 * Math.cos((pivot.lat * Math.PI) / 180);
+  const baseEscDist = Math.max(10, Math.hypot(baseEscOff.lat * mLat, baseEscOff.lng * mLng));
+  const baseRotAng = Math.atan2(baseRotOff.lat * mLat, baseRotOff.lng * mLng);
+
+  limparDestaqueSelecao();
+  const grupo = L.layerGroup().addTo(mapa);
+  const cantosBase = [
+    [sLat, wLng],
+    [sLat, eLng],
+    [nLat, eLng],
+    [nLat, wLng],
+  ];
+  const moldura = L.polygon(cantosBase, {
+    color: '#0f766e',
+    weight: 1.5,
+    dashArray: '5, 5',
+    fillOpacity: 0.06,
+    interactive: false,
+  }).addTo(grupo);
+  const previewLinhas = selecaoRecorte.pedacos.map((p) =>
+    L.polyline(
+      p.polyline.map(([lat, lng]) => [lat, lng]),
+      {
+        color: '#2563eb',
+        weight: 5,
+        opacity: 0.85,
+        dashArray: '7, 5',
+        interactive: false,
+      },
+    ).addTo(grupo),
   );
-  if (coords.length === 0) return;
-  const latC = coords.reduce((s, p) => s + p.lat, 0) / coords.length;
-  const lngC = coords.reduce((s, p) => s + p.lng, 0) / coords.length;
-  const basePos = { lat: latC, lng: lngC };
-  modoMoverSel = true;
-  atualizarBotoesAcaoSelecao();
-  marcadorMoverSel = L.marker([latC, lngC], {
+  const alcaCentro = L.marker([pivot.lat, pivot.lng], {
+    draggable: true,
+    icon: L.divIcon({ className: 'alca-mover-selecao', iconSize: [24, 24], iconAnchor: [12, 12] }),
+    zIndexOffset: 420,
+  }).addTo(grupo);
+  const alcaRot = L.marker([pivot.lat + baseRotOff.lat, pivot.lng + baseRotOff.lng], {
     draggable: true,
     icon: L.divIcon({
-      className: 'alca-mover-selecao',
-      iconSize: [24, 24],
-      iconAnchor: [12, 12],
+      className: 'alca-rotacionar-selecao',
+      iconSize: [18, 18],
+      iconAnchor: [9, 9],
     }),
-    zIndexOffset: 400,
-  }).addTo(mapa);
-  marcadorMoverSel.on('dragend', async () => {
-    const pos = marcadorMoverSel?.getLatLng();
-    const sel = intervaloSelecionado;
-    removerAlcaMoverSelecao();
-    atualizarBotoesAcaoSelecao();
-    if (!pos || !sel) return;
-    await moverIntervalo(sel.min, sel.max, pos.lat - basePos.lat, pos.lng - basePos.lng);
-    limparSelecaoCaixa({ manterBarra: modoSelecao });
+    zIndexOffset: 430,
+  }).addTo(grupo);
+  const alcaEscala = L.marker([pivot.lat + baseEscOff.lat, pivot.lng + baseEscOff.lng], {
+    draggable: true,
+    icon: L.divIcon({ className: 'alca-escalar-selecao', iconSize: [14, 14], iconAnchor: [7, 7] }),
+    zIndexOffset: 430,
+  }).addTo(grupo);
+
+  grupoTransformSel = grupo;
+  tfEstado = {
+    pedacos: selecaoRecorte.pedacos,
+    pivot,
+    dLat: 0,
+    dLng: 0,
+    scale: 1,
+    rotRad: 0,
+    cantosBase,
+    baseRotOff,
+    baseEscOff,
+    moldura,
+    previewLinhas,
+    alcaCentro,
+    alcaRot,
+    alcaEscala,
+  };
+  modoMoverSel = true;
+  atualizarBotoesAcaoSelecao();
+  if (selTransformInfo) selTransformInfo.textContent = t('sel.transform_hint');
+
+  alcaCentro.on('drag', () => {
+    const pos = alcaCentro.getLatLng();
+    tfEstado.dLat = pos.lat - tfEstado.pivot.lat;
+    tfEstado.dLng = pos.lng - tfEstado.pivot.lng;
+    atualizarPreviewTransformSel();
   });
-  mostrarToast(t('sel.move_hint'), { tipo: 'info', duracao: 2400 });
+  alcaRot.on('drag', () => {
+    const pos = alcaRot.getLatLng();
+    const dx = (pos.lng - (tfEstado.pivot.lng + tfEstado.dLng)) * mLng;
+    const dy = (pos.lat - (tfEstado.pivot.lat + tfEstado.dLat)) * mLat;
+    tfEstado.rotRad = Math.atan2(dy, dx) - baseRotAng;
+    atualizarPreviewTransformSel();
+  });
+  alcaEscala.on('drag', () => {
+    const pos = alcaEscala.getLatLng();
+    const dx = (pos.lng - (tfEstado.pivot.lng + tfEstado.dLng)) * mLng;
+    const dy = (pos.lat - (tfEstado.pivot.lat + tfEstado.dLat)) * mLat;
+    const dist = Math.hypot(dx, dy);
+    tfEstado.scale = Math.max(0.2, Math.min(4, dist / baseEscDist));
+    atualizarPreviewTransformSel();
+  });
+});
+
+document.getElementById('btn-sel-transform-cancel')?.addEventListener('click', () => {
+  removerAlcaMoverSelecao();
+  desenharDestaqueSelecao(selecaoRecorte);
+  atualizarBotoesAcaoSelecao();
+});
+
+document.getElementById('btn-sel-transform-apply')?.addEventListener('click', async () => {
+  if (!tfEstado) return;
+  const { pedacos, pivot, dLat, dLng, scale, rotRad } = tfEstado;
+  removerAlcaMoverSelecao();
+  await aplicarAcaoRecorte(pedacos, 'transform', { pivot, dLat, dLng, scale, rotRad });
+  limparSelecaoCaixa({ manterBarra: modoSelecao });
 });
 
 mapa.on('mousedown', (evento) => {
   if (!modoSelecao || modoMoverSel || evento.originalEvent?.button !== 0) return;
-  if (evento.originalEvent?.target?.closest?.('.alca-mover-selecao')) return;
+  if (
+    evento.originalEvent?.target?.closest?.(
+      '.alca-mover-selecao, .alca-rotacionar-selecao, .alca-escalar-selecao',
+    )
+  ) {
+    return;
+  }
+  evento.originalEvent?.preventDefault?.();
+  window.getSelection?.()?.removeAllRanges?.();
   limparFormaSelecao();
   if (tipoSelecao === 'lasso') {
     pontosLaco = [evento.latlng];
@@ -1710,10 +1875,11 @@ function finalizarArrastoSelecao(latlngFim = null) {
   const estado = getEstado();
   const coords = estado.coordenadasNiveis;
   const segs = estado.segmentosRota;
+  const modos = estado.modosTraco;
   if (tipoSelecao === 'lasso' && pontosLaco.length >= 3) {
     const poly = pontosLaco.map((p) => [p.lat, p.lng]);
     pontosLaco = [];
-    finalizarHitsSelecao(indicesTocandoPoligono(coords, segs, poly));
+    finalizarRecorteSelecao(cliparSegmentosNoPoligono(coords, segs, poly, { modosTraco: modos }));
     return;
   }
   if (!inicioCaixa) return;
@@ -1728,7 +1894,7 @@ function finalizarArrastoSelecao(latlngFim = null) {
     [bounds.getNorth(), bounds.getEast()],
     [bounds.getNorth(), bounds.getWest()],
   ];
-  finalizarHitsSelecao(indicesTocandoPoligono(coords, segs, poly));
+  finalizarRecorteSelecao(cliparSegmentosNoPoligono(coords, segs, poly, { modosTraco: modos }));
 }
 
 mapa.on('mousemove', (evento) => {
@@ -1753,19 +1919,22 @@ window.addEventListener('mouseup', () => {
 });
 
 document.getElementById('btn-sel-street')?.addEventListener('click', async () => {
-  if (!intervaloSelecionado) return;
-  await definirModoIntervalo(intervaloSelecionado.min, intervaloSelecionado.max, 'rua');
+  if (!selecaoRecorte?.pedacos?.length) return;
+  const pedacos = selecaoRecorte.pedacos;
   limparSelecaoCaixa({ manterBarra: modoSelecao });
+  await aplicarAcaoRecorte(pedacos, 'rua');
 });
 document.getElementById('btn-sel-free')?.addEventListener('click', async () => {
-  if (!intervaloSelecionado) return;
-  await definirModoIntervalo(intervaloSelecionado.min, intervaloSelecionado.max, 'livre');
+  if (!selecaoRecorte?.pedacos?.length) return;
+  const pedacos = selecaoRecorte.pedacos;
   limparSelecaoCaixa({ manterBarra: modoSelecao });
+  await aplicarAcaoRecorte(pedacos, 'livre');
 });
 document.getElementById('btn-sel-pause')?.addEventListener('click', async () => {
-  if (!intervaloSelecionado) return;
-  await definirModoIntervalo(intervaloSelecionado.min, intervaloSelecionado.max, 'pausa');
+  if (!selecaoRecorte?.pedacos?.length) return;
+  const pedacos = selecaoRecorte.pedacos;
   limparSelecaoCaixa({ manterBarra: modoSelecao });
+  await aplicarAcaoRecorte(pedacos, 'pausa');
 });
 document.getElementById('btn-limpar-ruido')?.addEventListener('click', () => {
   const res = limparRuidoRota();
@@ -1780,32 +1949,25 @@ document.getElementById('btn-limpar-ruido')?.addEventListener('click', () => {
   );
 });
 
-document.getElementById('btn-sel-reverse')?.addEventListener('click', () => {
-  if (!intervaloSelecionado) return;
-  inverterIntervalo(intervaloSelecionado.min, intervaloSelecionado.max);
+document.getElementById('btn-sel-keep')?.addEventListener('click', async () => {
+  if (!selecaoRecorte?.pedacos?.length) return;
+  const pedacos = selecaoRecorte.pedacos;
   limparSelecaoCaixa({ manterBarra: modoSelecao });
-});
-document.getElementById('btn-sel-keep')?.addEventListener('click', () => {
-  if (!intervaloSelecionado) return;
-  if (manterIntervalo(intervaloSelecionado.min, intervaloSelecionado.max)) {
+  if (await aplicarAcaoRecorte(pedacos, 'keep')) {
     mostrarToast('Trechos externos removidos (Ctrl+Z desfaz).', { tipo: 'sucesso', duracao: 2200 });
-  } else {
-    mostrarToast('Selecione ao menos 2 pontos para manter.', { tipo: 'aviso', duracao: 2000 });
   }
-  limparSelecaoCaixa({ manterBarra: modoSelecao });
 });
 document.getElementById('btn-sel-delete')?.addEventListener('click', async () => {
-  if (!intervaloSelecionado) return;
-  const totalAntes = getEstado().coordenadasNiveis.length;
-  const { min, max } = intervaloSelecionado;
-  const ok = await removerIntervalo(min, max);
-  if (ok && min > 0 && max < totalAntes - 1) {
+  if (!selecaoRecorte?.pedacos?.length) return;
+  const pedacos = selecaoRecorte.pedacos;
+  limparSelecaoCaixa({ manterBarra: modoSelecao });
+  const ok = await aplicarAcaoRecorte(pedacos, 'delete');
+  if (ok && indicesQuebrasRota(getEstado().modosTraco).length > 0) {
     mostrarToast(t('toast.gap_deleted'), { tipo: 'info', duracao: 2600 });
   }
-  limparSelecaoCaixa({ manterBarra: modoSelecao });
 });
 document.getElementById('btn-sel-clear')?.addEventListener('click', () => {
-  if (intervaloSelecionado) {
+  if (selecaoRecorte) {
     limparSelecaoCaixa({ manterBarra: modoSelecao });
     return;
   }

@@ -2,10 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  cliparSegmentosNoPoligono,
   indicesNoPoligono,
   indicesQuebrasRota,
   indicesTocandoPoligono,
   pontoEmPoligono,
+  transformarCoord,
 } from '../../public/js/core/selection.js';
 import { construirGrafoViario, rotearMultiPontoLocal } from '../../public/js/core/road-graph.js';
 import { otimizarBlocosMistos } from '../../public/js/map/paint-optimizer.js';
@@ -59,6 +61,42 @@ describe('core/selection (Laço & Quebras)', () => {
       [-32.038, -52.112],
     ];
     expect(indicesTocandoPoligono(coords, segs, caixaMeio)).toEqual([0, 1]);
+  });
+
+  it('cliparSegmentosNoPoligono recorta exatamente a parte interna e transforma coordenadas', () => {
+    const coords = [
+      { lat: -32.04, lng: -52.12 },
+      { lat: -32.04, lng: -52.1 },
+    ];
+    const segs = [
+      [[-32.04, -52.12]],
+      [
+        [-32.04, -52.12],
+        [-32.04, -52.1],
+      ],
+    ];
+    const caixa = [
+      [-32.042, -52.114],
+      [-32.042, -52.106],
+      [-32.038, -52.106],
+      [-32.038, -52.114],
+    ];
+    const rec = cliparSegmentosNoPoligono(coords, segs, caixa, { modosTraco: ['rua', 'rua'] });
+    expect(rec.pedacos).toHaveLength(1);
+    expect(rec.pedacos[0].entraNaBorda).toBe(true);
+    expect(rec.pedacos[0].saiNaBorda).toBe(true);
+    expect(rec.pedacos[0].inicio.pt[1]).toBeCloseTo(-52.114, 5);
+    expect(rec.pedacos[0].fim.pt[1]).toBeCloseTo(-52.106, 5);
+    expect(rec.pontosCorte).toHaveLength(2);
+
+    const [nLat, nLng] = transformarCoord(
+      -32.04,
+      -52.11,
+      { lat: -32.04, lng: -52.11 },
+      { dLat: 0.001, scale: 2, rotRad: 0 },
+    );
+    expect(nLat).toBeCloseTo(-32.039, 6);
+    expect(nLng).toBeCloseTo(-52.11, 6);
   });
 });
 

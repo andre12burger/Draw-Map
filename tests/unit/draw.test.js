@@ -20,6 +20,7 @@ import {
   alternarModoSegmento,
   aoArrastarPonto,
   aoInserirPonto,
+  aplicarAcaoRecorte,
   inserirPontoNaLinha,
   apararAntes,
   apararDepois,
@@ -38,6 +39,7 @@ import {
   removerPonto,
 } from '../../public/js/map/draw.js';
 import { buscarRota, buscarRotaLote, obterPontoRua } from '../../public/js/services/api.js';
+import { cliparSegmentosNoPoligono } from '../../public/js/core/selection.js';
 import { calcularDistanciaTotal } from '../../public/js/map/distance.js';
 import { redesenhar } from '../../public/js/map/render.js';
 import { commitEstado, getEstado, resetarEstado } from '../../public/js/core/state.js';
@@ -462,6 +464,45 @@ describe('draw — arrasto, lote e limpeza', () => {
     expect(await religarQuebra(1)).toBe(true);
     expect(getEstado().modosTraco).toEqual(['rua', 'rua']);
     expect(getEstado().segmentosRota[1][0]).toEqual([p1.lat, p1.lng]);
+  });
+
+  it('aplicarAcaoRecorte cria pontos de corte in-place no delete (0 HTTP, 1 Undo)', async () => {
+    const a = { lat: -32.04, lng: -52.12 };
+    const b = { lat: -32.04, lng: -52.1 };
+    commitEstado({
+      coordenadasNiveis: [a, b],
+      segmentosRota: [
+        [[a.lat, a.lng]],
+        [
+          [a.lat, a.lng],
+          [b.lat, b.lng],
+        ],
+      ],
+      modosTraco: ['rua', 'rua'],
+      distanciaTotal: 0,
+      contadorPontos: 2,
+    });
+    const est = getEstado();
+    const caixa = [
+      [-32.042, -52.114],
+      [-32.042, -52.106],
+      [-32.038, -52.106],
+      [-32.038, -52.114],
+    ];
+    const rec = cliparSegmentosNoPoligono(est.coordenadasNiveis, est.segmentosRota, caixa, {
+      modosTraco: est.modosTraco,
+    });
+
+    const ok = await aplicarAcaoRecorte(rec.pedacos, 'delete');
+    expect(ok).toBe(true);
+    expect(buscarRota).not.toHaveBeenCalled();
+    expect(getEstado().coordenadasNiveis).toHaveLength(4);
+    expect(getEstado().modosTraco).toEqual(['rua', 'rua', 'pausa', 'rua']);
+    expect(getEstado().coordenadasNiveis[1].lng).toBeCloseTo(-52.114, 5);
+    expect(getEstado().coordenadasNiveis[2].lng).toBeCloseTo(-52.106, 5);
+
+    desfazer();
+    expect(getEstado().coordenadasNiveis).toHaveLength(2);
   });
 
   it('importa rota em Modo Misto preservando saltos pausa e suporta substituir', async () => {

@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=37" />
+    <link rel="stylesheet" href="css/style.css?v=38" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -1877,15 +1877,6 @@
         </button>
         <button
           type="button"
-          id="btn-sel-reverse"
-          class="btn btn-contorno btn-mini"
-          data-i18n="sel.reverse"
-          disabled
-        >
-          Inverter
-        </button>
-        <button
-          type="button"
           id="btn-sel-keep"
           class="btn btn-contorno btn-mini"
           data-i18n="sel.keep_only"
@@ -1901,6 +1892,27 @@
           disabled
         >
           Excluir
+        </button>
+      </div>
+      <div id="barra-sel-transform" class="barra-sel-transform" hidden>
+        <span id="sel-transform-info" data-i18n="sel.transform_hint"
+          >Arraste para mover, girar ou redimensionar.</span
+        >
+        <button
+          type="button"
+          id="btn-sel-transform-cancel"
+          class="btn btn-contorno btn-mini"
+          data-i18n="sel.cancel_transform"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          id="btn-sel-transform-apply"
+          class="btn btn-primario btn-mini"
+          data-i18n="sel.apply_transform"
+        >
+          Aplicar
         </button>
       </div>
     </div>
@@ -2299,6 +2311,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=40"></script>
+    <script type="module" src="js/main.js?v=41"></script>
   </body>
 </html>
