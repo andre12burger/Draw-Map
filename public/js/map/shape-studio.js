@@ -29,7 +29,7 @@ import { calcularFidelidadeMolde, calcularMetricasRota } from '../core/metrics.j
 import {
   amostrarCentrosMascara,
   aplicarSegmentoPincelMascara,
-  coberturaNaMascara,
+  coberturaSegmentosNaMascara,
   contarCelulasAtivas,
   criarMascaraArea,
   extrairMascaraTerraDeMapa,
@@ -582,8 +582,13 @@ function metricasSpot(spot) {
       misto.trechos.map((tr) => tr.modo),
     ).sobreposicaoPct;
     const fid = calcularFidelidadeMolde(spot.molde, misto.pontos);
+    const penExtra = (spot.snapPenalty ?? 0) + (spot.maskPenalty ?? 0);
     const score =
-      fid.matchPct - fid.averageStrayM * 0.15 - ov * 0.35 - Math.abs(distKm - alvoKm) * 5;
+      fid.matchPct -
+      fid.averageStrayM * 0.15 -
+      ov * 0.35 -
+      Math.abs(distKm - alvoKm) * 5 -
+      penExtra;
     return {
       distanciaKm: distKm,
       overlapPct: ov,
@@ -600,11 +605,12 @@ function metricasSpot(spot) {
   const ov = spot.overlapBasePct;
   const matchPct = spot.matchBasePct ?? spot.matchPct;
   const desvio = spot.desvioBaseM ?? 0;
+  const penExtra = (spot.snapPenalty ?? 0) + (spot.maskPenalty ?? 0);
   return {
     distanciaKm: distKm,
     overlapPct: ov,
     matchPct,
-    score: matchPct - desvio * 0.15 - ov * 0.35 - Math.abs(distKm - alvoKm) * 5,
+    score: matchPct - desvio * 0.15 - ov * 0.35 - Math.abs(distKm - alvoKm) * 5 - penExtra,
     pausas: 0,
     tipoSalto: 'livre',
     rota: spot.rotaOriginal,
@@ -1201,9 +1207,16 @@ export async function ajustarForma() {
   rota = resultado;
   recalcularModosMistos();
   estadoCalculo = 'pronto';
+  const foraMascara =
+    mascaraArea &&
+    Math.min(
+      coberturaSegmentosNaMascara(mascaraArea, paresDaForma(forma), formaFechada(forma)),
+      coberturaSegmentosNaMascara(mascaraArea, resultado, false),
+    ) < 0.98;
   mensagem = rotaLocal
     ? 'Fitted instantly on local road graph. Click “Use route” to keep it.'
     : 'Route fitted to the streets. Click “Use route” to keep it.';
+  if (foraMascara) mensagem += ' · Parte do desenho está fora da área pintada.';
   desenharRota();
   publicar();
   return resultado;
@@ -1382,6 +1395,7 @@ export function atualizarAlvo(valorKm) {
   alvoKm = arredondarKm(alvo);
   definirAlvoKm(alvoKm);
   atualizarForma(formaId, { size: tamanho });
+  if (spotsAtuais.length > 0) atualizarSpotsParaModoMisto();
   estadoCalculo = 'calculando';
   mensagem = 'Resizing the shape…';
   publicar();
@@ -1457,7 +1471,9 @@ export async function procurarMelhorEncaixe() {
     limitar(base.size * ((km * 1000) / perimetroBase), SHAPE_MIN_SIZE_M, TAMANHO_MAX_M);
   const midKm = (minKm + maxKm) / 2;
 
-  const centrosMascara = mascaraArea ? amostrarCentrosMascara(mascaraArea, 8) : [];
+  const centrosMascara = mascaraArea
+    ? amostrarCentrosMascara(mascaraArea, 8, Math.max(base.size * 0.48, 80))
+    : [];
   const offsets =
     centrosMascara.length > 0
       ? [
@@ -1535,18 +1551,18 @@ export async function procurarMelhorEncaixe() {
           },
         ];
 
-  // Se houver grafo local, expandimos para 10 candidatos (0 chamadas HTTP).
-  if (local) {
+  // Se houver grafo local e NÃO houver máscara ativa, expandimos com 2 extras sem duplicar rótulo.
+  if (local && !mascaraArea) {
     offsets.push(
       {
-        label: 'Spot 8',
+        label: `Spot ${offsets.length}`,
         size: escalaParaKm(maxKm),
         rotation: (anguloMalha ?? base.rotation) + rotMax,
         scaleX: 1,
         center: deslocarCentro(base.center, base.size * 0.22, 0),
       },
       {
-        label: 'Spot 9',
+        label: `Spot ${offsets.length + 1}`,
         size: escalaParaKm(minKm),
         rotation: (anguloMalha ?? base.rotation) - rotMax,
         scaleX: 1,
@@ -1614,10 +1630,16 @@ export async function procurarMelhorEncaixe() {
       }
 
       // Penaliza pontas que caíram em água/fora da malha viária ou fora da máscara ativa.
+      // Quando há máscara ativa, mede tanto o molde (arestas+vértices) quanto a rota real.
       const offRoadM = calcularMaxSnapDistM(molde, res);
       const snapPenalty = offRoadM > 70 ? (offRoadM - 70) * 0.25 : 0;
-      const maskCov = mascaraArea ? coberturaNaMascara(mascaraArea, molde) : 1;
-      const maskPenalty = mascaraArea ? (1 - maskCov) * 85 : 0;
+      const maskCov = mascaraArea
+        ? Math.min(
+            coberturaSegmentosNaMascara(mascaraArea, molde, formaFechada(forma)),
+            coberturaSegmentosNaMascara(mascaraArea, res, false),
+          )
+        : 1;
+      const maskPenalty = mascaraArea ? (1 - maskCov) * 160 : 0;
       const score =
         matchPct -
         desvio * 0.15 -
@@ -1648,6 +1670,8 @@ export async function procurarMelhorEncaixe() {
         corridor,
         offRoadM,
         maskCovPct: Math.round(maskCov * 100),
+        snapPenalty,
+        maskPenalty,
         tipoSalto: ops.tipoSalto,
       };
     };
@@ -1664,9 +1688,19 @@ export async function procurarMelhorEncaixe() {
   if (meu !== versao) return false;
 
   const baseline = resultados.find((r) => r.label === 'Where it was') || null;
-  const outros = resultados
+  let outros = resultados
     .filter((r) => r.label !== 'Where it was')
     .sort((a, b) => b.score - a.score);
+  let avisoMascara = '';
+  if (mascaraArea) {
+    const estritos = outros.filter((r) => (r.maskCovPct ?? 0) >= 98);
+    if (estritos.length > 0) {
+      outros = estritos;
+    } else {
+      avisoMascara =
+        'Nenhum local coube 100% na área pintada — reduza a distância alvo ou amplie a máscara.';
+    }
+  }
   const ordenados = (baseline ? [baseline, ...outros] : outros).map((s) => ({
     ...s,
     deltaF1: baseline && s !== baseline ? s.matchPct - baseline.matchPct : 0,
@@ -1674,6 +1708,10 @@ export async function procurarMelhorEncaixe() {
       baseline && s !== baseline ? Number((s.distanciaKm - baseline.distanciaKm).toFixed(1)) : 0,
   }));
   const melhor = ordenados.find((r) => r.label !== 'Where it was') ?? ordenados[0];
+
+  if (avisoMascara) {
+    mostrarToast(avisoMascara, { tipo: 'aviso', duracao: 4200 });
+  }
 
   if (!melhor) {
     limparBboxBusca();

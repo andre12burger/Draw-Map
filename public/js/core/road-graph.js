@@ -318,18 +318,27 @@ export function rotearMultiPontoLocal(grafo, pontos, { maxSnapM = 90 } = {}) {
 /**
  * Mapeia os segmentos de uma rota existente para os IDs de arestas do grafo
  * viário local (usado para "Optimize existing route" no RPP).
+ * Ignora trechos `'livre'`/`'pausa'` e reinicia o nó anterior a cada segmento
+ * para nunca ligar pulos retos sobre quadras a ruas aleatórias.
  * @param {ReturnType<typeof construirGrafoViario>} grafo
  * @param {Array<Array<[number,number]>>} segmentos
- * @param {{maxSnapM?:number}} [opcoes]
+ * @param {{maxSnapM?:number, maxBridgeM?:number, modos?:Array<string>|null}} [opcoes]
  * @returns {Set<number>}
  */
-export function mapearRotaParaArestas(grafo, segmentos, { maxSnapM = 35 } = {}) {
+export function mapearRotaParaArestas(
+  grafo,
+  segmentos,
+  { maxSnapM = 45, maxBridgeM = 450, modos = null } = {},
+) {
   const obrigatorias = new Set();
   if (!grafo || !Array.isArray(segmentos)) return obrigatorias;
 
-  let noAnterior = null;
-  for (const seg of segmentos) {
+  for (let s = 0; s < segmentos.length; s += 1) {
+    const seg = segmentos[s];
+    const modo = Array.isArray(modos) ? modos[s] : 'rua';
+    if (modo === 'livre' || modo === 'pausa') continue;
     if (!Array.isArray(seg)) continue;
+    let noAnterior = null;
     for (const pt of seg) {
       const lat = Number(pt?.[0]);
       const lng = Number(pt?.[1]);
@@ -338,7 +347,7 @@ export function mapearRotaParaArestas(grafo, segmentos, { maxSnapM = 35 } = {}) 
       if (!snap) continue;
       if (noAnterior && noAnterior !== snap.id) {
         const res = caminhoMinimo(grafo, noAnterior, snap.id);
-        if (res && res.dist <= 250) {
+        if (res && res.dist <= maxBridgeM) {
           for (const eid of res.edgeIds) obrigatorias.add(eid);
         }
       }

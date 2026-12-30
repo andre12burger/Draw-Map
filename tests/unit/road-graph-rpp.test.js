@@ -64,6 +64,30 @@ describe('core/road-graph', () => {
     ]);
     expect(arestas.size).toBe(2);
   });
+
+  it('mapearRotaParaArestas ignora trechos livre/pausa e não liga segmentos separados', () => {
+    const grafo = construirGrafoViario(gradeRuas(3, 3));
+    const arestas = mapearRotaParaArestas(
+      grafo,
+      [
+        [
+          [-32.04, -52.12],
+          [-32.04, -52.119],
+        ],
+        [
+          [-32.04, -52.119],
+          [-32.038, -52.118],
+        ],
+        [
+          [-32.038, -52.118],
+          [-32.038, -52.119],
+        ],
+      ],
+      { modos: ['rua', 'livre', 'rua'] },
+    );
+    // Apenas as 2 arestas 'rua' (não conecta o salto 'livre' no meio)
+    expect(arestas.size).toBe(2);
+  });
 });
 
 describe('core/rpp-solver', () => {

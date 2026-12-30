@@ -525,10 +525,82 @@ export function coberturaNaMascara(mascara, pontos) {
 }
 
 /**
- * Amostra até `maxPontos` centros espalhados pelas regiões mais internas da
- * máscara (longe de margens/água/bordas apagadas).
+ * Avalia se **todos os segmentos** (vértices + amostras intermediárias a cada
+ * `passoM` metros) permanecem dentro da área pintada — impede que arestas
+ * atravessem água ou áreas apagadas entre dois vértices em terra firme.
  */
-export function amostrarCentrosMascara(mascara, maxPontos = 8) {
+export function coberturaSegmentosNaMascara(mascara, pontos, fechada = false, passoM = 50) {
+  if (!mascara?.ativas || !Array.isArray(pontos) || pontos.length === 0) return 1;
+  const norm = pontos
+    .map((p) =>
+      Array.isArray(p)
+        ? { lat: Number(p[0]), lng: Number(p[1]) }
+        : { lat: Number(p?.lat), lng: Number(p?.lng) },
+    )
+    .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+  if (norm.length === 0) return 1;
+  if (norm.length === 1) return pontoPermitidoNaMascara(mascara, norm[0]) ? 1 : 0;
+
+  let total = 0;
+  let dentro = 0;
+  const limite = fechada ? norm.length : norm.length - 1;
+  const passo = Math.max(15, Number(passoM) || 50);
+
+  for (let i = 0; i < limite; i += 1) {
+    const a = norm[i];
+    const b = norm[(i + 1) % norm.length];
+    const cosLat = Math.max(0.1, Math.cos(((a.lat + b.lat) * 0.5 * Math.PI) / 180));
+    const distM = Math.hypot(
+      (b.lat - a.lat) * METROS_POR_GRAU,
+      (b.lng - a.lng) * METROS_POR_GRAU * cosLat,
+    );
+    const divisoes = Math.max(1, Math.min(20, Math.ceil(distM / passo)));
+    for (let s = 0; s < divisoes; s += 1) {
+      const t = s / divisoes;
+      const lat = a.lat + (b.lat - a.lat) * t;
+      const lng = a.lng + (b.lng - a.lng) * t;
+      total += 1;
+      if (pontoPermitidoNaMascara(mascara, [lat, lng])) dentro += 1;
+    }
+  }
+  const ultimo = norm[fechada ? 0 : norm.length - 1];
+  total += 1;
+  if (pontoPermitidoNaMascara(mascara, ultimo)) dentro += 1;
+  return total > 0 ? dentro / total : 1;
+}
+
+/**
+ * Mede a fração de um disco de raio `raioM` em torno de `{lat, lng}` que cabe
+ * dentro da máscara (centro + 6 pontos internos + 12 pontos na borda).
+ */
+function folgaDiscoNaMascara(mascara, lat, lng, raioM) {
+  if (!pontoPermitidoNaMascara(mascara, [lat, lng])) return 0;
+  if (raioM <= 0) return 1;
+  const cosLat = Math.max(0.1, Math.cos((lat * Math.PI) / 180));
+  let total = 1;
+  let dentro = 1;
+  for (const [fator, n] of [
+    [0.5, 6],
+    [1, 12],
+  ]) {
+    const r = raioM * fator;
+    for (let k = 0; k < n; k += 1) {
+      const ang = (k / n) * Math.PI * 2;
+      const pLat = lat + (Math.sin(ang) * r) / METROS_POR_GRAU;
+      const pLng = lng + (Math.cos(ang) * r) / (METROS_POR_GRAU * cosLat);
+      total += 1;
+      if (pontoPermitidoNaMascara(mascara, [pLat, pLng])) dentro += 1;
+    }
+  }
+  return dentro / total;
+}
+
+/**
+ * Amostra até `maxPontos` centros espalhados pelas regiões mais internas da
+ * máscara. Quando `raioFormaM > 0`, prioriza locais onde o **disco inteiro** da
+ * forma cabe dentro da área pintada (evitando água e bordas cortadas).
+ */
+export function amostrarCentrosMascara(mascara, maxPontos = 8, raioFormaM = 0) {
   if (!mascara?.ativas) return [];
   const { bbox, cols, rows, ativas } = mascara;
   const sLat = (bbox.maxLat - bbox.minLat) / rows;
@@ -539,30 +611,36 @@ export function amostrarCentrosMascara(mascara, maxPontos = 8) {
   for (let row = 0; row < rows; row += passo) {
     for (let col = 0; col < cols; col += passo) {
       if (ativas[row * cols + col] !== 1) continue;
-      let vizinhos = 0;
-      const rViz = Math.max(1, passo);
-      for (let dr = -rViz; dr <= rViz; dr += rViz) {
-        for (let dc = -rViz; dc <= rViz; dc += rViz) {
-          const nr = row + dr;
-          const nc = col + dc;
-          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && ativas[nr * cols + nc] === 1) {
-            vizinhos += 1;
+      const lat = bbox.minLat + (row + 0.5) * sLat;
+      const lng = bbox.minLng + (col + 0.5) * sLng;
+      let folga;
+      if (raioFormaM > 0) {
+        folga = folgaDiscoNaMascara(mascara, lat, lng, raioFormaM);
+      } else {
+        let vizinhos = 0;
+        const rViz = Math.max(1, passo);
+        for (let dr = -rViz; dr <= rViz; dr += rViz) {
+          for (let dc = -rViz; dc <= rViz; dc += rViz) {
+            const nr = row + dr;
+            const nc = col + dc;
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && ativas[nr * cols + nc] === 1) {
+              vizinhos += 1;
+            }
           }
         }
+        folga = vizinhos / 9;
       }
-      candidatos.push({
-        lat: bbox.minLat + (row + 0.5) * sLat,
-        lng: bbox.minLng + (col + 0.5) * sLng,
-        vizinhos,
-      });
+      candidatos.push({ lat, lng, folga });
     }
   }
 
   if (candidatos.length === 0) return [];
-  candidatos.sort((a, b) => b.vizinhos - a.vizinhos);
+  candidatos.sort((a, b) => b.folga - a.folga);
+  const cabem = raioFormaM > 0 ? candidatos.filter((c) => c.folga >= 0.99) : [];
+  const pool = cabem.length > 0 ? cabem : candidatos;
   const escolhidos = [];
   const minDistSq = ((bbox.maxLat - bbox.minLat) / Math.max(2, Math.sqrt(maxPontos))) ** 2 * 0.45;
-  for (const c of candidatos) {
+  for (const c of pool) {
     if (escolhidos.length >= maxPontos) break;
     const perto = escolhidos.some((e) => {
       const dl = e.lat - c.lat;

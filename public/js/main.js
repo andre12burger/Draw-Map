@@ -1494,6 +1494,7 @@ function fecharMenuComandos() {
   if (!menuComandos || !btnMenuComandos) return;
   menuComandos.hidden = true;
   btnMenuComandos.setAttribute('aria-expanded', 'false');
+  document.querySelector('.barra-superior')?.classList.remove('menu-aberto');
 }
 
 function renderizarMenuComandos() {
@@ -1766,6 +1767,7 @@ btnMenuComandos?.addEventListener('click', (evento) => {
   if (abrir) renderizarMenuComandos();
   if (menuComandos) menuComandos.hidden = !abrir;
   btnMenuComandos.setAttribute('aria-expanded', String(abrir));
+  document.querySelector('.barra-superior')?.classList.toggle('menu-aberto', abrir);
 });
 
 document.addEventListener('click', (evento) => {

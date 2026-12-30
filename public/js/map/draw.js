@@ -546,15 +546,31 @@ export async function importarRota(pontos, { modosSegmentos = null, substituir =
         }
       }
 
-      for (let i = 0; i < modosSegmentos.length; i += 1) {
-        const a = normalizados[i];
-        const b = normalizados[i + 1];
-        coordenadas.push(b);
-        estado.segmentosRota.push([
-          [a.lat, a.lng],
-          [b.lat, b.lng],
-        ]);
-        estado.modosTraco.push(modosSegmentos[i]);
+      // Agrupa trechos consecutivos de 'rua' em uma única polilinha para não
+      // lotar o mapa de bolinhas brancas em cada vértice da curva viária.
+      let i = 0;
+      while (i < modosSegmentos.length) {
+        const modoAtual = modosSegmentos[i];
+        if (modoAtual === 'rua') {
+          const segPts = [[normalizados[i].lat, normalizados[i].lng]];
+          while (i < modosSegmentos.length && modosSegmentos[i] === 'rua') {
+            segPts.push([normalizados[i + 1].lat, normalizados[i + 1].lng]);
+            i += 1;
+          }
+          coordenadas.push(normalizados[i]);
+          estado.segmentosRota.push(segPts);
+          estado.modosTraco.push('rua');
+        } else {
+          const a = normalizados[i];
+          const b = normalizados[i + 1];
+          coordenadas.push(b);
+          estado.segmentosRota.push([
+            [a.lat, a.lng],
+            [b.lat, b.lng],
+          ]);
+          estado.modosTraco.push(modoAtual);
+          i += 1;
+        }
       }
 
       aplicar(estado);

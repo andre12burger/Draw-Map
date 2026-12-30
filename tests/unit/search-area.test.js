@@ -4,6 +4,7 @@ import {
   aplicarPincelMascara,
   aplicarSegmentoPincelMascara,
   coberturaNaMascara,
+  coberturaSegmentosNaMascara,
   contarCelulasAtivas,
   criarMascaraArea,
   ehCorAguaOsm,
@@ -82,5 +83,27 @@ describe('map/search-area (raster suave)', () => {
     for (const c of centros) {
       expect(pontoPermitidoNaMascara(mascara, c)).toBe(true);
     }
+  });
+
+  it('coberturaSegmentosNaMascara detecta aresta cruzando água e raioFormaM evita faixas estreitas', () => {
+    const mascara = criarMascaraArea(bbox, { cols: 40, rows: 30 });
+    // Canal vertical de água no meio
+    for (let r = 0; r < 30; r += 1) {
+      for (let c = 18; c <= 22; c += 1) mascara.ativas[r * 40 + c] = 0;
+    }
+    // Ambos os vértices estão em terra, mas a aresta cruza o canal
+    const cov = coberturaSegmentosNaMascara(mascara, [
+      [-32.04, -52.145],
+      [-32.04, -52.115],
+    ]);
+    expect(cov).toBeLessThan(0.95);
+
+    // Apaga lado direito deixando apenas uma faixa estreita; lado esquerdo cabe o disco inteiro
+    for (let r = 0; r < 30; r += 1) {
+      for (let c = 25; c < 40; c += 1) mascara.ativas[r * 40 + c] = 0;
+    }
+    const centros = amostrarCentrosMascara(mascara, 3, 450);
+    expect(centros.length).toBeGreaterThan(0);
+    expect(centros[0].lng).toBeLessThan(-52.133);
   });
 });

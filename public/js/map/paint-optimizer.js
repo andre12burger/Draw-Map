@@ -173,6 +173,20 @@ export async function otimizarRotaAtual() {
       mostrarToast('Draw or import a route first, or use Paint streets.', { tipo: 'aviso' });
       return false;
     }
+    const temSaltos =
+      Array.isArray(estado.modosTraco) &&
+      estado.modosTraco.some((m) => m === 'livre' || m === 'pausa');
+    if (temSaltos) {
+      atualizarBannerRpp(
+        'Rota mista (com trechos Livres/Pausa): RPP só otimiza ruas puras para não distorcer os saltos. Use "Pintar" para escolher as ruas.',
+        false,
+      );
+      mostrarToast(
+        'Rota contém retas Livres/Pausa — use "Pintar" para otimizar apenas trechos de rua.',
+        { tipo: 'aviso', duracao: 4000 },
+      );
+      return false;
+    }
     const bbox = bboxDaRota(estado.segmentosRota);
     if (!bbox) return false;
     mostrarToast('Loading local street graph for RPP optimization…', {
@@ -188,11 +202,30 @@ export async function otimizarRotaAtual() {
 
   const obrigatorias = usandoPintura
     ? arestasPintadas
-    : mapearRotaParaArestas(grafo, estado.segmentosRota);
+    : mapearRotaParaArestas(grafo, estado.segmentosRota, { modos: estado.modosTraco });
 
   if (obrigatorias.size === 0) {
     mostrarToast('No matching street edges found to optimize.', { tipo: 'aviso' });
     return false;
+  }
+
+  const antes = calcularMetricasRota(estado.segmentosRota, estado.perfilRota, estado.modosTraco);
+  if (!usandoPintura && antes.distanciaKm > 0.2) {
+    let compObrigatorioM = 0;
+    for (const eid of obrigatorias) compObrigatorioM += grafo.edges[eid]?.weight ?? 0;
+    const cobertura = compObrigatorioM / (antes.distanciaKm * 1000);
+    if (cobertura < 0.7) {
+      ultimaSolucao = null;
+      atualizarBannerRpp(
+        `Grafo local cobriu apenas ${Math.round(cobertura * 100)}% das ruas da rota — aproxime o zoom ou ative "Ruas" antes de otimizar.`,
+        false,
+      );
+      mostrarToast('Cobertura viária insuficiente para otimizar sem perder parte do desenho.', {
+        tipo: 'aviso',
+        duracao: 3800,
+      });
+      return false;
+    }
   }
 
   const startCoord = estado.coordenadasNiveis[0];
@@ -212,9 +245,19 @@ export async function otimizarRotaAtual() {
     return false;
   }
 
+  const depoisKmNum = sol.distanciaM / 1000;
+  const depoisKm = depoisKmNum.toFixed(2);
+  if (!usandoPintura && depoisKmNum >= antes.distanciaKm - 0.02) {
+    ultimaSolucao = null;
+    atualizarBannerRpp(
+      `Rota já otimizada (${antes.distanciaKm.toFixed(2)} km → ${depoisKm} km · ${sol.overlapPct}% overlap).`,
+      false,
+    );
+    mostrarToast('Nenhuma redução encontrada — rota original mantida.', { tipo: 'info' });
+    return false;
+  }
+
   ultimaSolucao = sol;
-  const antes = calcularMetricasRota(estado.segmentosRota, estado.perfilRota, estado.modosTraco);
-  const depoisKm = (sol.distanciaM / 1000).toFixed(2);
   const texto = usandoPintura
     ? `RPP: ${depoisKm} km · ${sol.overlapPct}% overlap (${sol.tempoMs} ms)`
     : `${antes.distanciaKm.toFixed(2)} -> ${depoisKm} km · ${antes.sobreposicaoPct}% -> ${sol.overlapPct}% overlap (${sol.tempoMs} ms)`;

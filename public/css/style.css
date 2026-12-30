@@ -265,6 +265,11 @@ input {
   pointer-events: none;
 }
 
+.barra-superior.menu-aberto,
+.barra-superior:has(.menu-comandos:not([hidden])) {
+  z-index: var(--z-popover);
+}
+
 .marca {
   position: relative;
   pointer-events: auto;
