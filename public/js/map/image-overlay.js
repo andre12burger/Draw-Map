@@ -128,7 +128,8 @@ function decorarElemento(camada) {
   elemento.setAttribute('draggable', 'false');
   elemento.style.pointerEvents = 'none';
   elemento.style.transformOrigin = 'center center';
-  elemento.style.transform = estado?.rotation ? `rotate(${estado.rotation}deg)` : '';
+  // `projectShape()` gira no sentido anti-horário (+deg CCW); CSS `rotate()` é horário (+deg CW).
+  elemento.style.transform = estado?.rotation ? `rotate(${-estado.rotation}deg)` : '';
   elemento.style.rotate = '';
 }
 
@@ -289,7 +290,7 @@ function criarCamadaImagem(url, bounds, opacidade, rotacao) {
         img.style.display = 'block';
         img.style.pointerEvents = 'none';
         img.style.transformOrigin = 'center center';
-        img.style.transform = this.options.rotation ? `rotate(${this.options.rotation}deg)` : '';
+        img.style.transform = this.options.rotation ? `rotate(${-this.options.rotation}deg)` : '';
         wrap.appendChild(img);
         this._wrap = wrap;
         this._img = img;
@@ -330,7 +331,7 @@ function criarCamadaImagem(url, bounds, opacidade, rotacao) {
       },
       setRotation(deg) {
         this.options.rotation = deg;
-        if (this._img) this._img.style.transform = deg ? `rotate(${deg}deg)` : '';
+        if (this._img) this._img.style.transform = deg ? `rotate(${-deg}deg)` : '';
         return this;
       },
       getElement() {

@@ -311,22 +311,29 @@ function agendarElevacaoTerrarium(estado) {
   }, 900);
 }
 
-const pillQuebras = document.getElementById('pill-quebras');
+const bannerQuebras = document.getElementById('banner-quebras');
+const bannerQuebrasTexto = document.getElementById('banner-quebras-texto');
+const btnVerQuebra = document.getElementById('btn-ver-quebra');
+const btnFecharQuebras = document.getElementById('btn-fechar-quebras');
 let indiceQuebraAtual = -1;
+let quebrasDispensadasTotal = -1;
 
 function atualizarPillQuebras(estado) {
-  if (!pillQuebras) return;
+  if (!bannerQuebras || !bannerQuebrasTexto) return;
   const quebras = indicesQuebrasRota(estado?.modosTraco);
   if (quebras.length === 0) {
-    pillQuebras.hidden = true;
+    bannerQuebras.hidden = true;
     indiceQuebraAtual = -1;
+    quebrasDispensadasTotal = -1;
     return;
   }
-  pillQuebras.hidden = false;
-  pillQuebras.textContent = tp('route.gaps', quebras.length);
+  if (quebras.length !== quebrasDispensadasTotal) {
+    bannerQuebras.hidden = false;
+  }
+  bannerQuebrasTexto.textContent = tp('gaps.count', quebras.length);
 }
 
-pillQuebras?.addEventListener('click', () => {
+btnVerQuebra?.addEventListener('click', () => {
   const estado = getEstado();
   const quebras = indicesQuebrasRota(estado.modosTraco);
   if (quebras.length === 0) return;
@@ -341,6 +348,12 @@ pillQuebras?.addEventListener('click', () => {
       duracao: 1600,
     });
   }
+});
+
+btnFecharQuebras?.addEventListener('click', () => {
+  const quebras = indicesQuebrasRota(getEstado().modosTraco);
+  quebrasDispensadasTotal = quebras.length;
+  if (bannerQuebras) bannerQuebras.hidden = true;
 });
 
 // O observer redesenha sempre que o estado muda (clique, drag, undo, clear).
@@ -513,6 +526,7 @@ inicializarDiscoveryModal({
     definirFerramenta('forma');
     definirPainelAberto(true);
     if (imagemInfo?.url) {
+      urlUltimaImagemVetorizada = imagemInfo.url;
       const geo = obterGeometriaForma();
       aplicarOverlayImagem(imagemInfo.url, {
         center: geo?.center,
@@ -522,6 +536,7 @@ inicializarDiscoveryModal({
         opacity: 0.45,
         interativa: false,
       });
+      sincronizarBotaoVetorizar();
     }
   },
   aoAplicarImagemApenas: (url) => {
@@ -635,6 +650,16 @@ inputImportarRota?.addEventListener('change', () => {
 // --- Imagem de referência ----------------------------------------------------
 
 let urlImagemReferencia = null;
+let urlUltimaImagemVetorizada = null;
+
+function sincronizarBotaoVetorizar() {
+  const btn = document.getElementById('btn-vetorizar-imagem');
+  if (!btn) return;
+  const jaVetorizada =
+    Boolean(urlImagemReferencia) && urlImagemReferencia === urlUltimaImagemVetorizada;
+  btn.textContent = jaVetorizada ? t('route.already_traced') : t('route.trace');
+  btn.disabled = jaVetorizada;
+}
 
 const controloOpacidade = document.getElementById('controlo-opacidade');
 const inputOpacidade = document.getElementById('input-opacidade');
@@ -665,6 +690,8 @@ inputImagem?.addEventListener('change', () => {
 
   if (urlImagemReferencia) URL.revokeObjectURL(urlImagemReferencia);
   urlImagemReferencia = URL.createObjectURL(arquivo);
+  urlUltimaImagemVetorizada = null;
+  sincronizarBotaoVetorizar();
 
   const centro = mapa.getCenter();
   const opacidade = Number(inputOpacidade?.value ?? 50) / 100;
@@ -695,6 +722,8 @@ function limparOverlayReferencia() {
     URL.revokeObjectURL(urlImagemReferencia);
   }
   urlImagemReferencia = null;
+  urlUltimaImagemVetorizada = null;
+  sincronizarBotaoVetorizar();
   if (controloOpacidade) controloOpacidade.hidden = true;
   const ctrlForma = document.getElementById('controlo-opacidade-forma');
   if (ctrlForma) ctrlForma.hidden = true;
@@ -1308,6 +1337,7 @@ document.getElementById('btn-fechar-rpp')?.addEventListener('click', () => {
 
 // Seleção em bloco: Caixa (retângulo) ou Laço (polígono livre) + Mover
 const btnSelect = document.getElementById('btn-selecionar-trecho');
+const btnSelectDock = document.getElementById('btn-selecionar-dock');
 const btnSelBox = document.getElementById('btn-sel-modo-box');
 const btnSelLasso = document.getElementById('btn-sel-modo-lasso');
 const btnSelMove = document.getElementById('btn-sel-move');
@@ -1405,9 +1435,10 @@ function definirTipoSelecao(novo) {
 
 function alternarModoSelecao() {
   modoSelecao = !modoSelecao;
-  if (btnSelect) {
-    btnSelect.classList.toggle('ativo', modoSelecao);
-    btnSelect.setAttribute('aria-pressed', String(modoSelecao));
+  for (const b of [btnSelect, btnSelectDock]) {
+    if (!b) continue;
+    b.classList.toggle('ativo', modoSelecao);
+    b.setAttribute('aria-pressed', String(modoSelecao));
   }
   if (modoSelecao) {
     mapa.dragging.disable();
@@ -1423,6 +1454,18 @@ function alternarModoSelecao() {
 }
 
 btnSelect?.addEventListener('click', alternarModoSelecao);
+btnSelectDock?.addEventListener('click', alternarModoSelecao);
+window.addEventListener('keydown', (evento) => {
+  if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
+  if (ehCampoEditavel(evento.target)) return;
+  const k = evento.key.toLowerCase();
+  if (k === 's') {
+    evento.preventDefault();
+    alternarModoSelecao();
+  } else if (k === 'escape' && modoSelecao) {
+    alternarModoSelecao();
+  }
+});
 btnSelBox?.addEventListener('click', () => definirTipoSelecao('box'));
 btnSelLasso?.addEventListener('click', () => definirTipoSelecao('lasso'));
 
@@ -1582,9 +1625,10 @@ document.getElementById('btn-sel-delete')?.addEventListener('click', async () =>
 });
 document.getElementById('btn-sel-clear')?.addEventListener('click', () => {
   modoSelecao = false;
-  if (btnSelect) {
-    btnSelect.classList.remove('ativo');
-    btnSelect.setAttribute('aria-pressed', 'false');
+  for (const b of [btnSelect, btnSelectDock]) {
+    if (!b) continue;
+    b.classList.remove('ativo');
+    b.setAttribute('aria-pressed', 'false');
   }
   mapa.dragging.enable();
   limparSelecaoCaixa();
@@ -1951,6 +1995,12 @@ document.getElementById('btn-vetorizar-imagem')?.addEventListener('click', () =>
     mostrarToast('Carregue uma imagem primeiro.', { tipo: 'aviso' });
     return;
   }
+  if (urlImagemReferencia === urlUltimaImagemVetorizada) {
+    definirFerramenta('forma');
+    definirPainelAberto(true);
+    mostrarToast(t('toast.already_traced'), { tipo: 'info', duracao: 2200 });
+    return;
+  }
 
   const img = new Image();
   img.onload = () => {
@@ -1972,9 +2022,11 @@ document.getElementById('btn-vetorizar-imagem')?.addEventListener('click', () =>
       return;
     }
 
+    urlUltimaImagemVetorizada = urlImagemReferencia;
     aplicarFormaPersonalizada(forma, 'Silhueta vetorizada! Ajuste o molde no mapa.');
     definirFerramenta('forma');
     definirPainelAberto(true);
+    sincronizarBotaoVetorizar();
   };
   img.onerror = () => mostrarToast('Erro ao ler imagem para vetorização.', { tipo: 'erro' });
   img.src = urlImagemReferencia;

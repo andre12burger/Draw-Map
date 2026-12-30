@@ -236,7 +236,7 @@ describe('map/image-overlay — integração Leaflet (jsdom)', () => {
     expect(atualizado.rotation).toBe(35);
     expect(atualizado.interativa).toBe(false);
     const img = camadaImagem().getElement();
-    expect(img.style.transform).toBe('rotate(35deg)');
+    expect(img.style.transform).toBe('rotate(-35deg)');
     expect(img.style.rotate).toBe('');
     const boundsDepois = camadaImagem().getBounds();
     expect(boundsDepois.getNorth()).toBeCloseTo(boundsAntes.getNorth(), 6);

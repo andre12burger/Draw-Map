@@ -651,3 +651,105 @@ export function amostrarCentrosMascara(mascara, maxPontos = 8, raioFormaM = 0) {
   }
   return escolhidos;
 }
+
+const CHAVE_MASCARA_STORAGE = 'draw-map-area-mask-v1';
+
+/**
+ * Serializa a máscara raster via Run-Length Encoding (`Uint8Array` → string compacta).
+ */
+export function codificarMascaraRle(mascara) {
+  if (!mascara?.ativas || !mascara?.bbox) return null;
+  const { ativas, cols, rows, bbox, origem } = mascara;
+  const runs = [];
+  let atual = ativas[0] ? 1 : 0;
+  let cont = 1;
+  for (let i = 1; i < ativas.length; i += 1) {
+    const v = ativas[i] ? 1 : 0;
+    if (v === atual) {
+      cont += 1;
+    } else {
+      runs.push(cont);
+      atual = v;
+      cont = 1;
+    }
+  }
+  runs.push(cont);
+  return JSON.stringify({
+    v: 1,
+    cols,
+    rows,
+    bbox,
+    origem: origem || 'viewport',
+    recortadaPorRuas: Boolean(mascara.recortadaPorRuas),
+    start: ativas[0] ? 1 : 0,
+    runs,
+  });
+}
+
+/**
+ * Reconstrói a máscara a partir do JSON RLE salvo em `localStorage`.
+ */
+export function decodificarMascaraRle(bruto) {
+  if (!bruto || typeof bruto !== 'string') return null;
+  try {
+    const obj = JSON.parse(bruto);
+    if (
+      !obj ||
+      obj.v !== 1 ||
+      !obj.bbox ||
+      !Array.isArray(obj.runs) ||
+      !Number.isInteger(obj.cols) ||
+      !Number.isInteger(obj.rows)
+    ) {
+      return null;
+    }
+    const total = obj.cols * obj.rows;
+    if (total <= 0 || total > 512 * 512) return null;
+    const ativas = new Uint8Array(total);
+    let cursor = 0;
+    let val = obj.start ? 1 : 0;
+    for (const run of obj.runs) {
+      const len = Number(run);
+      if (!Number.isInteger(len) || len <= 0) return null;
+      if (cursor + len > total) return null;
+      if (val === 1) ativas.fill(1, cursor, cursor + len);
+      cursor += len;
+      val = val === 1 ? 0 : 1;
+    }
+    if (cursor !== total) return null;
+    return {
+      bbox: obj.bbox,
+      cols: obj.cols,
+      rows: obj.rows,
+      ativas,
+      recortadaPorRuas: Boolean(obj.recortadaPorRuas),
+      origem: obj.origem || 'viewport',
+      padraoKm: Math.max(1e-5, obj.bbox.maxLat - obj.bbox.minLat),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function salvarMascaraArea(mascara) {
+  try {
+    if (!mascara) {
+      localStorage.removeItem(CHAVE_MASCARA_STORAGE);
+      return;
+    }
+    const encoded = codificarMascaraRle(mascara);
+    if (encoded && encoded.length < 350_000) {
+      localStorage.setItem(CHAVE_MASCARA_STORAGE, encoded);
+    }
+  } catch {
+    // Storage indisponível ou cheio.
+  }
+}
+
+export function carregarMascaraArea() {
+  try {
+    return decodificarMascaraRle(localStorage.getItem(CHAVE_MASCARA_STORAGE));
+  } catch {
+    return null;
+  }
+}

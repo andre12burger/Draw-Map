@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=33" />
+    <link rel="stylesheet" href="css/style.css?v=34" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -299,13 +299,6 @@
         </div>
         <div class="kpi-meta-rodape">
           <span><span id="contador-pontos">0</span> pts</span>
-          <button
-            type="button"
-            id="pill-quebras"
-            class="pill-quebras"
-            title="Ir para a próxima quebra (Pausa / trkseg)"
-            hidden
-          ></button>
           <span>D+ <span id="elevacao-ganho">0 m</span></span>
         </div>
 
@@ -860,6 +853,16 @@
           <div class="painel-bloco__cabecalho">
             <span class="painel-bloco__titulo" data-i18n="shapes.spots">Spots</span>
             <div class="spots-header-acoes">
+              <span
+                id="spots-loading"
+                class="spots-loading"
+                role="status"
+                aria-live="polite"
+                hidden
+              >
+                <span class="spinner-mini" aria-hidden="true"></span>
+                <span data-i18n="spots.loading">Calculando…</span>
+              </span>
               <button
                 type="button"
                 id="btn-spots-numbers"
@@ -1176,6 +1179,38 @@
             <path d="M12 2 22 12 12 22 2 12Z"></path>
           </svg>
           <span class="pilula__texto" data-i18n="dock.shape">Forma</span>
+        </button>
+        <button
+          type="button"
+          id="btn-selecionar-dock"
+          class="pilula pilula--icone"
+          aria-pressed="false"
+          title="Selecionar trecho em Caixa ou Laço (atalho: S)"
+          aria-label="Selecionar trecho"
+        >
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 3a2 2 0 0 0-2 2"></path>
+            <path d="M19 3a2 2 0 0 1 2 2"></path>
+            <path d="M21 19a2 2 0 0 1-2 2"></path>
+            <path d="M5 21a2 2 0 0 1-2-2"></path>
+            <path d="M9 3h1"></path>
+            <path d="M9 21h1"></path>
+            <path d="M14 3h1"></path>
+            <path d="M14 21h1"></path>
+            <path d="M3 9v1"></path>
+            <path d="M21 9v1"></path>
+            <path d="M3 14v1"></path>
+            <path d="M21 14v1"></path>
+          </svg>
         </button>
       </div>
 
@@ -1689,6 +1724,46 @@
       </div>
     </div>
 
+    <div id="banner-quebras" class="banner-quebras" role="status" aria-live="polite" hidden>
+      <svg
+        class="icone banner-quebras__icone"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M4 17c2-4 5-6 8-6"></path>
+        <path d="M16 11c2 0 3 2 4 6"></path>
+        <circle cx="12" cy="11" r="1.2" fill="currentColor"></circle>
+      </svg>
+      <span id="banner-quebras-texto" class="banner-quebras__texto"></span>
+      <button type="button" id="btn-ver-quebra" class="btn-quebra-ver" data-i18n="gaps.show">
+        Ver quebra
+      </button>
+      <button
+        type="button"
+        id="btn-fechar-quebras"
+        class="btn-fantasma btn-quebra-fechar"
+        aria-label="Fechar aviso"
+        title="Ocultar aviso"
+      >
+        <svg
+          class="icone"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <path d="M18 6 6 18"></path>
+          <path d="m6 6 12 12"></path>
+        </svg>
+      </button>
+    </div>
+
     <div
       id="barra-selecao"
       class="barra-selecao"
@@ -1696,108 +1771,110 @@
       aria-label="Selection actions"
       hidden
     >
-      <div class="barra-selecao__modos" role="group" aria-label="Selection mode">
-        <button
-          type="button"
-          id="btn-sel-modo-box"
-          class="btn btn-contorno btn-mini btn-sel-modo ativo"
-          aria-pressed="true"
-          data-i18n="sel.box"
-        >
-          Caixa
-        </button>
-        <button
-          type="button"
-          id="btn-sel-modo-lasso"
-          class="btn btn-contorno btn-mini btn-sel-modo"
-          aria-pressed="false"
-          data-i18n="sel.lasso"
-        >
-          Laço
+      <div class="barra-selecao__topo">
+        <span class="barra-selecao__ponto" aria-hidden="true"></span>
+        <span id="selecao-info" class="barra-selecao__info">0 pts</span>
+        <div class="barra-selecao__modos" role="group" aria-label="Selection mode">
+          <button
+            type="button"
+            id="btn-sel-modo-box"
+            class="btn btn-contorno btn-mini btn-sel-modo ativo"
+            aria-pressed="true"
+            data-i18n="sel.box"
+          >
+            Caixa
+          </button>
+          <button
+            type="button"
+            id="btn-sel-modo-lasso"
+            class="btn btn-contorno btn-mini btn-sel-modo"
+            aria-pressed="false"
+            data-i18n="sel.lasso"
+          >
+            Laço
+          </button>
+        </div>
+        <button type="button" id="btn-sel-clear" class="btn-sel-desmarcar">
+          <span aria-hidden="true">×</span>
+          <span data-i18n="sel.deselect">Desmarcar</span>
+          <kbd>Esc</kbd>
         </button>
       </div>
-      <span id="selecao-info" class="barra-selecao__info">0 pts</span>
-      <button
-        type="button"
-        id="btn-sel-move"
-        class="btn btn-contorno btn-mini"
-        aria-pressed="false"
-        data-i18n="sel.move"
-        disabled
-      >
-        Mover
-      </button>
-      <button
-        type="button"
-        id="btn-sel-street"
-        class="btn btn-contorno btn-mini"
-        data-i18n="sel.street"
-        disabled
-      >
-        Rua
-      </button>
-      <button
-        type="button"
-        id="btn-sel-free"
-        class="btn btn-contorno btn-mini"
-        data-i18n="sel.free"
-        disabled
-      >
-        Livre
-      </button>
-      <button
-        type="button"
-        id="btn-sel-pause"
-        class="btn btn-contorno btn-mini"
-        data-i18n="sel.pause"
-        disabled
-      >
-        Pausa
-      </button>
-      <button
-        type="button"
-        id="btn-sel-reverse"
-        class="btn btn-contorno btn-mini"
-        data-i18n="sel.reverse"
-        disabled
-      >
-        Inverter
-      </button>
-      <button
-        type="button"
-        id="btn-sel-split"
-        class="btn btn-contorno btn-mini"
-        data-i18n="sel.split"
-        disabled
-      >
-        Dividir
-      </button>
-      <button
-        type="button"
-        id="btn-sel-keep"
-        class="btn btn-contorno btn-mini"
-        data-i18n="sel.keep_only"
-        disabled
-      >
-        Manter só
-      </button>
-      <button
-        type="button"
-        id="btn-sel-delete"
-        class="btn btn-perigo-sutil btn-mini"
-        data-i18n="sel.delete"
-        disabled
-      >
-        Excluir
-      </button>
-      <button
-        type="button"
-        id="btn-sel-clear"
-        class="btn btn-contorno btn-mini"
-        data-i18n="sel.done"
-      >
-        Concluir
-      </button>
+      <div class="barra-selecao__acoes">
+        <button
+          type="button"
+          id="btn-sel-move"
+          class="btn btn-contorno btn-mini"
+          aria-pressed="false"
+          data-i18n="sel.move"
+          disabled
+        >
+          Mover
+        </button>
+        <button
+          type="button"
+          id="btn-sel-street"
+          class="btn btn-contorno btn-mini"
+          data-i18n="sel.street"
+          disabled
+        >
+          Rua
+        </button>
+        <button
+          type="button"
+          id="btn-sel-free"
+          class="btn btn-contorno btn-mini"
+          data-i18n="sel.free"
+          disabled
+        >
+          Livre
+        </button>
+        <button
+          type="button"
+          id="btn-sel-pause"
+          class="btn btn-contorno btn-mini"
+          data-i18n="sel.pause"
+          disabled
+        >
+          Pausa
+        </button>
+        <button
+          type="button"
+          id="btn-sel-reverse"
+          class="btn btn-contorno btn-mini"
+          data-i18n="sel.reverse"
+          disabled
+        >
+          Inverter
+        </button>
+        <button
+          type="button"
+          id="btn-sel-split"
+          class="btn btn-contorno btn-mini"
+          data-i18n="sel.split"
+          disabled
+        >
+          Dividir
+        </button>
+        <button
+          type="button"
+          id="btn-sel-keep"
+          class="btn btn-contorno btn-mini"
+          data-i18n="sel.keep_only"
+          disabled
+        >
+          Manter só
+        </button>
+        <button
+          type="button"
+          id="btn-sel-delete"
+          class="btn btn-perigo-sutil btn-mini"
+          data-i18n="sel.delete"
+          disabled
+        >
+          Excluir
+        </button>
+      </div>
     </div>
 
     <div
@@ -2194,6 +2271,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=34"></script>
+    <script type="module" src="js/main.js?v=35"></script>
   </body>
 </html>

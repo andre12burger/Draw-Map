@@ -34,6 +34,7 @@ const CHAVES_PERFIL = Object.freeze({
 let inicializado = false;
 let ultimoPerfilRota = null;
 let ferramentaAntesForma = 'rua';
+let formaAbertaComMao = false;
 
 function aplicarDom(estado) {
   document.querySelectorAll('[data-ferramenta]').forEach((botao) => {
@@ -78,15 +79,31 @@ export function definirFerramenta(ferramenta) {
   if (atual === ferramenta) {
     // Clicar em `Forma` novamente fecha o estúdio rapidamente sem precisar buscar `Remover forma`.
     if (ferramenta === 'forma') {
+      formaAbertaComMao = false;
       definirFerramenta(ferramentaAntesForma === 'forma' ? 'rua' : ferramentaAntesForma);
     }
     return;
   }
 
+  // Usar `Mão` dentro de `Forma` mantém o painel e o molde abertos para só pan/inspeção.
+  if (ferramenta === 'mao' && (atual === 'forma' || formaAbertaComMao)) {
+    formaAbertaComMao = true;
+    atualizarEstado({ ferramentaAtiva: 'mao' }, { registrarHistorico: false });
+    aplicarDom(getEstado());
+    return;
+  }
+
   if (ferramenta === 'forma' && atual !== 'forma') {
+    if (formaAbertaComMao) {
+      formaAbertaComMao = false;
+      atualizarEstado({ ferramentaAtiva: 'forma' }, { registrarHistorico: false });
+      aplicarDom(getEstado());
+      return;
+    }
     ferramentaAntesForma = atual === 'mao' ? 'mao' : 'rua';
   }
 
+  formaAbertaComMao = false;
   cancelarLapis();
   limparPrevia();
 
@@ -170,13 +187,17 @@ export function inicializarToolbar() {
     if (evento.key === '3') definirFerramenta('lapis');
     if (evento.key === '4') definirFerramenta('forma');
     if (evento.key.toLowerCase() === 'p') alternarModoPausa();
-    if (evento.key === 'Escape' && getCampo('ferramentaAtiva') === 'forma') {
+    if (evento.key === 'Escape' && (getCampo('ferramentaAtiva') === 'forma' || formaAbertaComMao)) {
       const temModalAberto =
         document.querySelector(
           '#modal-descoberta:not([hidden]), #modal-settings:not([hidden]), #menu-exportar:not([hidden]), #menu-comandos:not([hidden]), #popover-estilos-mapa:not([hidden]), #popover-idioma:not([hidden])',
         ) !== null;
       if (!temModalAberto) {
-        definirFerramenta(ferramentaAntesForma === 'forma' ? 'rua' : ferramentaAntesForma);
+        formaAbertaComMao = false;
+        fecharEstudioForma();
+        const destino = ferramentaAntesForma === 'forma' ? 'rua' : ferramentaAntesForma;
+        atualizarEstado({ ferramentaAtiva: destino }, { registrarHistorico: false });
+        aplicarDom(getEstado());
       }
     }
   });

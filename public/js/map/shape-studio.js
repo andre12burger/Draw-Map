@@ -30,11 +30,13 @@ import { atualizarImagem, getImagemReferencia } from './image-overlay.js';
 import {
   amostrarCentrosMascara,
   aplicarSegmentoPincelMascara,
+  carregarMascaraArea,
   coberturaSegmentosNaMascara,
   contarCelulasAtivas,
   criarMascaraArea,
   extrairMascaraTerraDeMapa,
   renderizarMascaraNoCanvas,
+  salvarMascaraArea,
 } from './search-area.js';
 import { buscarRotaLote, rotearPontos } from '../services/api.js';
 import { mostrarToast } from '../ui/toast.js';
@@ -391,13 +393,23 @@ function onMaskMouseOut() {
   limparCursorPincel();
 }
 
+function definirSpotsCarregando(ativo) {
+  const el = document.getElementById('spots-loading');
+  if (el) el.hidden = !ativo;
+  const secao = document.getElementById('secao-spots');
+  if (secao) secao.setAttribute('aria-busy', String(Boolean(ativo)));
+}
+
 function onMaskMouseUp() {
   const mudou = pintandoMascara;
   pintandoMascara = false;
   ultimoPontoPincel = null;
-  if (mudou && formaId && mascaraArea) {
-    spotsAtuais = [];
-    agendarGerarSpots(450);
+  if (mudou && mascaraArea) {
+    salvarMascaraArea(mascaraArea);
+    if (formaId) {
+      spotsAtuais = [];
+      agendarGerarSpots(450);
+    }
   }
 }
 
@@ -472,6 +484,7 @@ export function preencherAreaBusca() {
       : mascaraArea.origem === 'osm-land'
         ? 'Contorno da terra detectado no mapa OSM (água/ilhas excluídas). Use a Borracha p/ refinar.'
         : 'Área preenchida. Use a Borracha suave p/ apagar água/bairros (no estilo OSM o recorte é automático).';
+  salvarMascaraArea(mascaraArea);
   mostrarToast(textoToast, { tipo: 'info', duracao: 3400 });
   if (formaId) {
     spotsAtuais = [];
@@ -482,6 +495,7 @@ export function preencherAreaBusca() {
 
 export function limparAreaBusca() {
   mascaraArea = null;
+  salvarMascaraArea(null);
   limparMascaraVisual();
   limparCursorPincel();
   definirModoPincelArea('off');
@@ -1331,6 +1345,15 @@ export function abrirEstudioForma() {
   destacarFormaSelecionada(formaNome);
   mostrarPainelForma(true);
 
+  if (!mascaraArea) {
+    mascaraArea = carregarMascaraArea();
+  }
+  if (mascaraArea) {
+    desenharMascaraArea();
+    atualizarUiMascaraArea();
+    garantirListenersPincel();
+  }
+
   if (!formaId || !getForma(formaId)) {
     criarFormaNoMapa();
     void carregarRuasSilencioso().then(() => {
@@ -1348,6 +1371,7 @@ export function abrirEstudioForma() {
 
 /**
  * Sai do modo Shape e destrói molde, alças e rota de encaixe.
+ * A máscara de área (`mascaraArea`) é preservada em cache até clicar em `Limpar`.
  */
 export function fecharEstudioForma() {
   cancelarCalculo();
@@ -1355,11 +1379,11 @@ export function fecharEstudioForma() {
   limparBboxBusca();
   definirModoPincelArea('off');
   limparMascaraVisual();
+  definirSpotsCarregando(false);
   if (formaId) removerForma(formaId);
 
   formaId = null;
   rota = null;
-  mascaraArea = null;
   corredorAtual = null;
   spotsAtuais = [];
   renderizarListaSpots([], () => {});
@@ -1757,6 +1781,7 @@ export async function gerarSpots({ aplicarMelhor = false } = {}) {
   const meu = ++versao;
   controlador?.abort();
   controlador = new AbortController();
+  definirSpotsCarregando(true);
   if (aplicarMelhor) {
     estadoCalculo = 'calculando';
     mensagem = 'Looking for a better fit…';
@@ -1950,7 +1975,10 @@ export async function gerarSpots({ aplicarMelhor = false } = {}) {
       await Promise.all(Array.from({ length: nWorkers }, () => trabalhador()));
     }
   } finally {
-    if (meu === versao) controlador = null;
+    if (meu === versao) {
+      controlador = null;
+      definirSpotsCarregando(false);
+    }
   }
 
   if (meu !== versao) return false;

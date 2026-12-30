@@ -9,7 +9,7 @@
 import { getCampo } from '../core/state.js';
 import { haversine } from '../core/geo.js';
 import { obterSnap } from '../services/api.js';
-import { snapGrafoLocal } from './layers.js';
+import { rotearLocalSeCoberto, snapGrafoLocal } from './layers.js';
 import { getMap, obterEstilosDinamicos } from './map.js';
 
 const ATRASO_SNAP_MS = 450;
@@ -81,7 +81,7 @@ export function obterSnapRecente(latlng) {
   return null;
 }
 
-function atualizarGuia(destino, livre, pausa = false) {
+function atualizarGuia(destino, livre, pausa = false, rotaRua = null) {
   const mapa = getMap();
   const coordenadas = getCampo('coordenadasNiveis');
   if (!Array.isArray(coordenadas) || coordenadas.length === 0) {
@@ -90,15 +90,19 @@ function atualizarGuia(destino, livre, pausa = false) {
   }
 
   const ultimo = coordenadas[coordenadas.length - 1];
-  const pontos = [
-    [ultimo.lat, ultimo.lng],
-    [destino.lat, destino.lng],
-  ];
+  const pontos =
+    !livre && Array.isArray(rotaRua) && rotaRua.length >= 2
+      ? rotaRua.map(([lat, lng]) => [lat, lng])
+      : [
+          [ultimo.lat, ultimo.lng],
+          [destino.lat, destino.lng],
+        ];
+  const ehRotaReal = !livre && Array.isArray(rotaRua) && rotaRua.length >= 2;
   const estilo = {
     color: pausa ? '#6c7774' : livre ? '#121716' : '#d9382e',
-    weight: 2.5,
-    opacity: 0.55,
-    dashArray: pausa ? '3, 7' : '6, 6',
+    weight: ehRotaReal ? 3.5 : 2.5,
+    opacity: ehRotaReal ? 0.62 : 0.55,
+    dashArray: pausa ? '3, 7' : ehRotaReal ? '8, 6' : '6, 6',
     interactive: false,
     className: 'linha-guia-previa',
   };
@@ -107,7 +111,12 @@ function atualizarGuia(destino, livre, pausa = false) {
     linhaGuia = L.polyline(pontos, estilo).addTo(mapa);
   } else {
     linhaGuia.setLatLngs(pontos);
-    linhaGuia.setStyle({ color: estilo.color, dashArray: estilo.dashArray });
+    linhaGuia.setStyle({
+      color: estilo.color,
+      weight: estilo.weight,
+      opacity: estilo.opacity,
+      dashArray: estilo.dashArray,
+    });
   }
 }
 
@@ -146,7 +155,7 @@ export function inicializarPreview() {
 
   mapa.on('mousemove', (evento) => {
     const ferramenta = getCampo('ferramentaAtiva');
-    if (ferramenta === 'lapis' || ferramenta === 'forma') {
+    if (ferramenta === 'mao' || ferramenta === 'lapis' || ferramenta === 'forma') {
       limparPrevia();
       return;
     }
@@ -168,6 +177,12 @@ export function inicializarPreview() {
       return;
     }
 
+    const coordsAtuais = getCampo('coordenadasNiveis');
+    const ultimoPt =
+      Array.isArray(coordsAtuais) && coordsAtuais.length > 0
+        ? coordsAtuais[coordsAtuais.length - 1]
+        : null;
+
     const snapLocal = snapGrafoLocal(posicao.lat, posicao.lng);
     if (snapLocal) {
       cancelarPendente();
@@ -175,12 +190,15 @@ export function inicializarPreview() {
       ultimoSnap = { clicado: posicao, snapped: pontoLocal, ts: Date.now() };
       garantirMarcador(pontoLocal, false, tamanhoMarcador);
       marcador?.setOpacity(1);
-      atualizarGuia(pontoLocal, false);
+      const previaLocal = ultimoPt ? rotearLocalSeCoberto([ultimoPt, pontoLocal]) : null;
+      if (previaLocal) atualizarGuia(pontoLocal, false, false, previaLocal);
+      else removerGuia();
       return;
     }
 
+    // Sem rota viária instantânea: mostra apenas o ponto fantasma (evita linha reta enganosa).
     garantirMarcador(posicao, false, tamanhoMarcador);
-    atualizarGuia(posicao, false);
+    removerGuia();
 
     cancelarPendente();
     const token = sequencia + 1;
@@ -195,7 +213,8 @@ export function inicializarPreview() {
         ultimoSnap = { clicado: posicao, snapped: snap, ts: Date.now() };
         marcador.setLatLng([snap.lat, snap.lng]);
         marcador.setOpacity(1);
-        atualizarGuia(snap, false);
+        const previaSnap = ultimoPt ? rotearLocalSeCoberto([ultimoPt, snap]) : null;
+        if (previaSnap) atualizarGuia(snap, false, false, previaSnap);
       }
     }, ATRASO_SNAP_MS);
   });

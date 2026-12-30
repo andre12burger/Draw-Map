@@ -5,8 +5,10 @@ import {
   aplicarSegmentoPincelMascara,
   coberturaNaMascara,
   coberturaSegmentosNaMascara,
+  codificarMascaraRle,
   contarCelulasAtivas,
   criarMascaraArea,
+  decodificarMascaraRle,
   ehCorAguaOsm,
   inundarComponenteConectado,
   pontoPermitidoNaMascara,
@@ -105,5 +107,17 @@ describe('map/search-area (raster suave)', () => {
     const centros = amostrarCentrosMascara(mascara, 3, 450);
     expect(centros.length).toBeGreaterThan(0);
     expect(centros[0].lng).toBeLessThan(-52.133);
+  });
+
+  it('codificarMascaraRle / decodificarMascaraRle preservam a máscara exatamente', () => {
+    const mascara = criarMascaraArea(bbox, { cols: 24, rows: 16 });
+    aplicarPincelMascara(mascara, { lat: -32.04, lng: -52.13 }, 700, false);
+    const rle = codificarMascaraRle(mascara);
+    expect(typeof rle).toBe('string');
+    const restaurada = decodificarMascaraRle(rle);
+    expect(restaurada).not.toBeNull();
+    expect(restaurada.cols).toBe(24);
+    expect(restaurada.rows).toBe(16);
+    expect(Array.from(restaurada.ativas)).toEqual(Array.from(mascara.ativas));
   });
 });

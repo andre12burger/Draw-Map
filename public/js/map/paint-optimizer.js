@@ -9,6 +9,7 @@
  *   caminho contínuo cobrindo todos eles.
  */
 
+import { haversine } from '../core/geo.js';
 import { getEstado } from '../core/state.js';
 import { calcularMetricasRota } from '../core/metrics.js';
 import { mapearRotaParaArestas, snapNoGrafo } from '../core/road-graph.js';
@@ -160,52 +161,205 @@ export async function alternarModoPintarRuas() {
 }
 
 /**
- * Otimiza a rota atual (ou as arestas pintadas) usando o solver RPP.
+ * Reordena e orienta blocos desenhados separados por `pausa` (ou arestas mistas)
+ * preservando 100% da silhueta e dos segmentos originais, minimizando a soma
+ * dos saltos de conexão entre blocos (vizinho mais próximo + inversão de sentido).
+ * @param {Object} estado
+ * @returns {{coords:Array<[number,number]>, modosSegmentos:Array<'rua'|'livre'|'pausa'>, antesSaltoM:number, depoisSaltoM:number, tempoMs:number}|null}
+ */
+export function otimizarBlocosMistos(estado) {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const segs = Array.isArray(estado?.segmentosRota) ? estado.segmentosRota : [];
+  const modos = Array.isArray(estado?.modosTraco) ? estado.modosTraco : [];
+  if (segs.length < 3) return null;
+
+  // Separa blocos contínuos ativos (rua/livre) delimitados por `pausa`.
+  const blocos = [];
+  let blocoAtual = null;
+  let antesSaltoM = 0;
+
+  for (let i = 1; i < segs.length; i += 1) {
+    const modo = modos[i] || 'rua';
+    const seg = segs[i];
+    if (!Array.isArray(seg) || seg.length < 2) continue;
+    if (modo === 'pausa') {
+      antesSaltoM += haversine(seg[0], seg[seg.length - 1]);
+      if (blocoAtual) {
+        blocos.push(blocoAtual);
+        blocoAtual = null;
+      }
+      continue;
+    }
+    if (!blocoAtual) blocoAtual = [];
+    blocoAtual.push({ pts: seg.map((p) => [Number(p[0]), Number(p[1])]), modo });
+  }
+  if (blocoAtual) blocos.push(blocoAtual);
+  if (blocos.length < 2) return null;
+
+  const extremoIni = (bloco) => bloco[0].pts[0];
+  const extremoFim = (bloco) => {
+    const ult = bloco[bloco.length - 1].pts;
+    return ult[ult.length - 1];
+  };
+  const inverterBloco = (bloco) =>
+    bloco
+      .slice()
+      .reverse()
+      .map((item) => ({ pts: item.pts.slice().reverse(), modo: item.modo }));
+
+  // Testa cada bloco inicial em ambos os sentidos e escolhe o tour de menor salto.
+  let melhorOrdem = null;
+  let melhorSalto = Infinity;
+
+  for (let start = 0; start < blocos.length; start += 1) {
+    for (const invStart of [false, true]) {
+      const usados = new Uint8Array(blocos.length);
+      usados[start] = 1;
+      const primeiro = invStart ? inverterBloco(blocos[start]) : blocos[start];
+      const ordem = [primeiro];
+      let cursor = extremoFim(primeiro);
+      let somaSalto = 0;
+
+      while (ordem.length < blocos.length) {
+        let bestIdx = -1;
+        let bestInv = false;
+        let bestD = Infinity;
+        for (let j = 0; j < blocos.length; j += 1) {
+          if (usados[j]) continue;
+          const dIni = haversine(cursor, extremoIni(blocos[j]));
+          if (dIni < bestD) {
+            bestD = dIni;
+            bestIdx = j;
+            bestInv = false;
+          }
+          const dFim = haversine(cursor, extremoFim(blocos[j]));
+          if (dFim < bestD) {
+            bestD = dFim;
+            bestIdx = j;
+            bestInv = true;
+          }
+        }
+        if (bestIdx === -1) break;
+        usados[bestIdx] = 1;
+        const escolhido = bestInv ? inverterBloco(blocos[bestIdx]) : blocos[bestIdx];
+        ordem.push(escolhido);
+        somaSalto += bestD;
+        cursor = extremoFim(escolhido);
+      }
+
+      if (somaSalto < melhorSalto) {
+        melhorSalto = somaSalto;
+        melhorOrdem = ordem;
+      }
+    }
+  }
+
+  if (!melhorOrdem) return null;
+  const coords = [];
+  const modosSegmentos = [];
+  melhorOrdem.forEach((bloco, bi) => {
+    if (bi > 0) {
+      const destino = extremoIni(bloco);
+      coords.push(destino);
+      modosSegmentos.push('pausa');
+    }
+    bloco.forEach((item, ii) => {
+      const inicioIdx = bi === 0 && ii === 0 ? 0 : 1;
+      for (let k = inicioIdx; k < item.pts.length; k += 1) {
+        coords.push(item.pts[k]);
+        modosSegmentos.push(item.modo);
+      }
+    });
+  });
+
+  const tempoMs = Math.round(
+    (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0,
+  );
+  return {
+    coords,
+    modosSegmentos,
+    antesSaltoM,
+    depoisSaltoM: melhorSalto,
+    tempoMs,
+  };
+}
+
+/**
+ * Otimiza a rota atual (Pontos, Lápis, Forma, GPX ou mista) ou as arestas
+ * pintadas, preservando a silhueta desenhada.
  * @returns {Promise<boolean>}
  */
 export async function otimizarRotaAtual() {
+  const btnOtim = document.getElementById('btn-otimizar-rpp');
+  if (btnOtim) {
+    btnOtim.disabled = true;
+    btnOtim.setAttribute('aria-busy', 'true');
+  }
+  try {
+    return await executarOtimizacaoRota();
+  } finally {
+    if (btnOtim) {
+      btnOtim.disabled = false;
+      btnOtim.setAttribute('aria-busy', 'false');
+    }
+  }
+}
+
+async function executarOtimizacaoRota() {
   const estado = getEstado();
   const usandoPintura = modoPintarAtivo && arestasPintadas.size > 0;
   let grafo = obterGrafoLocal();
 
   if (!usandoPintura) {
     if (estado.coordenadasNiveis.length < 2) {
-      mostrarToast('Draw or import a route first, or use Paint streets.', { tipo: 'aviso' });
+      mostrarToast('Desenhe ou importe uma rota primeiro, ou use Pintar.', { tipo: 'aviso' });
       return false;
     }
-    const temSaltos =
-      Array.isArray(estado.modosTraco) &&
-      estado.modosTraco.some((m) => m === 'livre' || m === 'pausa');
-    if (temSaltos) {
+    const temPausa = Array.isArray(estado.modosTraco) && estado.modosTraco.includes('pausa');
+    const temLivre = Array.isArray(estado.modosTraco) && estado.modosTraco.includes('livre');
+    if (temPausa || temLivre) {
+      const mista = otimizarBlocosMistos(estado);
+      if (mista && mista.depoisSaltoM + 20 < mista.antesSaltoM) {
+        ultimaSolucao = {
+          coords: mista.coords,
+          modosSegmentos: mista.modosSegmentos,
+          tempoMs: mista.tempoMs,
+        };
+        atualizarBannerRpp(
+          `Silhueta mantida · saltos: ${(mista.antesSaltoM / 1000).toFixed(2)} → ${(mista.depoisSaltoM / 1000).toFixed(2)} km (${mista.tempoMs} ms)`,
+          true,
+        );
+        return true;
+      }
       atualizarBannerRpp(
-        'Rota mista (com trechos Livres/Pausa): RPP só otimiza ruas puras para não distorcer os saltos. Use "Pintar" para escolher as ruas.',
+        temPausa
+          ? 'Ordem dos blocos já otimizada para a silhueta atual (use Pintar p/ ruas puras).'
+          : 'Rota mista sem blocos em Pausa p/ reordenar — divida nos trechos ou use Pintar.',
         false,
-      );
-      mostrarToast(
-        'Rota contém retas Livres/Pausa — use "Pintar" para otimizar apenas trechos de rua.',
-        { tipo: 'aviso', duracao: 4000 },
       );
       return false;
     }
     const bbox = bboxDaRota(estado.segmentosRota);
     if (!bbox) return false;
-    mostrarToast('Loading local street graph for RPP optimization…', {
-      tipo: 'info',
-      duracao: 2000,
-    });
+    atualizarBannerRpp('Carregando malha viária e otimizando…', false);
     grafo = await carregarGrafoParaBbox(bbox);
     if (!grafo || grafo.edges.length === 0) {
-      mostrarToast('Could not load road graph for this area. Try zooming in.', { tipo: 'erro' });
+      mostrarToast('Não foi possível carregar o grafo viário desta área.', { tipo: 'erro' });
+      atualizarBannerRpp('');
       return false;
     }
   }
 
   const obrigatorias = usandoPintura
     ? arestasPintadas
-    : mapearRotaParaArestas(grafo, estado.segmentosRota, { modos: estado.modosTraco });
+    : mapearRotaParaArestas(grafo, estado.segmentosRota, {
+        maxSnapM: 60,
+        modos: estado.modosTraco,
+      });
 
   if (obrigatorias.size === 0) {
-    mostrarToast('No matching street edges found to optimize.', { tipo: 'aviso' });
+    mostrarToast('Nenhuma rua correspondente encontrada para otimizar.', { tipo: 'aviso' });
+    atualizarBannerRpp('');
     return false;
   }
 
@@ -214,10 +368,10 @@ export async function otimizarRotaAtual() {
     let compObrigatorioM = 0;
     for (const eid of obrigatorias) compObrigatorioM += grafo.edges[eid]?.weight ?? 0;
     const cobertura = compObrigatorioM / (antes.distanciaKm * 1000);
-    if (cobertura < 0.7) {
+    if (cobertura < 0.55) {
       ultimaSolucao = null;
       atualizarBannerRpp(
-        `Grafo local cobriu apenas ${Math.round(cobertura * 100)}% das ruas da rota — aproxime o zoom ou ative "Ruas" antes de otimizar.`,
+        `Grafo local cobriu apenas ${Math.round(cobertura * 100)}% da rota — aproxime o zoom ou ative "Ruas" antes de otimizar.`,
         false,
       );
       mostrarToast('Cobertura viária insuficiente para otimizar sem perder parte do desenho.', {
@@ -241,7 +395,7 @@ export async function otimizarRotaAtual() {
 
   const sol = resolverRPP(grafo, obrigatorias, { inicioId: startNode, fimId: endNode });
   if (!sol || sol.coords.length < 2) {
-    mostrarToast('Could not compute an optimized tour.', { tipo: 'erro' });
+    mostrarToast('Não foi possível calcular uma ordem otimizada.', { tipo: 'erro' });
     return false;
   }
 
@@ -269,7 +423,10 @@ export async function otimizarRotaAtual() {
 
 export async function aplicarSolucaoRpp() {
   if (!ultimaSolucao?.coords?.length) return false;
-  const ok = await importarRota(ultimaSolucao.coords, { substituir: true });
+  const ok = await importarRota(ultimaSolucao.coords, {
+    substituir: true,
+    modosSegmentos: ultimaSolucao.modosSegmentos ?? null,
+  });
   if (ok) {
     mostrarToast('Optimized RPP route applied! (Ctrl+Z to undo)', {
       tipo: 'sucesso',

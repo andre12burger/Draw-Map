@@ -7,6 +7,7 @@ import {
   pontoEmPoligono,
 } from '../../public/js/core/selection.js';
 import { construirGrafoViario, rotearMultiPontoLocal } from '../../public/js/core/road-graph.js';
+import { otimizarBlocosMistos } from '../../public/js/map/paint-optimizer.js';
 
 describe('core/selection (Laço & Quebras)', () => {
   it('pontoEmPoligono e indicesNoPoligono selecionam pontos internos ao laço', () => {
@@ -54,5 +55,38 @@ describe('snapshot estático Rio Grande/RS', () => {
     );
     expect(Array.isArray(rota)).toBe(true);
     expect(rota.length).toBeGreaterThan(5);
+  });
+
+  it('otimizarBlocosMistos reduz saltos entre blocos mantendo todos os traços', () => {
+    const estado = {
+      modosTraco: ['rua', 'rua', 'pausa', 'rua', 'pausa', 'rua'],
+      segmentosRota: [
+        [[-32.04, -52.12]],
+        [
+          [-32.04, -52.12],
+          [-32.04, -52.118],
+        ],
+        [
+          [-32.04, -52.118],
+          [-32.04, -52.1], // salto longo para o bloco distante primeiro
+        ],
+        [
+          [-32.04, -52.1],
+          [-32.04, -52.098],
+        ],
+        [
+          [-32.04, -52.098],
+          [-32.04, -52.117], // volta quase ao início
+        ],
+        [
+          [-32.04, -52.117],
+          [-32.04, -52.115],
+        ],
+      ],
+    };
+    const res = otimizarBlocosMistos(estado);
+    expect(res).not.toBeNull();
+    expect(res.depoisSaltoM).toBeLessThan(res.antesSaltoM);
+    expect(res.modosSegmentos.filter((m) => m === 'pausa')).toHaveLength(2);
   });
 });
