@@ -19,6 +19,16 @@ let coberturaAtivo = false;
 let segmentosGrafoLocal = [];
 let grafoViarioLocal = null;
 let bboxGrafoLocal = null;
+const snapshotsTentados = new Set();
+
+const SNAPSHOTS_ESTATICOS = Object.freeze([
+  {
+    id: 'rio-grande',
+    url: '/data/rio-grande-roads.json',
+    bbox: Object.freeze({ south: -32.085, west: -52.195, north: -32.015, east: -52.065 }),
+  },
+]);
+
 let coresCamadas = {
   coverage: '#3caa3c',
   roads: '#0f766e',
@@ -111,6 +121,39 @@ export function rotearLocalSeCoberto(pontos) {
  * @param {{south:number,west:number,north:number,east:number}} bbox
  * @returns {Promise<ReturnType<typeof construirGrafoViario>|null>}
  */
+function encontrarSnapshotParaBbox(bbox) {
+  if (!bbox) return null;
+  if (bbox.north - bbox.south > 0.35 || bbox.east - bbox.west > 0.35) return null;
+  const lat = (bbox.south + bbox.north) * 0.5;
+  const lng = (bbox.west + bbox.east) * 0.5;
+  return (
+    SNAPSHOTS_ESTATICOS.find(
+      (s) => lat >= s.bbox.south && lat <= s.bbox.north && lng >= s.bbox.west && lng <= s.bbox.east,
+    ) ?? null
+  );
+}
+
+async function carregarSnapshotSeDisponivel(bbox) {
+  const snap = encontrarSnapshotParaBbox(bbox);
+  if (!snap || snapshotsTentados.has(snap.id)) return null;
+  snapshotsTentados.add(snap.id);
+  try {
+    const resp = await fetch(snap.url, opcoesTimeout(8_000));
+    if (!resp.ok) return null;
+    const dados = await resp.json();
+    const rawRoads = Array.isArray(dados?.roads) ? dados.roads : [];
+    if (rawRoads.length === 0) return null;
+    const lista = rawRoads
+      .map((item) => (Array.isArray(item) ? { coords: item } : item))
+      .filter((item) => Array.isArray(item?.coords) && item.coords.length >= 2);
+    if (lista.length === 0) return null;
+    atualizarGrafoLocal(lista, dados.bbox || snap.bbox);
+    return lista;
+  } catch {
+    return null;
+  }
+}
+
 export async function carregarGrafoParaBbox(bbox) {
   if (
     !bbox ||
@@ -121,6 +164,9 @@ export async function carregarGrafoParaBbox(bbox) {
   ) {
     return null;
   }
+  if (grafoViarioLocal && bboxCobreCentro(bboxGrafoLocal, bbox)) return grafoViarioLocal;
+  const snapLista = await carregarSnapshotSeDisponivel(bbox);
+  if (snapLista) return grafoViarioLocal;
   try {
     const resp = await fetch(`/api/roads?${queryBbox(bbox)}`, opcoesTimeout());
     if (!resp.ok) return null;
@@ -144,6 +190,8 @@ export async function carregarRuasSilencioso() {
   if (segmentosGrafoLocal.length > 0 && bboxCobreCentro(bboxGrafoLocal, bbox)) {
     return segmentosGrafoLocal;
   }
+  const snapLista = await carregarSnapshotSeDisponivel(bbox);
+  if (snapLista) return snapLista;
   if (bbox.north - bbox.south > 0.25 || bbox.east - bbox.west > 0.25) return [];
 
   try {
@@ -232,15 +280,20 @@ export async function alternarCamadaRuas() {
   }
 
   try {
-    const resp = await fetch(`/api/roads?${queryBbox(bbox)}`, opcoesTimeout());
-    const dados = await resp.json();
-    if (!resp.ok) {
-      mostrarToast(dados?.erro || 'Não foi possível carregar ruas.', { tipo: 'aviso' });
-      return false;
+    let lista =
+      segmentosGrafoLocal.length > 0 && bboxCobreCentro(bboxGrafoLocal, bbox)
+        ? segmentosGrafoLocal
+        : await carregarSnapshotSeDisponivel(bbox);
+    if (!lista) {
+      const resp = await fetch(`/api/roads?${queryBbox(bbox)}`, opcoesTimeout());
+      const dados = await resp.json();
+      if (!resp.ok) {
+        mostrarToast(dados?.erro || 'Não foi possível carregar ruas.', { tipo: 'aviso' });
+        return false;
+      }
+      lista = Array.isArray(dados?.roads) ? dados.roads : [];
+      atualizarGrafoLocal(lista, bbox);
     }
-
-    const lista = Array.isArray(dados?.roads) ? dados.roads : [];
-    atualizarGrafoLocal(lista, bbox);
     const grupo = L.layerGroup();
     for (const item of lista) {
       if (!Array.isArray(item?.coords) || item.coords.length < 2) continue;

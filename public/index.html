@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=32" />
+    <link rel="stylesheet" href="css/style.css?v=33" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -299,6 +299,13 @@
         </div>
         <div class="kpi-meta-rodape">
           <span><span id="contador-pontos">0</span> pts</span>
+          <button
+            type="button"
+            id="pill-quebras"
+            class="pill-quebras"
+            title="Ir para a próxima quebra (Pausa / trkseg)"
+            hidden
+          ></button>
           <span>D+ <span id="elevacao-ganho">0 m</span></span>
         </div>
 
@@ -530,7 +537,8 @@
             type="button"
             id="btn-fechar-forma"
             class="btn-fantasma"
-            title="Exit Shape mode"
+            data-i18n-title="shapes.exit_title"
+            title="Fechar painel de forma (Esc · não apaga a rota)"
             aria-label="Exit Shape mode"
           >
             <svg
@@ -827,16 +835,23 @@
               </div>
               <label class="campo-slider area-mask-raio" for="input-area-radius">
                 <span>Raio</span>
-                <input
-                  type="range"
-                  id="input-area-radius"
-                  min="50"
-                  max="1500"
-                  step="25"
-                  value="250"
-                />
-                <span id="rotulo-area-radius">250 m</span>
+                <input type="range" id="input-area-radius" min="12" max="500" step="2" value="40" />
+                <span id="rotulo-area-radius">40 m</span>
               </label>
+              <div class="area-mask-presets" role="group" aria-label="Brush size presets">
+                <button type="button" class="btn btn-contorno btn-mini" data-area-radius="15">
+                  15 m
+                </button>
+                <button type="button" class="btn btn-contorno btn-mini" data-area-radius="40">
+                  40 m
+                </button>
+                <button type="button" class="btn btn-contorno btn-mini" data-area-radius="120">
+                  120 m
+                </button>
+                <button type="button" class="btn btn-contorno btn-mini" data-area-radius="300">
+                  300 m
+                </button>
+              </div>
             </div>
           </div>
         </details>
@@ -1071,6 +1086,32 @@
       <span class="barra-divisor" aria-hidden="true"></span>
 
       <div class="barra-grupo" role="group" aria-label="Drawing tools">
+        <button
+          type="button"
+          class="pilula ferramenta"
+          data-ferramenta="mao"
+          aria-pressed="false"
+          title="Hand / pan and edit without adding points (shortcut: H)"
+        >
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"></path>
+            <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"></path>
+            <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"></path>
+            <path
+              d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
+            ></path>
+          </svg>
+          <span class="pilula__texto" data-i18n="dock.hand">Mão</span>
+        </button>
         <button
           type="button"
           class="pilula ferramenta ativo"
@@ -1655,12 +1696,43 @@
       aria-label="Selection actions"
       hidden
     >
-      <span id="selecao-info" class="barra-selecao__info">0 selected</span>
+      <div class="barra-selecao__modos" role="group" aria-label="Selection mode">
+        <button
+          type="button"
+          id="btn-sel-modo-box"
+          class="btn btn-contorno btn-mini btn-sel-modo ativo"
+          aria-pressed="true"
+          data-i18n="sel.box"
+        >
+          Caixa
+        </button>
+        <button
+          type="button"
+          id="btn-sel-modo-lasso"
+          class="btn btn-contorno btn-mini btn-sel-modo"
+          aria-pressed="false"
+          data-i18n="sel.lasso"
+        >
+          Laço
+        </button>
+      </div>
+      <span id="selecao-info" class="barra-selecao__info">0 pts</span>
+      <button
+        type="button"
+        id="btn-sel-move"
+        class="btn btn-contorno btn-mini"
+        aria-pressed="false"
+        data-i18n="sel.move"
+        disabled
+      >
+        Mover
+      </button>
       <button
         type="button"
         id="btn-sel-street"
         class="btn btn-contorno btn-mini"
         data-i18n="sel.street"
+        disabled
       >
         Rua
       </button>
@@ -1669,6 +1741,7 @@
         id="btn-sel-free"
         class="btn btn-contorno btn-mini"
         data-i18n="sel.free"
+        disabled
       >
         Livre
       </button>
@@ -1677,6 +1750,7 @@
         id="btn-sel-pause"
         class="btn btn-contorno btn-mini"
         data-i18n="sel.pause"
+        disabled
       >
         Pausa
       </button>
@@ -1685,6 +1759,7 @@
         id="btn-sel-reverse"
         class="btn btn-contorno btn-mini"
         data-i18n="sel.reverse"
+        disabled
       >
         Inverter
       </button>
@@ -1693,6 +1768,7 @@
         id="btn-sel-split"
         class="btn btn-contorno btn-mini"
         data-i18n="sel.split"
+        disabled
       >
         Dividir
       </button>
@@ -1701,6 +1777,7 @@
         id="btn-sel-keep"
         class="btn btn-contorno btn-mini"
         data-i18n="sel.keep_only"
+        disabled
       >
         Manter só
       </button>
@@ -1709,6 +1786,7 @@
         id="btn-sel-delete"
         class="btn btn-perigo-sutil btn-mini"
         data-i18n="sel.delete"
+        disabled
       >
         Excluir
       </button>
@@ -2116,6 +2194,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=33"></script>
+    <script type="module" src="js/main.js?v=34"></script>
   </body>
 </html>

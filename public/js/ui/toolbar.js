@@ -22,7 +22,7 @@ import {
   reajustarEstudioForma,
 } from '../map/shape-studio.js';
 
-const FERRAMENTAS = new Set(['rua', 'livre', 'lapis', 'forma']);
+const FERRAMENTAS = new Set(['mao', 'rua', 'livre', 'lapis', 'forma']);
 const PERFIS = new Set(['bike', 'foot', 'free', 'pause']);
 const CHAVES_PERFIL = Object.freeze({
   bike: 'dock.cycling',
@@ -33,6 +33,7 @@ const CHAVES_PERFIL = Object.freeze({
 
 let inicializado = false;
 let ultimoPerfilRota = null;
+let ferramentaAntesForma = 'rua';
 
 function aplicarDom(estado) {
   document.querySelectorAll('[data-ferramenta]').forEach((botao) => {
@@ -64,15 +65,27 @@ function aplicarDom(estado) {
   const container = getMap().getContainer();
   container.classList.toggle('cursor-lapis', estado.ferramentaAtiva === 'lapis');
   container.classList.toggle('cursor-forma', estado.ferramentaAtiva === 'forma');
+  container.classList.toggle('cursor-mao', estado.ferramentaAtiva === 'mao');
   sincronizarArrasto();
 }
 
 /**
- * @param {'rua'|'livre'|'lapis'|'forma'} ferramenta
+ * @param {'mao'|'rua'|'livre'|'lapis'|'forma'} ferramenta
  */
 export function definirFerramenta(ferramenta) {
   if (!FERRAMENTAS.has(ferramenta)) return;
-  if (getCampo('ferramentaAtiva') === ferramenta) return;
+  const atual = getCampo('ferramentaAtiva');
+  if (atual === ferramenta) {
+    // Clicar em `Forma` novamente fecha o estúdio rapidamente sem precisar buscar `Remover forma`.
+    if (ferramenta === 'forma') {
+      definirFerramenta(ferramentaAntesForma === 'forma' ? 'rua' : ferramentaAntesForma);
+    }
+    return;
+  }
+
+  if (ferramenta === 'forma' && atual !== 'forma') {
+    ferramentaAntesForma = atual === 'mao' ? 'mao' : 'rua';
+  }
 
   cancelarLapis();
   limparPrevia();
@@ -145,6 +158,7 @@ export function inicializarToolbar() {
     if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
     if (ehCampoEditavel(evento.target)) return;
 
+    if (evento.key.toLowerCase() === 'h') definirFerramenta('mao');
     if (evento.key === '1') {
       if (getCampo('perfilUi') === 'free' || getCampo('perfilUi') === 'pause') {
         definirPerfil('foot');
@@ -156,6 +170,15 @@ export function inicializarToolbar() {
     if (evento.key === '3') definirFerramenta('lapis');
     if (evento.key === '4') definirFerramenta('forma');
     if (evento.key.toLowerCase() === 'p') alternarModoPausa();
+    if (evento.key === 'Escape' && getCampo('ferramentaAtiva') === 'forma') {
+      const temModalAberto =
+        document.querySelector(
+          '#modal-descoberta:not([hidden]), #modal-settings:not([hidden]), #menu-exportar:not([hidden]), #menu-comandos:not([hidden]), #popover-estilos-mapa:not([hidden]), #popover-idioma:not([hidden])',
+        ) !== null;
+      if (!temModalAberto) {
+        definirFerramenta(ferramentaAntesForma === 'forma' ? 'rua' : ferramentaAntesForma);
+      }
+    }
   });
 
   inscrever(aplicarDom);

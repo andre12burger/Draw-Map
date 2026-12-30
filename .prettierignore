@@ -7,3 +7,4 @@ test-results/
 package-lock.json
 repomix-output.xml
 docs/RELATORIO.md
+public/data/*-roads.json

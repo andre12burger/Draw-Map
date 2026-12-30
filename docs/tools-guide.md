@@ -40,8 +40,9 @@ Substitui o antigo recorte em quadrado por uma máscara adaptativa suave:
   1. Se `Ruas` estiver carregado → cápsulas contínuas sobre os segmentos viários;
   2. Em estilos baseados em **OSM** (`OSM`, `Clean`, `Dark`, `Midnight`, `Blueprint`, `Sepia`, `Mono`, etc.) → lê os próprios tiles já exibidos na tela (zero chamadas extras), detecta água/balsas e isola a península conectada ao centro;
   3. Em `Satellite`/`Topo`/`Esri`/`Blank` → preenche a vista atual para ajuste manual.
-- **Borracha / Pincel:** traço contínuo arredondado estilo Paint com anel de cursor ao vivo e raio ajustável de **`50 m` a `1500 m`**.
-- **Tolerância em `Spots`:** com máscara ativa, candidatos cujo molde ou rota saiam dela (`< 98%`, incluindo amostras no meio das arestas) são descartados; se a forma for maior que a área pintada, um alerta orienta reduzir a distância alvo ou ampliar a máscara.
+- **Borracha / Pincel:** traço contínuo arredondado estilo Paint com anel de cursor ao vivo e raio ajustável de **`12 m` a `500 m`** (padrão `40 m`, presets rápidos `15 / 40 / 120 / 300 m`) para bloquear ruas ou quadras específicas.
+- **Tolerância em `Spots`:** com máscara ativa, candidatos cujo molde ou rota saiam dela (`< 98%`, amostrando arestas a cada `25 m`) são descartados; se a forma for maior que a área pintada, um alerta orienta reduzir a distância alvo ou ampliar a máscara.
+- **Snapshot local Rio Grande/RS (`public/data/rio-grande-roads.json`):** `1 993` vias (`40.4 KB` gzip) com todos os cruzamentos preservados, carregadas automaticamente ao usar `Forma`, `Spots`, `Ruas`, `Coverage`, `Paint` ou `RPP` na cidade (zero dependência de Overpass).
 
 ## 4. Descoberta unificada (Formas, Ícones, Imagens e Letreiro)
 

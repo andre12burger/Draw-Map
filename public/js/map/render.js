@@ -20,6 +20,7 @@ const SVG_SETA =
   '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10 8 5l4 5"></path></svg>';
 
 let camadasLinhas = [];
+let camadasHit = [];
 let camadasSobreposicao = [];
 let camadasMarcadores = [];
 let marcadoresKm = [];
@@ -285,20 +286,35 @@ function criarMarcador(coordenada, modo, indice, tamanho, papel = 'meio', saltoI
 }
 
 function criarLinha(segmento, modo, indice, pesoLinha) {
+  const mapa = getMap();
+  const hit = L.polyline(segmento, {
+    color: '#000000',
+    weight: 22,
+    opacity: 0,
+    interactive: true,
+    bubblingMouseEvents: false,
+    className: 'rota-art-hit',
+  }).addTo(mapa);
+
   const linha = L.polyline(segmento, {
     ...estiloLinha(modo, pesoLinha),
     className: 'rota-art',
-  }).addTo(getMap());
+  }).addTo(mapa);
 
-  linha.on('mousemove', (evento) => {
+  const aoMover = (evento) => {
     mostrarAlcaLinha(evento.latlng, indice);
-  });
-
-  linha.on('contextmenu', (evento) => {
+  };
+  const aoInserir = (evento) => {
     L.DomEvent.stopPropagation(evento);
     aoInserirPonto(indice, { lat: evento.latlng.lat, lng: evento.latlng.lng });
-  });
+  };
 
+  hit.on('mousemove', aoMover);
+  hit.on('contextmenu', aoInserir);
+  linha.on('mousemove', aoMover);
+  linha.on('contextmenu', aoInserir);
+
+  camadasHit[indice] = hit;
   return linha;
 }
 
@@ -307,12 +323,14 @@ function removerCamadas() {
   removerAlcaLinha();
   camadasMarcadores.forEach((marcador) => marcador && mapa.removeLayer(marcador));
   camadasLinhas.forEach((linha) => linha && mapa.removeLayer(linha));
+  camadasHit.forEach((hit) => hit && mapa.removeLayer(hit));
   camadasSobreposicao.forEach((linha) => linha && mapa.removeLayer(linha));
   marcadoresKm.forEach((marcador) => mapa.removeLayer(marcador));
   marcadoresSetas.forEach((marcador) => mapa.removeLayer(marcador));
 
   camadasMarcadores = [];
   camadasLinhas = [];
+  camadasHit = [];
   camadasSobreposicao = [];
   marcadoresKm = [];
   marcadoresSetas = [];
@@ -458,6 +476,7 @@ export function redesenhar(estado) {
   removerCamadas();
 
   camadasLinhas = new Array(coordenadas.length).fill(null);
+  camadasHit = new Array(coordenadas.length).fill(null);
 
   coordenadas.forEach((coordenada, indice) => {
     camadasMarcadores.push(

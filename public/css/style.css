@@ -2202,6 +2202,47 @@ input {
   font-size: 10.5px;
 }
 
+.area-mask-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.area-mask-presets .btn {
+  padding: 2px 4px;
+  font-size: 10px;
+}
+
+.cursor-mao {
+  cursor: grab;
+}
+
+.cursor-mao:active {
+  cursor: grabbing;
+}
+
+.rota-art-hit {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.pill-quebras {
+  padding: 1px 7px;
+  border: 1px dashed rgba(108, 119, 116, 0.7);
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pill-quebras:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
 .secao-spots {
   display: flex;
   flex-direction: column;
@@ -2305,13 +2346,40 @@ input {
   transform: translateX(-50%);
   z-index: var(--z-popover);
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: calc(100vw - 24px);
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
   background: var(--surface-elevated);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
+}
+
+.barra-selecao__modos {
+  display: inline-flex;
+  gap: 3px;
+  padding-right: 4px;
+  border-right: 1px solid var(--border);
+}
+
+.btn-sel-modo.ativo,
+#btn-sel-move.ativo {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+.alca-mover-selecao {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--fit);
+  border: 2.5px solid #fff;
+  box-shadow: var(--shadow-md);
+  cursor: move;
 }
 
 .barra-selecao[hidden] {

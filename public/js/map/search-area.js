@@ -529,7 +529,7 @@ export function coberturaNaMascara(mascara, pontos) {
  * `passoM` metros) permanecem dentro da área pintada — impede que arestas
  * atravessem água ou áreas apagadas entre dois vértices em terra firme.
  */
-export function coberturaSegmentosNaMascara(mascara, pontos, fechada = false, passoM = 50) {
+export function coberturaSegmentosNaMascara(mascara, pontos, fechada = false, passoM = 25) {
   if (!mascara?.ativas || !Array.isArray(pontos) || pontos.length === 0) return 1;
   const norm = pontos
     .map((p) =>

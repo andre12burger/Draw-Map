@@ -173,14 +173,18 @@ test('exporta GPX 1.1 com os pontos desenhados', async ({ page }) => {
 test('“Find a better spot” procura um novo encaixe', async ({ page }) => {
   await page.locator('[data-ferramenta="forma"]').click();
   await expect(page.locator('#btn-usar-rota')).toBeEnabled({ timeout: 15_000 });
+  await expect(page.locator('#rotulo-area-radius')).toHaveText('40 m');
 
   await page.locator('#btn-melhor-local').click();
 
-  await expect(page.locator('#forma-status')).toContainText('Better fit found', {
+  await expect(page.locator('#forma-status')).toContainText('Spot selected', {
     timeout: 20_000,
   });
   await expect(page.locator('#btn-usar-rota')).toBeEnabled({ timeout: 15_000 });
   await expect(page.locator('#painel-forma')).toBeVisible();
+  // Clicar novamente em Forma fecha o painel rapidamente sem exigir Remover forma
+  await page.locator('[data-ferramenta="forma"]').click();
+  await expect(page.locator('#painel-forma')).toBeHidden();
 });
 
 test('busca de endereço mostra sugestões e centraliza o mapa', async ({ page }) => {

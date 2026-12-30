@@ -14,6 +14,7 @@ import {
 } from './core/state.js';
 import { tamanho as tamanhoUndo, tamanhoRedo } from './core/history.js';
 import { calcularMetricasRota, detectarVerticesSaltoIsolados } from './core/metrics.js';
+import { indicesNoPoligono, indicesQuebrasRota } from './core/selection.js';
 import { importarArquivoRota } from './core/route-import.js';
 import { gerarLinkCompartilhavel, lerRotaDaUrl } from './core/share.js';
 import {
@@ -55,6 +56,7 @@ import {
   limparRuidoRota,
   limparTudo,
   manterIntervalo,
+  moverIntervalo,
   refazer,
   removerIntervalo,
   removerPonto,
@@ -89,7 +91,7 @@ import { baixarPNG } from './export/png.js';
 import { extrairContornoBinario } from './core/image-tracer.js';
 import { importarFormaSvg } from './core/svg-parser.js';
 import { definirPerfilRotaApi } from './services/api.js';
-import { IDIOMAS, aplicarI18n, criarSvgBandeira, t } from './core/i18n.js';
+import { IDIOMAS, aplicarI18n, criarSvgBandeira, t, tp } from './core/i18n.js';
 import { calcularGanhoElevacaoTerrarium } from './core/elevation.js';
 import {
   atualizarSettings,
@@ -215,7 +217,11 @@ mapa.on('contextmenu', (evento) => {
 
 configurarHandlers({
   arrastarPonto: aoArrastarPonto,
-  inserirPonto: aoInserirPonto,
+  inserirPonto: async (indice, pos) => {
+    const ok = await aoInserirPonto(indice, pos);
+    if (ok) mostrarToast(t('toast.point_inserted'), { tipo: 'info', duracao: 1800 });
+    return ok;
+  },
   menuMarcador: (indice, originalEvent) => {
     const estado = getEstado();
     const modoAtual = estado.modosTraco[indice] || 'rua';
@@ -305,10 +311,43 @@ function agendarElevacaoTerrarium(estado) {
   }, 900);
 }
 
+const pillQuebras = document.getElementById('pill-quebras');
+let indiceQuebraAtual = -1;
+
+function atualizarPillQuebras(estado) {
+  if (!pillQuebras) return;
+  const quebras = indicesQuebrasRota(estado?.modosTraco);
+  if (quebras.length === 0) {
+    pillQuebras.hidden = true;
+    indiceQuebraAtual = -1;
+    return;
+  }
+  pillQuebras.hidden = false;
+  pillQuebras.textContent = tp('route.gaps', quebras.length);
+}
+
+pillQuebras?.addEventListener('click', () => {
+  const estado = getEstado();
+  const quebras = indicesQuebrasRota(estado.modosTraco);
+  if (quebras.length === 0) return;
+  indiceQuebraAtual = (indiceQuebraAtual + 1) % quebras.length;
+  const segIdx = quebras[indiceQuebraAtual];
+  const a = estado.coordenadasNiveis[segIdx - 1];
+  const b = estado.coordenadasNiveis[segIdx];
+  if (a && b) {
+    mapa.panTo([(a.lat + b.lat) / 2, (a.lng + b.lng) / 2], { animate: true });
+    mostrarToast(t('toast.gap_focus', { i: indiceQuebraAtual + 1, total: quebras.length }), {
+      tipo: 'info',
+      duracao: 1600,
+    });
+  }
+});
+
 // O observer redesenha sempre que o estado muda (clique, drag, undo, clear).
 inscrever((estado) => {
   redesenhar(estado);
   atualizarBotoesHistorico();
+  atualizarPillQuebras(estado);
   agendarRotaFantasma(estado);
   agendarElevacaoTerrarium(estado);
 });
@@ -319,7 +358,7 @@ mapa.on('click', async (evento) => {
   fecharMenuContexto();
   if (modoSelecao) return;
   const ferramenta = getCampo('ferramentaAtiva');
-  if (ferramenta === 'lapis' || ferramenta === 'forma') return;
+  if (ferramenta === 'mao' || ferramenta === 'lapis' || ferramenta === 'forma') return;
 
   const perfilUi = getCampo('perfilUi');
   const modoTraco =
@@ -1267,23 +1306,101 @@ document.getElementById('btn-fechar-rpp')?.addEventListener('click', () => {
   if (banner) banner.hidden = true;
 });
 
-// Retângulo de seleção em bloco (Select)
+// Seleção em bloco: Caixa (retângulo) ou Laço (polígono livre) + Mover
 const btnSelect = document.getElementById('btn-selecionar-trecho');
+const btnSelBox = document.getElementById('btn-sel-modo-box');
+const btnSelLasso = document.getElementById('btn-sel-modo-lasso');
+const btnSelMove = document.getElementById('btn-sel-move');
 const barraSelecao = document.getElementById('barra-selecao');
 const infoSelecao = document.getElementById('selecao-info');
+const IDS_ACOES_SEL = [
+  'btn-sel-move',
+  'btn-sel-street',
+  'btn-sel-free',
+  'btn-sel-pause',
+  'btn-sel-reverse',
+  'btn-sel-split',
+  'btn-sel-keep',
+  'btn-sel-delete',
+];
 let modoSelecao = false;
+let tipoSelecao = 'box';
+let modoMoverSel = false;
 let inicioCaixa = null;
 let retanguloSelecao = null;
+let pontosLaco = [];
+let poligonoLaco = null;
+let marcadorMoverSel = null;
 let intervaloSelecionado = null;
 
-function limparSelecaoCaixa() {
+function atualizarBotoesAcaoSelecao() {
+  const tem = Boolean(intervaloSelecionado);
+  for (const id of IDS_ACOES_SEL) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = !tem;
+  }
+  if (btnSelBox) {
+    btnSelBox.classList.toggle('ativo', tipoSelecao === 'box');
+    btnSelBox.setAttribute('aria-pressed', String(tipoSelecao === 'box'));
+  }
+  if (btnSelLasso) {
+    btnSelLasso.classList.toggle('ativo', tipoSelecao === 'lasso');
+    btnSelLasso.setAttribute('aria-pressed', String(tipoSelecao === 'lasso'));
+  }
+  if (btnSelMove) {
+    btnSelMove.classList.toggle('ativo', modoMoverSel);
+    btnSelMove.setAttribute('aria-pressed', String(modoMoverSel));
+  }
+}
+
+function removerAlcaMoverSelecao() {
+  if (marcadorMoverSel) {
+    mapa.removeLayer(marcadorMoverSel);
+    marcadorMoverSel = null;
+  }
+  modoMoverSel = false;
+}
+
+function limparFormaSelecao() {
   if (retanguloSelecao) {
     mapa.removeLayer(retanguloSelecao);
     retanguloSelecao = null;
   }
+  if (poligonoLaco) {
+    mapa.removeLayer(poligonoLaco);
+    poligonoLaco = null;
+  }
   inicioCaixa = null;
+  pontosLaco = [];
+}
+
+function limparSelecaoCaixa({ manterBarra = false } = {}) {
+  limparFormaSelecao();
+  removerAlcaMoverSelecao();
   intervaloSelecionado = null;
-  if (barraSelecao) barraSelecao.hidden = true;
+  if (infoSelecao) infoSelecao.textContent = '0 pts';
+  atualizarBotoesAcaoSelecao();
+  if (barraSelecao) barraSelecao.hidden = !manterBarra;
+}
+
+function finalizarHitsSelecao(hits) {
+  if (!hits || hits.length === 0) {
+    limparSelecaoCaixa({ manterBarra: modoSelecao });
+    return;
+  }
+  intervaloSelecionado = { min: hits[0], max: hits[hits.length - 1] };
+  if (infoSelecao) {
+    infoSelecao.textContent = `${intervaloSelecionado.max - intervaloSelecionado.min + 1} pts (#${intervaloSelecionado.min + 1}–#${intervaloSelecionado.max + 1})`;
+  }
+  atualizarBotoesAcaoSelecao();
+  if (barraSelecao) barraSelecao.hidden = false;
+}
+
+function definirTipoSelecao(novo) {
+  tipoSelecao = novo === 'lasso' ? 'lasso' : 'box';
+  limparFormaSelecao();
+  removerAlcaMoverSelecao();
+  atualizarBotoesAcaoSelecao();
 }
 
 function alternarModoSelecao() {
@@ -1294,22 +1411,75 @@ function alternarModoSelecao() {
   }
   if (modoSelecao) {
     mapa.dragging.disable();
-    mostrarToast('Drag a rectangle over waypoints to select a section.', {
+    limparSelecaoCaixa({ manterBarra: true });
+    mostrarToast(t(tipoSelecao === 'lasso' ? 'sel.lasso_hint' : 'sel.box_hint'), {
       tipo: 'info',
-      duracao: 2500,
+      duracao: 2400,
     });
   } else {
     mapa.dragging.enable();
-    limparSelecaoCaixa();
+    limparSelecaoCaixa({ manterBarra: false });
   }
 }
 
 btnSelect?.addEventListener('click', alternarModoSelecao);
+btnSelBox?.addEventListener('click', () => definirTipoSelecao('box'));
+btnSelLasso?.addEventListener('click', () => definirTipoSelecao('lasso'));
+
+btnSelMove?.addEventListener('click', () => {
+  if (!intervaloSelecionado) return;
+  if (modoMoverSel) {
+    removerAlcaMoverSelecao();
+    atualizarBotoesAcaoSelecao();
+    return;
+  }
+  const coords = getEstado().coordenadasNiveis.slice(
+    intervaloSelecionado.min,
+    intervaloSelecionado.max + 1,
+  );
+  if (coords.length === 0) return;
+  const latC = coords.reduce((s, p) => s + p.lat, 0) / coords.length;
+  const lngC = coords.reduce((s, p) => s + p.lng, 0) / coords.length;
+  const basePos = { lat: latC, lng: lngC };
+  modoMoverSel = true;
+  atualizarBotoesAcaoSelecao();
+  marcadorMoverSel = L.marker([latC, lngC], {
+    draggable: true,
+    icon: L.divIcon({
+      className: 'alca-mover-selecao',
+      iconSize: [24, 24],
+      iconAnchor: [12, 12],
+    }),
+    zIndexOffset: 400,
+  }).addTo(mapa);
+  marcadorMoverSel.on('dragend', async () => {
+    const pos = marcadorMoverSel?.getLatLng();
+    const sel = intervaloSelecionado;
+    removerAlcaMoverSelecao();
+    atualizarBotoesAcaoSelecao();
+    if (!pos || !sel) return;
+    await moverIntervalo(sel.min, sel.max, pos.lat - basePos.lat, pos.lng - basePos.lng);
+    limparSelecaoCaixa({ manterBarra: modoSelecao });
+  });
+  mostrarToast(t('sel.move_hint'), { tipo: 'info', duracao: 2400 });
+});
 
 mapa.on('mousedown', (evento) => {
-  if (!modoSelecao || evento.originalEvent?.button !== 0) return;
+  if (!modoSelecao || modoMoverSel || evento.originalEvent?.button !== 0) return;
+  if (evento.originalEvent?.target?.closest?.('.alca-mover-selecao')) return;
+  limparFormaSelecao();
+  if (tipoSelecao === 'lasso') {
+    pontosLaco = [evento.latlng];
+    poligonoLaco = L.polygon(pontosLaco, {
+      color: '#0f766e',
+      weight: 2,
+      dashArray: '4, 4',
+      fillOpacity: 0.12,
+      interactive: false,
+    }).addTo(mapa);
+    return;
+  }
   inicioCaixa = evento.latlng;
-  if (retanguloSelecao) mapa.removeLayer(retanguloSelecao);
   retanguloSelecao = L.rectangle([inicioCaixa, inicioCaixa], {
     color: '#0f766e',
     weight: 2,
@@ -1320,29 +1490,34 @@ mapa.on('mousedown', (evento) => {
 });
 
 mapa.on('mousemove', (evento) => {
-  if (!modoSelecao || !inicioCaixa || !retanguloSelecao) return;
-  retanguloSelecao.setBounds(L.latLngBounds(inicioCaixa, evento.latlng));
+  if (!modoSelecao || modoMoverSel) return;
+  if (tipoSelecao === 'lasso' && poligonoLaco && pontosLaco.length > 0) {
+    pontosLaco.push(evento.latlng);
+    poligonoLaco.setLatLngs(pontosLaco);
+    return;
+  }
+  if (inicioCaixa && retanguloSelecao) {
+    retanguloSelecao.setBounds(L.latLngBounds(inicioCaixa, evento.latlng));
+  }
 });
 
 mapa.on('mouseup', (evento) => {
-  if (!modoSelecao || !inicioCaixa) return;
+  if (!modoSelecao || modoMoverSel) return;
+  const coords = getEstado().coordenadasNiveis;
+  if (tipoSelecao === 'lasso' && pontosLaco.length >= 3) {
+    const poly = pontosLaco.map((p) => [p.lat, p.lng]);
+    pontosLaco = [];
+    finalizarHitsSelecao(indicesNoPoligono(coords, poly));
+    return;
+  }
+  if (!inicioCaixa) return;
   const bounds = L.latLngBounds(inicioCaixa, evento.latlng);
   inicioCaixa = null;
-
-  const coords = getEstado().coordenadasNiveis;
   const hits = [];
   for (let i = 0; i < coords.length; i += 1) {
     if (bounds.contains([coords[i].lat, coords[i].lng])) hits.push(i);
   }
-  if (hits.length === 0) {
-    limparSelecaoCaixa();
-    return;
-  }
-  intervaloSelecionado = { min: hits[0], max: hits[hits.length - 1] };
-  if (infoSelecao) {
-    infoSelecao.textContent = `${intervaloSelecionado.max - intervaloSelecionado.min + 1} pts (#${intervaloSelecionado.min + 1}–#${intervaloSelecionado.max + 1})`;
-  }
-  if (barraSelecao) barraSelecao.hidden = false;
+  finalizarHitsSelecao(hits);
 });
 
 document.getElementById('btn-sel-street')?.addEventListener('click', async () => {
@@ -1545,6 +1720,12 @@ function renderizarMenuComandos() {
           kbd: 'Ctrl+Y',
           desabilitado: tamanhoRedo() === 0,
           acao: () => document.getElementById('btn-refazer')?.click(),
+        },
+        {
+          rotulo: t('menu.hand'),
+          kbd: 'H',
+          marcado: estado.ferramentaAtiva === 'mao',
+          acao: () => definirFerramenta('mao'),
         },
         {
           rotulo: t('menu.points'),

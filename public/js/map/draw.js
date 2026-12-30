@@ -1079,6 +1079,60 @@ export async function definirModoIntervalo(inicio, fim, modo) {
 }
 
 /**
+ * Desloca um intervalo inclusivo `[inicio..fim]` por `(dLat, dLng)` e recalcula
+ * apenas os trechos conectados afetados em uma única transação reversível.
+ * @param {number} inicio
+ * @param {number} fim
+ * @param {number} dLat
+ * @param {number} dLng
+ * @returns {Promise<boolean>}
+ */
+export async function moverIntervalo(inicio, fim, dLat, dLng) {
+  if (!Number.isFinite(dLat) || !Number.isFinite(dLng)) return false;
+  if (Math.abs(dLat) < 1e-6 && Math.abs(dLng) < 1e-6) return false;
+  if (!iniciar('Movendo trecho selecionado...')) return false;
+
+  try {
+    const estado = getEstado();
+    const n = estado.coordenadasNiveis.length;
+    const a = Math.max(0, Math.min(inicio, fim));
+    const b = Math.min(n - 1, Math.max(inicio, fim));
+    if (a > b || n === 0) return false;
+
+    for (let i = a; i <= b; i += 1) {
+      estado.coordenadasNiveis[i] = {
+        lat: estado.coordenadasNiveis[i].lat + dLat,
+        lng: estado.coordenadasNiveis[i].lng + dLng,
+      };
+    }
+
+    estado.segmentosRota[0] = [[estado.coordenadasNiveis[0].lat, estado.coordenadasNiveis[0].lng]];
+    const iniSeg = Math.max(1, a);
+    const fimSeg = Math.min(n - 1, b + 1);
+    for (let i = iniSeg; i <= fimSeg; i += 1) {
+      const modo = estado.modosTraco[i] || 'rua';
+      const ant = estado.coordenadasNiveis[i - 1];
+      const dest = estado.coordenadasNiveis[i];
+      const trecho = await buscarRota(ant, dest, { modoLivre: modo !== 'rua' });
+      if (trecho) {
+        if (modo === 'rua') trecho[0] = [ant.lat, ant.lng];
+        estado.segmentosRota[i] = trecho;
+      } else {
+        estado.segmentosRota[i] = [
+          [ant.lat, ant.lng],
+          [dest.lat, dest.lng],
+        ];
+      }
+    }
+
+    aplicar(estado);
+    return true;
+  } finally {
+    finalizar();
+  }
+}
+
+/**
  * Inverte localmente a ordem de um subtrecho `[inicio..fim]`.
  * @param {number} inicio
  * @param {number} fim

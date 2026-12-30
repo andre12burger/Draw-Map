@@ -92,11 +92,12 @@ let mascaraArea = null;
 let modoPincelArea = 'off';
 let pintandoMascara = false;
 let ultimoPontoPincel = null;
-let raioPincelAreaM = 250;
+let raioPincelAreaM = 40;
 let listenersPincelLigados = false;
 let versao = 0;
 let controlador = null;
 let temporizador = null;
+let temporizadorSpots = null;
 let estadoCalculo = 'idle';
 let mensagem = '';
 let aoSairDoModo = () => {};
@@ -214,31 +215,6 @@ function limparBboxBusca() {
     // Em testes sem instância de mapa ativa, ignora.
   }
   camadaBboxBusca = null;
-}
-
-function desenharBboxBusca(bbox) {
-  limparBboxBusca();
-  if (!bbox || typeof globalThis.L?.rectangle !== 'function') return;
-  try {
-    camadaBboxBusca = L.rectangle(
-      [
-        [bbox.minLat, bbox.minLng],
-        [bbox.maxLat, bbox.maxLng],
-      ],
-      {
-        color: '#0f766e',
-        weight: 1.5,
-        opacity: 0.65,
-        dashArray: '5, 5',
-        fillColor: '#0f766e',
-        fillOpacity: 0.04,
-        interactive: false,
-        className: 'spots-search-bbox',
-      },
-    ).addTo(getMap());
-  } catch {
-    camadaBboxBusca = null;
-  }
 }
 
 function limparCursorPincel() {
@@ -416,8 +392,13 @@ function onMaskMouseOut() {
 }
 
 function onMaskMouseUp() {
+  const mudou = pintandoMascara;
   pintandoMascara = false;
   ultimoPontoPincel = null;
+  if (mudou && formaId && mascaraArea) {
+    spotsAtuais = [];
+    agendarGerarSpots(450);
+  }
 }
 
 function garantirListenersPincel() {
@@ -492,6 +473,10 @@ export function preencherAreaBusca() {
         ? 'Contorno da terra detectado no mapa OSM (água/ilhas excluídas). Use a Borracha p/ refinar.'
         : 'Área preenchida. Use a Borracha suave p/ apagar água/bairros (no estilo OSM o recorte é automático).';
   mostrarToast(textoToast, { tipo: 'info', duracao: 3400 });
+  if (formaId) {
+    spotsAtuais = [];
+    agendarGerarSpots(300);
+  }
   return mascaraArea;
 }
 
@@ -501,6 +486,10 @@ export function limparAreaBusca() {
   limparCursorPincel();
   definirModoPincelArea('off');
   atualizarUiMascaraArea();
+  if (formaId) {
+    spotsAtuais = [];
+    agendarGerarSpots(300);
+  }
 }
 
 function paramsPorPct(pct) {
@@ -1072,9 +1061,21 @@ function publicar(extra = {}) {
 function cancelarCalculo() {
   clearTimeout(temporizador);
   temporizador = null;
+  clearTimeout(temporizadorSpots);
+  temporizadorSpots = null;
   versao += 1;
   controlador?.abort();
   controlador = null;
+}
+
+function agendarGerarSpots(atraso = 420) {
+  if (!formaId) return;
+  clearTimeout(temporizadorSpots);
+  temporizadorSpots = setTimeout(() => {
+    temporizadorSpots = null;
+    if (!formaId || estadoCalculo === 'ajustando') return;
+    void gerarSpots({ aplicarMelhor: false });
+  }, atraso);
 }
 
 function agendarAjuste(atraso = ATRASO_AJUSTE_MS) {
@@ -1200,6 +1201,7 @@ export async function ajustarForma() {
     spotsAtuais = [baseSpot];
     aplicarSpotAtual = (spot) => {
       if (!formaId || !spot) return;
+      limparBboxBusca();
       atualizarForma(formaId, {
         rotation: spot.rotation,
         center: spot.center,
@@ -1257,13 +1259,15 @@ function sincronizarOverlayComForma(forma) {
 
 function finalizarTransformacao() {
   if (!formaId) return;
+  limparBboxBusca();
   sincronizarOverlayComForma(getForma(formaId));
 
   cancelarCalculo();
+  spotsAtuais = [];
   estadoCalculo = 'calculando';
   mensagem = 'Recalculating the route…';
   publicar();
-  void ajustarForma();
+  void ajustarForma().then(() => agendarGerarSpots(250));
 }
 
 function criarFormaNoMapa({ centro, tamanho, rotacao = 0 } = {}) {
@@ -1329,10 +1333,16 @@ export function abrirEstudioForma() {
 
   if (!formaId || !getForma(formaId)) {
     criarFormaNoMapa();
-    agendarAjuste(150);
+    void carregarRuasSilencioso().then(() => {
+      if (!formaId) return;
+      if (obterGrafoLocal()) void gerarSpots({ aplicarMelhor: false });
+      else agendarGerarSpots(450);
+    });
+    agendarAjuste(120);
   } else {
     publicar();
     agendarAjuste(0);
+    if (spotsAtuais.length <= 1) agendarGerarSpots(350);
   }
 }
 
@@ -1364,8 +1374,11 @@ export function fecharEstudioForma() {
  */
 export function reajustarEstudioForma() {
   if (!formaId) return;
+  spotsAtuais = [];
+  limparBboxBusca();
   publicar();
   agendarAjuste(0);
+  agendarGerarSpots(400);
 }
 
 /**
@@ -1385,12 +1398,14 @@ export function selecionarForma(nome) {
 
   formaNome = nome;
   spotsAtuais = [];
+  limparBboxBusca();
   destacarFormaSelecionada(nome);
   criarFormaNoMapa({ centro, tamanho, rotacao });
   if (obterGrafoLocal()) {
-    void procurarMelhorEncaixe();
+    void gerarSpots({ aplicarMelhor: false });
   } else {
     agendarAjuste(120);
+    agendarGerarSpots(520);
   }
 }
 
@@ -1420,13 +1435,15 @@ export function atualizarAlvo(valorKm) {
 
   alvoKm = arredondarKm(alvo);
   definirAlvoKm(alvoKm);
+  limparBboxBusca();
   atualizarForma(formaId, { size: tamanho });
   sincronizarOverlayComForma(getForma(formaId));
-  if (spotsAtuais.length > 0) atualizarSpotsParaModoMisto();
+  spotsAtuais = [];
   estadoCalculo = 'calculando';
   mensagem = 'Resizing the shape…';
   publicar();
   agendarAjuste(120);
+  agendarGerarSpots(550);
 }
 
 const MAX_CACHE_SPOT = 120;
@@ -1715,27 +1732,41 @@ function deslocarCentro(centro, metros, azimuteGraus) {
 }
 
 /**
- * Procura um posicionamento/rotação alternativo que aproxime a rota das ruas
- * da distância alvo (e da silhueta do molde). Até 3 tentativas de roteamento.
+ * Gera automaticamente a lista de variações de `Spots` para a forma atual.
+ * Quando `aplicarMelhor` é `false`, mantém a forma na posição atual do usuário
+ * e apenas popula os cards laterais para comparação.
+ * @param {{aplicarMelhor?:boolean}} [opcoes]
  * @returns {Promise<boolean>}
  */
-export async function procurarMelhorEncaixe() {
+export async function gerarSpots({ aplicarMelhor = false } = {}) {
   const base = formaId ? getForma(formaId) : null;
   if (!base) return false;
-  if (estadoCalculo === 'calculando' || estadoCalculo === 'ajustando') return false;
+  if (estadoCalculo === 'ajustando') return false;
+  if (estadoCalculo === 'calculando' && aplicarMelhor) return false;
 
   clearTimeout(temporizador);
   temporizador = null;
+  clearTimeout(temporizadorSpots);
+  temporizadorSpots = null;
   const rotaAnterior = Array.isArray(rota) ? rota : null;
-  limparCamadaRota();
-  rota = null;
+  if (aplicarMelhor) {
+    limparCamadaRota();
+    rota = null;
+  }
 
   const meu = ++versao;
   controlador?.abort();
   controlador = new AbortController();
-  estadoCalculo = 'calculando';
-  mensagem = 'Looking for a better fit…';
-  publicar();
+  if (aplicarMelhor) {
+    estadoCalculo = 'calculando';
+    mensagem = 'Looking for a better fit…';
+    publicar();
+  }
+
+  if (!obterGrafoLocal()) {
+    await carregarRuasSilencioso();
+    if (meu !== versao) return false;
+  }
 
   const ruasLocais = obterRuasLocais();
   const fontesAngulo =
@@ -1761,12 +1792,8 @@ export async function procurarMelhorEncaixe() {
   const bboxBusca = mascaraArea
     ? mascaraArea.bbox
     : calcularBboxBusca(base.center, base.size, 'tight');
-  if (mascaraArea) {
-    limparBboxBusca();
-    desenharMascaraArea();
-  } else {
-    desenharBboxBusca(bboxBusca);
-  }
+  limparBboxBusca();
+  if (mascaraArea) desenharMascaraArea();
 
   const perimetroBase = Math.max(100, perimetroDaForma(base));
   const escalaParaKm = (km) =>
@@ -1974,6 +2001,7 @@ export async function procurarMelhorEncaixe() {
   spotsAtuais = ordenados;
   aplicarSpotAtual = (spot) => {
     if (!formaId || !spot) return;
+    limparBboxBusca();
     atualizarForma(formaId, {
       rotation: spot.rotation,
       center: spot.center,
@@ -1991,15 +2019,46 @@ export async function procurarMelhorEncaixe() {
         ? ` (${spot.deltaF1 >= 0 ? '+' : ''}${spot.deltaF1}% F1 vs original)`
         : '';
     const offRoadTxt = spot.offRoadM > 70 ? ` · ${spot.offRoadM} m off-road` : '';
-    mensagem = `Better fit found — ${spot.label}: ${spot.matchPct}% F1 · ${spot.overlapPct}% overlap · ${dShow.toFixed(1)} km${vsTxt}${offRoadTxt}`;
+    mensagem = `Spot selected — ${spot.label}: ${spot.matchPct}% F1 · ${spot.overlapPct}% overlap · ${dShow.toFixed(1)} km${vsTxt}${offRoadTxt}`;
     desenharRota();
     publicar();
   };
 
-  renderizarListaSpots(spotsAtuais, aplicarSpotAtual, melhor.label);
-  aplicarSpotAtual(melhor);
-  mostrarToast(`Found ${spotsAtuais.length} spot variations.`, { tipo: 'sucesso', duracao: 2000 });
+  const ativoLabel = aplicarMelhor ? melhor.label : (baseline?.label ?? melhor.label);
+  renderizarListaSpots(spotsAtuais, aplicarSpotAtual, ativoLabel);
+  if (aplicarMelhor) {
+    aplicarSpotAtual(melhor);
+    mostrarToast(`Selected best spot: ${melhor.label} (${melhor.matchPct}% F1).`, {
+      tipo: 'sucesso',
+      duracao: 2000,
+    });
+  } else if (!rota || rota.length < 2) {
+    aplicarSpotAtual(baseline ?? melhor);
+  } else {
+    publicar();
+  }
   return true;
+}
+
+/**
+ * Seleciona e aplica imediatamente o `Spot` com maior pontuação já listado.
+ * Caso a lista ainda esteja vazia ou só tenha o baseline, gera os candidatos
+ * uma única vez antes de escolher o vencedor.
+ * @returns {Promise<boolean>}
+ */
+export async function procurarMelhorEncaixe() {
+  if (!formaId) return false;
+  if (spotsAtuais.length > 1) {
+    const melhor = spotsAtuais.reduce((acc, cur) => (cur.score > acc.score ? cur : acc));
+    aplicarSpotAtual(melhor);
+    renderizarListaSpots(spotsAtuais, aplicarSpotAtual, melhor.label);
+    mostrarToast(`Selected best spot: ${melhor.label} (${melhor.matchPct}% F1).`, {
+      tipo: 'sucesso',
+      duracao: 2000,
+    });
+    return true;
+  }
+  return gerarSpots({ aplicarMelhor: true });
 }
 
 /**
@@ -2105,12 +2164,14 @@ export function aplicarFormaPersonalizada(definicao, mensagemSucesso = '') {
 
   formaNome = definicao.id;
   spotsAtuais = [];
+  limparBboxBusca();
   destacarFormaSelecionada('');
   criarFormaNoMapa({ centro, tamanho, rotacao });
   if (obterGrafoLocal()) {
-    void procurarMelhorEncaixe();
+    void gerarSpots({ aplicarMelhor: false });
   } else {
     agendarAjuste(120);
+    agendarGerarSpots(520);
   }
 
   if (mensagemSucesso) {
@@ -2218,10 +2279,27 @@ export function inicializarEstudioForma({ aoSairDoModo: aoSair } = {}) {
     definirModoPincelArea(modoPincelArea === 'paint' ? 'off' : 'paint');
   });
   document.getElementById('btn-area-clear')?.addEventListener('click', () => limparAreaBusca());
-  document.getElementById('input-area-radius')?.addEventListener('input', (evento) => {
-    raioPincelAreaM = Math.max(50, Math.min(1500, Number(evento.target.value) || 250));
+  const definirRaio = (valor) => {
+    raioPincelAreaM = Math.max(12, Math.min(500, Number(valor) || 40));
+    const inputRaio = document.getElementById('input-area-radius');
+    if (inputRaio) inputRaio.value = String(raioPincelAreaM);
     if (cursorPincelArea?.setRadius) cursorPincelArea.setRadius(raioPincelAreaM);
     const lbl = document.getElementById('rotulo-area-radius');
     if (lbl) lbl.textContent = `${raioPincelAreaM} m`;
+  };
+  document.getElementById('input-area-radius')?.addEventListener('input', (evento) => {
+    definirRaio(evento.target.value);
   });
+  document.querySelectorAll('[data-area-radius]').forEach((btn) => {
+    btn.addEventListener('click', () => definirRaio(btn.dataset.areaRadius));
+  });
+  ['input-spot-min-km', 'input-spot-max-km', 'input-spot-rot', 'input-spot-stretch'].forEach(
+    (id) => {
+      document.getElementById(id)?.addEventListener('change', () => {
+        if (!formaId) return;
+        spotsAtuais = [];
+        agendarGerarSpots(320);
+      });
+    },
+  );
 }
