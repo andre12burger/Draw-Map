@@ -235,7 +235,7 @@ function criarIconeKm(numero, tamanho, tamanhoFonte) {
 }
 
 function estiloLinha(modo, pesoLinha) {
-  const corRota = getSettings().colors?.route || '#e53935';
+  const corRota = getSettings().colors?.route || '#d9382e';
   if (modo === 'pausa') {
     return {
       color: '#6c7774',

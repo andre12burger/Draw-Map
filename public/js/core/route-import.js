@@ -83,24 +83,62 @@ export function parseGPX(texto) {
   const doc = parseXmlSeguro(texto);
   if (!doc) return null;
 
-  let nos = Array.from(doc.getElementsByTagName('trkpt'));
-  if (nos.length < 2) nos = Array.from(doc.getElementsByTagName('rtept'));
-  if (nos.length < 2) return null;
+  const trksegs = Array.from(doc.getElementsByTagName('trkseg'));
+  let pontos = [];
+  let modosSegmentos = null;
 
-  const brutos = nos.map((no) => {
-    const lat = Number(no.getAttribute('lat'));
-    const lng = Number(no.getAttribute('lon'));
-    const eleTexto = no.getElementsByTagName('ele')[0]?.textContent;
-    const ele = eleTexto !== undefined ? Number(eleTexto) : NaN;
-    return Number.isFinite(ele) ? [lat, lng, ele] : [lat, lng];
-  });
+  if (trksegs.length >= 2) {
+    const segsLimpos = [];
+    for (const seg of trksegs) {
+      const nos = Array.from(seg.getElementsByTagName('trkpt'));
+      const brutos = nos.map((no) => {
+        const lat = Number(no.getAttribute('lat'));
+        const lng = Number(no.getAttribute('lon'));
+        const eleTexto = no.getElementsByTagName('ele')[0]?.textContent;
+        const ele = eleTexto !== undefined ? Number(eleTexto) : NaN;
+        return Number.isFinite(ele) ? [lat, lng, ele] : [lat, lng];
+      });
+      const limpo = deduplicarPontos(brutos);
+      if (limpo.length > 0) segsLimpos.push(limpo);
+    }
+    if (segsLimpos.length >= 2) {
+      modosSegmentos = [];
+      for (let s = 0; s < segsLimpos.length; s += 1) {
+        const atual = segsLimpos[s];
+        if (s > 0) {
+          modosSegmentos.push('pausa');
+        }
+        for (let i = 0; i < atual.length; i += 1) {
+          if (i > 0) modosSegmentos.push('rua');
+          pontos.push(atual[i]);
+        }
+      }
+    }
+  }
 
-  const pontos = deduplicarPontos(brutos);
+  if (pontos.length < 2) {
+    let nos = Array.from(doc.getElementsByTagName('trkpt'));
+    if (nos.length < 2) nos = Array.from(doc.getElementsByTagName('rtept'));
+    if (nos.length < 2) return null;
+
+    const brutos = nos.map((no) => {
+      const lat = Number(no.getAttribute('lat'));
+      const lng = Number(no.getAttribute('lon'));
+      const eleTexto = no.getElementsByTagName('ele')[0]?.textContent;
+      const ele = eleTexto !== undefined ? Number(eleTexto) : NaN;
+      return Number.isFinite(ele) ? [lat, lng, ele] : [lat, lng];
+    });
+    pontos = deduplicarPontos(brutos);
+    modosSegmentos = null;
+  }
+
   if (pontos.length < 2) return null;
 
   const nome = textoPrimeiro(doc, ['trk > name', 'metadata > name', 'rte > name']);
   const tipo = textoPrimeiro(doc, ['trk > type', 'type']);
-  return { nome, perfil: detectarPerfil(tipo), pontos };
+  return modosSegmentos
+    ? { nome, perfil: detectarPerfil(tipo), pontos, modosSegmentos }
+    : { nome, perfil: detectarPerfil(tipo), pontos };
 }
 
 /**
@@ -240,9 +278,10 @@ export function importarArquivoRota(texto, nomeArquivo = '') {
         segmentosRota.push([[pontos[0][0], pontos[0][1]]]);
         modosTraco.push(mediaM >= LIMIAR_MEDIA_RETA_M ? 'livre' : 'rua');
       } else {
+        const modoExplicito = parsed.modosSegmentos?.[i - 1];
         const ehReto = segmentoPareceReto(pontos[i - 1], pontos[i], mediaM);
         segmentosRota.push([pontos[i - 1], pontos[i]]);
-        modosTraco.push(ehReto ? 'livre' : 'rua');
+        modosTraco.push(modoExplicito === 'pausa' ? 'pausa' : ehReto ? 'livre' : 'rua');
       }
     }
   } else {
@@ -281,9 +320,12 @@ export function importarArquivoRota(texto, nomeArquivo = '') {
         modosTraco.push('rua');
       } else {
         const seg = pontos.slice(indices[i - 1], indices[i] + 1);
+        const temPausa =
+          Array.isArray(parsed.modosSegmentos) &&
+          parsed.modosSegmentos.slice(indices[i - 1], indices[i]).includes('pausa');
         const ehReto = seg.length === 2 && segmentoPareceReto(seg[0], seg[1], mediaM);
         segmentosRota.push(seg);
-        modosTraco.push(ehReto ? 'livre' : 'rua');
+        modosTraco.push(temPausa ? 'pausa' : ehReto ? 'livre' : 'rua');
       }
     }
   }

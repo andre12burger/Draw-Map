@@ -18,6 +18,7 @@ let ruasAtivo = false;
 let coberturaAtivo = false;
 let segmentosGrafoLocal = [];
 let grafoViarioLocal = null;
+let bboxGrafoLocal = null;
 let coresCamadas = {
   coverage: '#3caa3c',
   roads: '#0f766e',
@@ -77,9 +78,22 @@ export function obterGrafoLocal() {
   return grafoViarioLocal;
 }
 
-function atualizarGrafoLocal(lista) {
+function atualizarGrafoLocal(lista, bbox = null) {
   segmentosGrafoLocal = lista;
   grafoViarioLocal = lista.length > 0 ? construirGrafoViario(lista) : null;
+  bboxGrafoLocal = lista.length > 0 ? bbox : null;
+}
+
+function bboxCobreCentro(bboxSalvo, bboxNovo) {
+  if (!bboxSalvo || !bboxNovo) return false;
+  const lat = (bboxNovo.south + bboxNovo.north) * 0.5;
+  const lng = (bboxNovo.west + bboxNovo.east) * 0.5;
+  return (
+    lat >= bboxSalvo.south &&
+    lat <= bboxSalvo.north &&
+    lng >= bboxSalvo.west &&
+    lng <= bboxSalvo.east
+  );
 }
 
 /**
@@ -113,7 +127,7 @@ export async function carregarGrafoParaBbox(bbox) {
     const dados = await resp.json();
     const lista = Array.isArray(dados?.roads) ? dados.roads : [];
     if (lista.length === 0) return null;
-    atualizarGrafoLocal(lista);
+    atualizarGrafoLocal(lista, bbox);
     return grafoViarioLocal;
   } catch {
     return null;
@@ -126,8 +140,10 @@ export async function carregarGrafoParaBbox(bbox) {
  * @returns {Promise<Array<{coords:Array<[number, number]>}>>}
  */
 export async function carregarRuasSilencioso() {
-  if (segmentosGrafoLocal.length > 0) return segmentosGrafoLocal;
   const bbox = bboxAtual();
+  if (segmentosGrafoLocal.length > 0 && bboxCobreCentro(bboxGrafoLocal, bbox)) {
+    return segmentosGrafoLocal;
+  }
   if (bbox.north - bbox.south > 0.25 || bbox.east - bbox.west > 0.25) return [];
 
   try {
@@ -135,7 +151,7 @@ export async function carregarRuasSilencioso() {
     if (!resp.ok) return [];
     const dados = await resp.json();
     const lista = Array.isArray(dados?.roads) ? dados.roads : [];
-    if (lista.length > 0) atualizarGrafoLocal(lista);
+    if (lista.length > 0) atualizarGrafoLocal(lista, bbox);
     return lista;
   } catch {
     return [];
@@ -176,7 +192,7 @@ export async function alternarCamadaBarreiras() {
     for (const item of lista) {
       if (!Array.isArray(item?.coords) || item.coords.length < 2) continue;
       L.polyline(item.coords, {
-        color: COR_BARREIRA[item.tipo] || '#7c3aed',
+        color: coresCamadas.barriers || COR_BARREIRA[item.tipo] || '#7c3aed',
         weight: item.tipo === 'waterway' ? 5 : 3.5,
         opacity: 0.55,
         dashArray: item.tipo === 'railway' ? '6, 5' : null,
@@ -224,7 +240,7 @@ export async function alternarCamadaRuas() {
     }
 
     const lista = Array.isArray(dados?.roads) ? dados.roads : [];
-    atualizarGrafoLocal(lista);
+    atualizarGrafoLocal(lista, bbox);
     const grupo = L.layerGroup();
     for (const item of lista) {
       if (!Array.isArray(item?.coords) || item.coords.length < 2) continue;

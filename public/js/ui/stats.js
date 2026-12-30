@@ -12,9 +12,12 @@ let elevacaoTerrariumM = null;
 
 export function definirElevacaoTerrarium(metros) {
   elevacaoTerrariumM = Number.isFinite(Number(metros)) ? Math.round(Number(metros)) : null;
-  const el = elemento('elevacao-ganho');
-  if (el && elevacaoTerrariumM !== null) {
-    el.textContent = formatarElevacao(elevacaoTerrariumM, getSettings().units);
+  if (elevacaoTerrariumM !== null) {
+    const texto = formatarElevacao(elevacaoTerrariumM, getSettings().units);
+    const el = elemento('elevacao-ganho');
+    if (el) el.textContent = texto;
+    const kpi = elemento('elevacao-kpi');
+    if (kpi) kpi.textContent = texto;
   }
 }
 
@@ -72,7 +75,10 @@ export function atualizarEstatisticas({
     if (diametro) diametro.textContent = formatarDistanciaUnidade(m.diametroKm, units, 1);
 
     const dPlus = m.ganhoElevacaoM > 0 ? m.ganhoElevacaoM : (elevacaoTerrariumM ?? 0);
-    if (elevacao) elevacao.textContent = formatarElevacao(dPlus, units);
+    const textoElev = formatarElevacao(dPlus, units);
+    if (elevacao) elevacao.textContent = textoElev;
+    const elevacaoKpi = elemento('elevacao-kpi');
+    if (elevacaoKpi) elevacaoKpi.textContent = textoElev;
 
     const toggleKpi = (attr, visivel) => {
       const card = document.querySelector(`[data-kpi="${attr}"]`);

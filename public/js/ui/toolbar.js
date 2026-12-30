@@ -32,6 +32,7 @@ const CHAVES_PERFIL = Object.freeze({
 });
 
 let inicializado = false;
+let ultimoPerfilRota = null;
 
 function aplicarDom(estado) {
   document.querySelectorAll('[data-ferramenta]').forEach((botao) => {
@@ -55,7 +56,10 @@ function aplicarDom(estado) {
     rotulo.dataset.i18n = chave;
     rotulo.textContent = t(chave);
   }
-  definirPerfilRotaApi(estado.perfilRota);
+  if (estado.perfilRota !== ultimoPerfilRota) {
+    ultimoPerfilRota = estado.perfilRota;
+    definirPerfilRotaApi(estado.perfilRota);
+  }
 
   const container = getMap().getContainer();
   container.classList.toggle('cursor-lapis', estado.ferramentaAtiva === 'lapis');
@@ -115,6 +119,16 @@ export function definirPerfil(perfil) {
   aplicarDom(getEstado());
 }
 
+export function alternarModoPausa() {
+  const emPausa = getCampo('perfilUi') === 'pause';
+  const destino = emPausa ? getCampo('perfilRota') : 'pause';
+  definirPerfil(destino);
+  mostrarToast(emPausa ? t('toast.pause_off') : t('toast.pause_on'), {
+    tipo: 'info',
+    duracao: 2200,
+  });
+}
+
 export function inicializarToolbar() {
   if (inicializado) return;
   inicializado = true;
@@ -141,15 +155,7 @@ export function inicializarToolbar() {
     if (evento.key === '2') definirPerfil('free');
     if (evento.key === '3') definirFerramenta('lapis');
     if (evento.key === '4') definirFerramenta('forma');
-    if (evento.key.toLowerCase() === 'p') {
-      const emPausa = getCampo('perfilUi') === 'pause';
-      const destino = emPausa ? getCampo('perfilRota') : 'pause';
-      definirPerfil(destino);
-      mostrarToast(emPausa ? t('toast.pause_off') : t('toast.pause_on'), {
-        tipo: 'info',
-        duracao: 2200,
-      });
-    }
+    if (evento.key.toLowerCase() === 'p') alternarModoPausa();
   });
 
   inscrever(aplicarDom);

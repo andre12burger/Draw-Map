@@ -30,7 +30,7 @@ export const FORMAS_PAINEL = Object.freeze({
   nuvem: 'Cloud',
   peixe: 'Fish',
   borboleta: 'Butterfly',
-  diamante: 'Diamond',
+  diamante: 'Gem',
   cruz: 'Cross',
   bandeira: 'Flag',
   aviao: 'Plane',
@@ -114,13 +114,6 @@ export function inicializarPainelForma(novos = {}) {
   elemento('btn-remover-forma')?.addEventListener('click', () => handlers.onRemover());
   elemento('btn-fechar-forma')?.addEventListener('click', () => handlers.onFechar());
   elemento('btn-espelhar-forma')?.addEventListener('click', () => handlers.onEspelhar());
-
-  elemento('form-texto-forma')?.addEventListener('submit', (evento) => {
-    evento.preventDefault();
-    const campo = elemento('input-texto-forma');
-    const texto = campo?.value?.trim() ?? '';
-    if (texto) handlers.onAplicarTexto(texto);
-  });
 }
 
 async function carregarFormasExtras(container) {

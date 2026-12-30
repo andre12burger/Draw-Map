@@ -44,6 +44,21 @@ function normalizarPontoSegmento(valor) {
   return Number.isFinite(ele) ? [lat, lng, ele] : [lat, lng];
 }
 
+function normalizarMapa(mapa) {
+  return mapa &&
+    numeroValido(Number(mapa.lat), -90, 90) &&
+    numeroValido(Number(mapa.lng), -180, 180) &&
+    numeroValido(Number(mapa.zoom), 1, 19)
+    ? { lat: Number(mapa.lat), lng: Number(mapa.lng), zoom: Number(mapa.zoom) }
+    : null;
+}
+
+function sanitizarNomeRota(nome) {
+  return typeof nome === 'string' && nome.trim().length > 0
+    ? nome.trim().slice(0, 80)
+    : NOME_ROTA_PADRAO;
+}
+
 /**
  * Reconstrói um estado consistente a partir de dados possivelmente antigos/corrompidos.
  * Segmentos inválidos são substituídos por uma reta entre os pontos vizinhos, o que
@@ -58,7 +73,26 @@ export function sanitizarEstado(dados) {
   const modosBrutos = Array.isArray(dados.modosTraco) ? dados.modosTraco : [];
   const segmentosBrutos = Array.isArray(dados.segmentosRota) ? dados.segmentosRota : [];
 
-  if (coordenadasBrutas.length === 0) return null;
+  if (coordenadasBrutas.length === 0) {
+    // Ainda preserva a última vista do mapa, nome e perfil escolhidos.
+    const mapa = normalizarMapa(dados.mapa);
+    if (!mapa && !dados.nomeRota && !dados.perfilRota) return null;
+    return {
+      nomeRota: sanitizarNomeRota(dados.nomeRota),
+      perfilRota: dados.perfilRota === 'foot' ? 'foot' : 'bike',
+      perfilUi: ['bike', 'foot', 'free', 'pause'].includes(dados.perfilUi)
+        ? dados.perfilUi
+        : dados.perfilRota === 'foot'
+          ? 'foot'
+          : 'bike',
+      coordenadasNiveis: [],
+      segmentosRota: [],
+      modosTraco: [],
+      distanciaTotal: 0,
+      contadorPontos: 0,
+      ...(mapa ? { mapa } : {}),
+    };
+  }
 
   const coordenadas = [];
   for (const bruta of coordenadasBrutas) {
@@ -88,14 +122,7 @@ export function sanitizarEstado(dados) {
     ];
   });
 
-  const mapa = dados.mapa;
-  const mapaValido =
-    mapa &&
-    numeroValido(Number(mapa.lat), -90, 90) &&
-    numeroValido(Number(mapa.lng), -180, 180) &&
-    numeroValido(Number(mapa.zoom), 1, 19)
-      ? { lat: Number(mapa.lat), lng: Number(mapa.lng), zoom: Number(mapa.zoom) }
-      : null;
+  const mapaValido = normalizarMapa(dados.mapa);
 
   return {
     versao: VERSAO_ESTADO,
@@ -105,10 +132,7 @@ export function sanitizarEstado(dados) {
     ferramentaAtiva: FERRAMENTAS.has(dados.ferramentaAtiva) ? dados.ferramentaAtiva : 'rua',
     perfilRota: PERFIS_ROTA.has(dados.perfilRota) ? dados.perfilRota : 'foot',
     perfilUi: PERFIS_UI.has(dados.perfilUi) ? dados.perfilUi : 'foot',
-    nomeRota:
-      typeof dados.nomeRota === 'string' && dados.nomeRota.trim().length > 0
-        ? dados.nomeRota.trim().slice(0, 80)
-        : NOME_ROTA_PADRAO,
+    nomeRota: sanitizarNomeRota(dados.nomeRota),
     distanciaTotal: numeroValido(Number(dados.distanciaTotal), 0, Number.MAX_SAFE_INTEGER)
       ? Number(dados.distanciaTotal)
       : 0,

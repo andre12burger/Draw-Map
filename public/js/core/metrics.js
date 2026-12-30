@@ -54,8 +54,8 @@ function diferencaAngular(a, b) {
   return diff > 180 ? 360 - diff : diff;
 }
 
-function chaveCelula(ponto, precisao = 0.0002) {
-  return `${Math.round(ponto[0] / precisao)}:${Math.round(ponto[1] / precisao)}`;
+function chaveCelula(ponto, precisaoLat = 0.0002, precisaoLng = precisaoLat) {
+  return `${Math.round(ponto[0] / precisaoLat)}:${Math.round(ponto[1] / precisaoLng)}`;
 }
 
 /**
@@ -97,8 +97,10 @@ export function calcularMetricasRota(
   const indicesCurvas = [];
   const trechosSobrepostos = [];
 
-  const precisaoOverlap = LIMIAR_OVERLAP_M / 111_320;
-  visitadas.add(chaveCelula(pontos[0], precisaoOverlap));
+  const cosLatRef = Math.max(0.15, Math.cos((pontos[0][0] * Math.PI) / 180));
+  const precisaoLat = LIMIAR_OVERLAP_M / 111_320;
+  const precisaoLng = precisaoLat / cosLatRef;
+  visitadas.add(chaveCelula(pontos[0], precisaoLat, precisaoLng));
 
   for (let i = 1; i < pontos.length; i += 1) {
     const anterior = pontos[i - 1];
@@ -115,7 +117,7 @@ export function calcularMetricasRota(
       if (ganho > 0) ganhoElevacaoM += ganho;
     }
 
-    const chave = chaveCelula(atual, precisaoOverlap);
+    const chave = chaveCelula(atual, precisaoLat, precisaoLng);
     if (visitadas.has(chave)) {
       distanciaSobrepostaM += dist;
       const ultimoTrecho = trechosSobrepostos[trechosSobrepostos.length - 1];
@@ -142,7 +144,7 @@ export function calcularMetricasRota(
       if (d1 >= 5 && d2 >= 5) {
         const ang = diferencaAngular(rumoGraus(anterior, atual), rumoGraus(atual, proximo));
         if (ang >= LIMIAR_CURVA_GRAUS) {
-          const chaveCurva = chaveCelula(atual, LIMIAR_OVERLAP_M / 111_320);
+          const chaveCurva = chaveCelula(atual, precisaoLat, precisaoLng);
           const passadaAtual = (contagemCelulaCurva.get(chaveCurva) ?? 0) + 1;
           contagemCelulaCurva.set(chaveCurva, passadaAtual);
           indicesCurvas.push({

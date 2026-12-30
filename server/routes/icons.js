@@ -32,7 +32,7 @@ const MIMES_IMAGEM = new Set(['image/svg+xml', 'image/png', 'image/jpeg', 'image
 const cacheBusca = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 200 });
 const cacheSvg = new CacheTTL({ ttlMs: 24 * 60 * 60 * 1000, maxEntradas: 400 });
 const cacheWikiBusca = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 150 });
-const cacheWikiImg = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 120 });
+const cacheWikiImg = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 32 });
 
 function urlImagemPermitida(rawUrl) {
   try {
@@ -160,7 +160,7 @@ function criarRotasIcons() {
         if (!resposta.ok) {
           throw new ErroUpstream('Iconify API indisponível no momento.', {
             status: resposta.status === 429 ? 503 : 502,
-            upstreamStatus: resposta.status,
+            statusExterno: resposta.status,
           });
         }
 
@@ -222,7 +222,7 @@ function criarRotasIcons() {
         if (!resposta.ok) {
           throw new ErroUpstream('Ícone SVG indisponível.', {
             status: resposta.status === 404 ? 404 : 502,
-            upstreamStatus: resposta.status,
+            statusExterno: resposta.status,
           });
         }
 
@@ -337,14 +337,14 @@ function criarRotasIcons() {
           if (!resposta.ok) {
             throw new ErroUpstream('Serviço de imagens indisponível no momento.', {
               status: resposta.status === 429 ? 503 : 502,
-              upstreamStatus: resposta.status,
+              statusExterno: resposta.status,
             });
           }
           const dados = await resposta.json();
           if (dados?.error?.code) {
             throw new ErroUpstream('Busca de imagens ocupada no momento. Tente novamente.', {
               status: 503,
-              upstreamStatus: 503,
+              statusExterno: 503,
             });
           }
           const pages = dados?.query?.pages ? Object.values(dados.query.pages) : [];
@@ -432,7 +432,7 @@ function criarRotasIcons() {
         if (!resposta.ok) {
           throw new ErroUpstream('Imagem indisponível.', {
             status: resposta.status === 404 ? 404 : 502,
-            upstreamStatus: resposta.status,
+            statusExterno: resposta.status,
           });
         }
         const ct = String(resposta.headers.get('content-type') || '')

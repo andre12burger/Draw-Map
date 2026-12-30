@@ -8,6 +8,7 @@
 
 import { haversine, totalLength } from '../core/geo.js';
 import { rotearPontos } from '../services/api.js';
+import { getSettings } from '../core/settings.js';
 import { getMap } from './map.js';
 
 const DEBOUNCE_MS = 650;
@@ -159,7 +160,14 @@ function distanciaTrechosRua(estado) {
 }
 
 function estimarMinutos(distanciaKm, numPontosEstimados, perfil) {
-  const vel = VELOCIDADE_KMH[perfil] ?? VELOCIDADE_KMH.foot;
+  const s = getSettings();
+  const vel =
+    perfil === 'bike'
+      ? Math.max(4, Number(s?.cruisingSpeedKmh) || VELOCIDADE_KMH.bike)
+      : Math.max(
+          2,
+          Number(s?.walkingPaceMinKm) > 0 ? 60 / Number(s.walkingPaceMinKm) : VELOCIDADE_KMH.foot,
+        );
   const tempoBaseS = (distanciaKm / vel) * 3600;
   const curvasEst = Math.max(0, Math.round(numPontosEstimados / 4));
   return Math.max(1, Math.round((tempoBaseS + curvasEst * PENALIDADE_CURVA_S) / 60));

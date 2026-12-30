@@ -104,4 +104,21 @@ describe('core/route-import', () => {
     expect(importarArquivoRota('{nao-e-json', 'bad.geojson')).toBeNull();
     expect(importarArquivoRota('', 'nada.gpx')).toBeNull();
   });
+
+  it('preserva fronteiras <trkseg> como salto de pausa no parseGPX', () => {
+    const gpxMulti = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1"><trk><name>Multi</name>
+  <trkseg>
+    <trkpt lat="-32.040" lon="-52.120"/>
+    <trkpt lat="-32.041" lon="-52.120"/>
+  </trkseg>
+  <trkseg>
+    <trkpt lat="-32.045" lon="-52.115"/>
+    <trkpt lat="-32.046" lon="-52.115"/>
+  </trkseg>
+</trk></gpx>`;
+    const res = parseGPX(gpxMulti);
+    expect(res.pontos).toHaveLength(4);
+    expect(res.modosSegmentos).toEqual(['rua', 'pausa', 'rua']);
+  });
 });

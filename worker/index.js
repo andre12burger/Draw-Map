@@ -107,7 +107,7 @@ const cacheRuas = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 60 });
 const cacheIconesBusca = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 200 });
 const cacheIconesSvg = new CacheTTL({ ttlMs: 24 * 60 * 60 * 1000, maxEntradas: 400 });
 const cacheWikiBusca = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 150 });
-const cacheWikiImg = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 120 });
+const cacheWikiImg = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 8 });
 const ICONIFY_BASE = 'https://api.iconify.design';
 const OPENVERSE_API = 'https://api.openverse.org/v1/images/';
 const WIKIMEDIA_API = 'https://commons.wikimedia.org/w/api.php';
@@ -999,7 +999,7 @@ async function consultarOverpass(consulta, cfg, signal, contexto) {
       throw ultimoErro ?? new ErroUpstream('Overpass API excedeu o tempo limite.', { status: 504 });
     }
     const temProximo = i < fila.length - 1;
-    const timeoutTentativa = temProximo ? Math.min(8_500, restante) : restante;
+    const timeoutTentativa = temProximo ? Math.min(4_500, restante) : restante;
 
     try {
       const dados = await consultarEndpointOverpass(
@@ -1391,7 +1391,7 @@ async function handleIconsSearch(url, request, cfg) {
     if (!res.ok) {
       throw new ErroUpstream('Iconify API indisponível no momento.', {
         status: res.status === 429 ? 503 : 502,
-        upstreamStatus: res.status,
+        statusExterno: res.status,
       });
     }
     const dados = await res.json();
@@ -1444,9 +1444,10 @@ async function handleImagesSearch(url, request, cfg) {
   if (cached) return respostaJson(cached, 200, { 'X-Cache': 'HIT' });
 
   const headers = { Accept: 'application/json', 'User-Agent': cfg.userAgent };
-  const sig = request.signal
-    ? AbortSignal.any([AbortSignal.timeout(6_000), request.signal])
-    : AbortSignal.timeout(6_000);
+  const criarSinal = () =>
+    request.signal
+      ? AbortSignal.any([AbortSignal.timeout(6_000), request.signal])
+      : AbortSignal.timeout(6_000);
   try {
     let images = [];
     let provider = 'openverse';
@@ -1463,7 +1464,10 @@ async function handleImagesSearch(url, request, cfg) {
           page_size: String(Math.min(20, limit)),
           ...(silhouette ? { category: 'illustration' } : {}),
         });
-        const ovRes = await fetch(`${OPENVERSE_API}?${ovQs.toString()}`, { headers, signal: sig });
+        const ovRes = await fetch(`${OPENVERSE_API}?${ovQs.toString()}`, {
+          headers,
+          signal: criarSinal(),
+        });
         if (ovRes.ok) {
           const ovData = await ovRes.json();
           const pageCount = Number(ovData?.page_count) || 1;
@@ -1509,18 +1513,18 @@ async function handleImagesSearch(url, request, cfg) {
       };
       if (offset > 0) params.gsroffset = String(offset);
       const endpoint = `${WIKIMEDIA_API}?${new URLSearchParams(params).toString()}`;
-      const res = await fetch(endpoint, { headers, signal: sig });
+      const res = await fetch(endpoint, { headers, signal: criarSinal() });
       if (!res.ok) {
         throw new ErroUpstream('Serviço de imagens indisponível no momento.', {
           status: res.status === 429 ? 503 : 502,
-          upstreamStatus: res.status,
+          statusExterno: res.status,
         });
       }
       const dados = await res.json();
       if (dados?.error?.code) {
         throw new ErroUpstream('Busca de imagens ocupada no momento. Tente novamente.', {
           status: 503,
-          upstreamStatus: 503,
+          statusExterno: 503,
         });
       }
       const pages = dados?.query?.pages ? Object.values(dados.query.pages) : [];
@@ -1598,7 +1602,7 @@ async function handleImagesProxy(url, request, cfg) {
     if (!res.ok) {
       throw new ErroUpstream('Imagem indisponível.', {
         status: res.status === 404 ? 404 : 502,
-        upstreamStatus: res.status,
+        statusExterno: res.status,
       });
     }
     const ct = String(res.headers.get('content-type') || '')
@@ -1683,7 +1687,7 @@ async function handleIconsSvg(url, request, cfg) {
     if (!res.ok) {
       throw new ErroUpstream('Ícone SVG indisponível.', {
         status: res.status === 404 ? 404 : 502,
-        upstreamStatus: res.status,
+        statusExterno: res.status,
       });
     }
     const svgBruto = await res.text();

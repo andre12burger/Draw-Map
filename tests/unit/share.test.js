@@ -38,6 +38,16 @@ describe('share (URL Base64URL)', () => {
     expect(restaurado.modosTraco).toEqual(['rua', 'livre']);
   });
 
+  it('preserva trechos de pausa na codificação/decodificação', () => {
+    const comPausa = {
+      ...estadoValido,
+      modosTraco: ['rua', 'pausa'],
+    };
+    const codigo = codificarRota(comPausa);
+    const restaurado = decodificarRota(codigo);
+    expect(restaurado.modosTraco).toEqual(['rua', 'pausa']);
+  });
+
   it('retorna null para menos de 2 pontos ou hash inválido', () => {
     expect(codificarRota({ coordenadasNiveis: [{ lat: 1, lng: 2 }] })).toBeNull();
     expect(decodificarRota('invalido!!!')).toBeNull();

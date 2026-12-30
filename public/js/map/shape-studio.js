@@ -17,7 +17,6 @@
 import {
   detectarAnguloMalha,
   douglasPeucker,
-  fidelityMetrics,
   haversine,
   removerDuplicados,
   resample,
@@ -106,7 +105,6 @@ let ratioMisto = 1.2;
 let strayMistoM = 35;
 let tipoSaltoMisto = 'livre';
 let spotsAtuais = [];
-let rotaModos = null;
 let aplicarSpotAtual = () => {};
 let corredorAtual = null;
 
@@ -880,7 +878,6 @@ function waypointsArestasOriginais(forma) {
 function recalcularModosMistos() {
   const forma = formaId ? getForma(formaId) : null;
   if (!modoMistoAtivo || !forma || !Array.isArray(rota) || rota.length < 2) {
-    rotaModos = null;
     trechosMistosAtuais = null;
     pontosMistosAtuais = null;
     distanciaAtivaAtualKm = null;
@@ -890,7 +887,6 @@ function recalcularModosMistos() {
   }
   const wps = waypointsArestasOriginais(forma);
   const misto = extrairSegmentosMistos(wps, rota, opcoesMisto());
-  rotaModos = misto.totalSaltos > 0 ? misto.modos : null;
   trechosMistosAtuais = misto.totalSaltos > 0 ? misto.trechos : null;
   pontosMistosAtuais = misto.totalSaltos > 0 ? misto.pontos : null;
   distanciaAtivaAtualKm = misto.distanciaAtivaM / 1000;
@@ -1061,7 +1057,7 @@ function desenharRota() {
                 className: 'rota-forma rota-forma--livre',
               }
             : {
-                color: '#e53935',
+                color: '#d9382e',
                 weight: 5,
                 opacity: 0.92,
                 lineCap: 'round',
@@ -1078,7 +1074,7 @@ function desenharRota() {
   camadaRota = L.polyline(
     rota.map(([lat, lng]) => [lat, lng]),
     {
-      color: '#e53935',
+      color: '#d9382e',
       weight: 5,
       opacity: 0.9,
       lineCap: 'round',
@@ -1408,6 +1404,7 @@ export function fecharEstudioForma() {
 
   formaId = null;
   rota = null;
+  mascaraArea = null;
   corredorAtual = null;
   spotsAtuais = [];
   renderizarListaSpots([], () => {});
@@ -1870,8 +1867,6 @@ export async function usarRotaAtual() {
   }
   if (!incorporada) return false;
 
-  void rotaModos;
-  void fidelityMetrics;
   fecharEstudioForma();
   mostrarToast(`${nome} route added to the drawing.`, {
     tipo: 'sucesso',

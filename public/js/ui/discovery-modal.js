@@ -706,8 +706,10 @@ export function inicializarDiscoveryModal({
     obs.observe(sentinelaImagens);
   }
 
-  // Paste (Ctrl+V) e Drag-and-Drop de imagem/SVG no modal
+  // Paste (Ctrl+V) e Drag-and-Drop de imagem/SVG apenas quando o modal está aberto
   window.addEventListener('paste', (evento) => {
+    if (modal.hidden) return;
+    if (evento.target?.closest?.('input[type="text"], textarea, [contenteditable="true"]')) return;
     const itens = evento.clipboardData?.items;
     if (!itens) return;
     for (const item of itens) {

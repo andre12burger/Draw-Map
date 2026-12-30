@@ -191,7 +191,7 @@ async function executarPreview() {
 
     if (!polylinePreview) {
       polylinePreview = L.polyline(coords, {
-        color: '#e53935',
+        color: '#d9382e',
         weight: pesoLinha + 1,
         opacity: 0.82,
         className: 'lapis-preview-rua',
@@ -231,7 +231,7 @@ function agendarPreview() {
     const { pesoLinha } = obterEstilosDinamicos();
     if (!polylinePreview) {
       polylinePreview = L.polyline(rotaLocal, {
-        color: '#e53935',
+        color: '#d9382e',
         weight: pesoLinha + 1,
         opacity: 0.82,
         className: 'lapis-preview-rua',
@@ -468,8 +468,9 @@ async function finalizarDesenho() {
     const ponto = pontos[pontos.length - 1];
     if (!ponto) return;
     // Clique simples = um waypoint (com snap para a via), não um traço.
-    const modoLivre = getCampo('perfilUi') === 'free';
-    await enfileirarPonto({ lat: ponto.lat, lng: ponto.lng }, modoLivre);
+    const perfilUi = getCampo('perfilUi');
+    const modoTraco = perfilUi === 'pause' ? 'pausa' : perfilUi === 'free' ? 'livre' : 'rua';
+    await enfileirarPonto({ lat: ponto.lat, lng: ponto.lng }, modoTraco !== 'rua', { modoTraco });
     return;
   }
 
@@ -616,8 +617,9 @@ export function inicializarPencil() {
     }
 
     if (evento.code !== 'Space' || evento.repeat) return;
+    if (!ferramentaLapisAtiva()) return;
     if (ehCampoEditavel(evento.target)) return;
-    if (evento.target?.closest?.('button, a')) return;
+    if (evento.target?.closest?.('button, a, [role="button"]')) return;
 
     evento.preventDefault();
     espacoPressionado = true;

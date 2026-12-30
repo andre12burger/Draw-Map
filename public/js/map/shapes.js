@@ -377,6 +377,9 @@ function renderizar(estado) {
     }
   } else {
     estado.camadas[0].setLatLngs(estado.latlngs);
+    for (let i = 1; i < partes.length && i < estado.camadas.length; i += 1) {
+      estado.camadas[i].setLatLngs(partes[i]);
+    }
   }
 
   estado.visivel = getMap().hasLayer(estado.camadas[0]);

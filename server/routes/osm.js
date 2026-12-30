@@ -277,7 +277,7 @@ function criarRotasOsm() {
           .set('Cache-Control', 'public, max-age=604800')
           .send(buf);
       } catch (erro) {
-        return responderErroUpstream(erro, 'tile Terrarium');
+        return responderErroUpstream(res, erro, 'tile Terrarium');
       }
     }),
   );

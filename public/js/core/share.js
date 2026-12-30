@@ -79,7 +79,7 @@ export function codificarRota(estado) {
       ),
     m: (Array.isArray(estado?.modosTraco) ? estado.modosTraco : [])
       .slice(0, MAX_PONTOS_LINK)
-      .map((modo) => (modo === 'livre' ? 'l' : 'r')),
+      .map((modo) => (modo === 'pausa' ? 'p' : modo === 'livre' ? 'l' : 'r')),
   };
 
   return paraBase64Url(JSON.stringify(payload));
@@ -116,7 +116,9 @@ export function decodificarRota(codificado) {
       : [];
 
     const modosTraco = Array.isArray(bruto.m)
-      ? bruto.m.slice(0, coordenadasNiveis.length).map((m) => (m === 'l' ? 'livre' : 'rua'))
+      ? bruto.m
+          .slice(0, coordenadasNiveis.length)
+          .map((m) => (m === 'p' ? 'pausa' : m === 'l' ? 'livre' : 'rua'))
       : coordenadasNiveis.map(() => 'rua');
 
     return {

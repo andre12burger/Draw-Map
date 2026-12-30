@@ -81,14 +81,14 @@ import {
   removerImagem,
 } from './map/image-overlay.js';
 import { inicializarPreview } from './map/preview.js';
-import { definirFerramenta, inicializarToolbar } from './ui/toolbar.js';
+import { alternarModoPausa, definirFerramenta, inicializarToolbar } from './ui/toolbar.js';
 import { inicializarBusca } from './ui/search.js';
 import { gerarGPX, inicializarExportacao } from './export/gpx.js';
 import { baixarGeoJSON, baixarTCX } from './export/formats.js';
 import { baixarPNG } from './export/png.js';
 import { extrairContornoBinario } from './core/image-tracer.js';
 import { importarFormaSvg } from './core/svg-parser.js';
-import { definirPerfilRotaApi, inscreverContadorRequisicoes } from './services/api.js';
+import { definirPerfilRotaApi } from './services/api.js';
 import { IDIOMAS, aplicarI18n, criarSvgBandeira, t } from './core/i18n.js';
 import { calcularGanhoElevacaoTerrarium } from './core/elevation.js';
 import {
@@ -99,7 +99,6 @@ import {
 } from './core/settings.js';
 import {
   atualizarBannerFantasma,
-  atualizarContadorApi,
   atualizarEstatisticas,
   definirElevacaoTerrarium,
 } from './ui/stats.js';
@@ -360,7 +359,6 @@ document.getElementById('btn-limpar')?.addEventListener('click', () => {
 
 const painelContexto = document.getElementById('painel-contexto');
 const btnTogglePainel = document.getElementById('btn-toggle-painel');
-const btnRecolherPainel = document.getElementById('btn-recolher-painel');
 
 function definirPainelAberto(aberto) {
   if (!painelContexto) return;
@@ -372,8 +370,6 @@ btnTogglePainel?.addEventListener('click', () => {
   const estaAberto = !painelContexto?.classList.contains('recolhido');
   definirPainelAberto(!estaAberto);
 });
-
-btnRecolherPainel?.addEventListener('click', () => definirPainelAberto(false));
 
 // Abre automaticamente o inspector ao entrar no modo Shape
 document.querySelector('[data-ferramenta="forma"]')?.addEventListener('click', () => {
@@ -528,10 +524,10 @@ inicializarBusca({
 inicializarSettingsModal({
   aoAplicarFollow: (nivel) => {
     const slider = document.getElementById('input-fidelidade');
-    if (slider) slider.value = String(nivel);
-    if (nivel === 1) definirPerfilRotaApi('trekking');
-    else if (nivel === 3) definirPerfilRotaApi('shortest');
-    else definirPerfilRotaApi(getCampo('perfilRota'));
+    if (slider) {
+      slider.value = String(nivel);
+      slider.dispatchEvent(new Event('input'));
+    }
   },
 });
 inicializarPencil();
@@ -1604,13 +1600,7 @@ function renderizarMenuComandos() {
           rotulo: 'Alternar Pausa',
           kbd: 'P',
           marcado: estado.perfilUi === 'pause',
-          acao: () => {
-            const emPausa = getCampo('perfilUi') === 'pause';
-            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
-            if (emPausa === (getCampo('perfilUi') === 'pause')) {
-              mostrarToast(t(emPausa ? 'toast.pause_off' : 'toast.pause_on'), { tipo: 'info' });
-            }
-          },
+          acao: () => alternarModoPausa(),
         },
         {
           rotulo: 'Inverter rota',
@@ -1866,10 +1856,13 @@ async function copiarLinkRota() {
 document.getElementById('btn-compartilhar')?.addEventListener('click', copiarLinkRota);
 document.getElementById('btn-compartilhar-modal')?.addEventListener('click', copiarLinkRota);
 
-inscreverContadorRequisicoes(atualizarContadorApi);
-
 const rotaCompartilhada = lerRotaDaUrl();
 if (rotaCompartilhada) {
+  const mComp = calcularMetricasRota(
+    rotaCompartilhada.segmentosRota,
+    rotaCompartilhada.perfilRota,
+    rotaCompartilhada.modosTraco,
+  );
   atualizarEstado({
     nomeRota: rotaCompartilhada.nomeRota,
     perfilRota: rotaCompartilhada.perfilRota,
@@ -1877,6 +1870,7 @@ if (rotaCompartilhada) {
     coordenadasNiveis: rotaCompartilhada.coordenadasNiveis,
     segmentosRota: rotaCompartilhada.segmentosRota,
     modosTraco: rotaCompartilhada.modosTraco,
+    distanciaTotal: mComp.distanciaKm,
     contadorPontos: rotaCompartilhada.coordenadasNiveis.length,
   });
   const primeiro = rotaCompartilhada.coordenadasNiveis[0];

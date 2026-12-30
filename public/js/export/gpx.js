@@ -233,13 +233,13 @@ export function gerarGPX(
 
   const linhas = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<gpx version="1.1" creator="Strava Art Generator"',
+    '<gpx version="1.1" creator="Draw Map"',
     '     xmlns="http://www.topografix.com/GPX/1/1"',
     '     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"',
     '     xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">',
     '  <metadata>',
     `    <name>${titulo}</name>`,
-    '    <desc>Rota de GPS Art gerada pelo Strava Art Generator</desc>',
+    '    <desc>Rota de GPS Art gerada pelo Draw Map</desc>',
     `    <time>${horario}</time>`,
     '  </metadata>',
     '  <trk>',

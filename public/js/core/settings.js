@@ -9,7 +9,7 @@ import { IDIOMA_PADRAO, normalizarIdioma, setIdioma, t } from './i18n.js';
 const CHAVE_STORAGE = 'draw-map-settings-v1';
 
 export const CORES_PADRAO = Object.freeze({
-  route: '#e53935',
+  route: '#d9382e',
   drawing: '#0f766e',
   image: '',
   coverage: '#3caa3c',

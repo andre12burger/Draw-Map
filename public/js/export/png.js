@@ -7,17 +7,27 @@
 
 import { calcularMetricasRota } from '../core/metrics.js';
 
-function achatarPontos(estado) {
-  const pontos = [];
-  for (const seg of Array.isArray(estado?.segmentosRota) ? estado.segmentosRota : []) {
+function coletarTrechos(estado) {
+  const segs = Array.isArray(estado?.segmentosRota) ? estado.segmentosRota : [];
+  const modos = Array.isArray(estado?.modosTraco) ? estado.modosTraco : [];
+  const trechos = [];
+  const todos = [];
+  for (let s = 0; s < segs.length; s += 1) {
+    const seg = segs[s];
     if (!Array.isArray(seg)) continue;
+    const modo = modos[s] === 'pausa' ? 'pausa' : modos[s] === 'livre' ? 'livre' : 'rua';
+    const pts = [];
     for (const pt of seg) {
       const lat = Number(pt?.[0]);
       const lng = Number(pt?.[1]);
-      if (Number.isFinite(lat) && Number.isFinite(lng)) pontos.push([lat, lng]);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        pts.push([lat, lng]);
+        todos.push([lat, lng]);
+      }
     }
+    if (pts.length >= 2) trechos.push({ modo, pts });
   }
-  return pontos;
+  return { trechos, pontos: todos };
 }
 
 /**
@@ -26,7 +36,7 @@ function achatarPontos(estado) {
  * @returns {boolean}
  */
 export function baixarPNG(estado) {
-  const pontos = achatarPontos(estado);
+  const { trechos, pontos } = coletarTrechos(estado);
   if (pontos.length < 2) return false;
 
   const largura = 1080;
@@ -38,7 +48,11 @@ export function baixarPNG(estado) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return false;
 
-  const metricas = calcularMetricasRota(estado?.segmentosRota, estado?.perfilRota);
+  const metricas = calcularMetricasRota(
+    estado?.segmentosRota,
+    estado?.perfilRota,
+    estado?.modosTraco,
+  );
 
   // Fundo limpo minimalista estilo Draw My Loop
   ctx.fillStyle = '#f6f7f5';
@@ -87,35 +101,51 @@ export function baixarPNG(estado) {
     offsetY + (maxLat - lat) * escala,
   ];
 
-  // Sombra suave da rota
-  ctx.beginPath();
-  pontos.forEach((p, idx) => {
-    const [x, y] = projetar(p);
-    if (idx === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.strokeStyle = 'rgba(229, 57, 53, 0.2)';
-  ctx.lineWidth = 22;
+  // Sombra suave (apenas trechos ativos — pula 'pausa')
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.stroke();
+  for (const tr of trechos) {
+    if (tr.modo === 'pausa') continue;
+    ctx.beginPath();
+    tr.pts.forEach((p, idx) => {
+      const [x, y] = projetar(p);
+      if (idx === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = 'rgba(217, 56, 46, 0.2)';
+    ctx.lineWidth = 22;
+    ctx.setLineDash([]);
+    ctx.stroke();
+  }
 
-  // Traço principal
-  ctx.beginPath();
-  pontos.forEach((p, idx) => {
-    const [x, y] = projetar(p);
-    if (idx === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.strokeStyle = '#e53935';
-  ctx.lineWidth = 10;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.stroke();
+  // Traço principal ('rua' sólida, 'livre' tracejada vermelha, 'pausa' tracejada cinza)
+  for (const tr of trechos) {
+    ctx.beginPath();
+    tr.pts.forEach((p, idx) => {
+      const [x, y] = projetar(p);
+      if (idx === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    if (tr.modo === 'pausa') {
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([12, 12]);
+    } else if (tr.modo === 'livre') {
+      ctx.strokeStyle = '#d9382e';
+      ctx.lineWidth = 8;
+      ctx.setLineDash([16, 12]);
+    } else {
+      ctx.strokeStyle = '#d9382e';
+      ctx.lineWidth = 10;
+      ctx.setLineDash([]);
+    }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
 
-  // Marcador de início e fim
+  // Marcador de início (verde) e fim (vermelho)
   const [sx, sy] = projetar(pontos[0]);
-  ctx.fillStyle = '#00a870';
+  ctx.fillStyle = '#15803d';
   ctx.beginPath();
   ctx.arc(sx, sy, 12, 0, Math.PI * 2);
   ctx.fill();
@@ -123,18 +153,27 @@ export function baixarPNG(estado) {
   ctx.lineWidth = 4;
   ctx.stroke();
 
+  const [ex, ey] = projetar(pontos[pontos.length - 1]);
+  ctx.fillStyle = '#b91c1c';
+  ctx.beginPath();
+  ctx.arc(ex, ey, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
   // Rodapé de métricas
-  const titulo = String(estado?.nomeRota || 'Strava Art Route').slice(0, 40);
-  ctx.fillStyle = '#101418';
+  const titulo = String(estado?.nomeRota || 'Draw Map Route').slice(0, 40);
+  ctx.fillStyle = '#121716';
   ctx.font = '800 42px system-ui, -apple-system, sans-serif';
   ctx.fillText(titulo, 72, altura - 122);
 
-  ctx.fillStyle = '#5f6b68';
+  ctx.fillStyle = '#4c5754';
   ctx.font = '600 28px system-ui, -apple-system, sans-serif';
   const resumo = `${metricas.distanciaKm.toFixed(2)} km  ·  ~${metricas.tempoEstimadoMin} min  ·  ${metricas.curvas} curves  ·  ${metricas.sobreposicaoPct}% overlap`;
   ctx.fillText(resumo, 72, altura - 74);
 
-  ctx.fillStyle = '#101418';
+  ctx.fillStyle = '#121716';
   ctx.font = '700 20px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'right';
   ctx.fillText('Draw Map', largura - 72, altura - 74);
