@@ -998,6 +998,7 @@ function aplicarSettings(s) {
     barriers: s.colors.barriers,
   });
   document.documentElement.style.setProperty('--fit', s.colors.drawing || '#0f766e');
+  document.documentElement.style.setProperty('--route-color', s.colors.route || '#d9382e');
   const scaleEl = mapaContainer.querySelector('.leaflet-control-scale');
   if (scaleEl) scaleEl.hidden = !s.scaleBar;
   if (coordCursor) coordCursor.hidden = !s.coordDisplay;

@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=38" />
+    <link rel="stylesheet" href="css/style.css?v=39" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -542,6 +542,121 @@
           <ul id="lista-cues" class="lista-cues">
             <li class="cue-vazio" data-i18n="route.cues_empty">
               Sem curvas ainda. Desenhe uma rota para ver.
+            </li>
+          </ul>
+        </details>
+
+        <details class="painel-acordeao" id="acordeao-legenda">
+          <summary data-i18n="legend.title">Legenda</summary>
+          <ul class="lista-legenda" aria-label="Route legend">
+            <li class="legenda-item">
+              <svg
+                class="legenda-swatch legenda-swatch--rota"
+                viewBox="0 0 28 10"
+                aria-hidden="true"
+              >
+                <line x1="2" y1="5" x2="26" y2="5" stroke-width="3" stroke-linecap="round"></line>
+              </svg>
+              <span data-i18n="legend.street">Rota pelas ruas</span>
+            </li>
+            <li class="legenda-item">
+              <svg
+                class="legenda-swatch legenda-swatch--rota"
+                viewBox="0 0 28 10"
+                aria-hidden="true"
+              >
+                <line
+                  x1="2"
+                  y1="5"
+                  x2="26"
+                  y2="5"
+                  stroke-width="3"
+                  stroke-dasharray="5 4"
+                  stroke-linecap="round"
+                ></line>
+              </svg>
+              <span data-i18n="legend.free">Reta livre (conta km)</span>
+            </li>
+            <li class="legenda-item">
+              <svg class="legenda-swatch" viewBox="0 0 28 10" aria-hidden="true">
+                <line
+                  x1="2"
+                  y1="5"
+                  x2="26"
+                  y2="5"
+                  stroke="#6c7774"
+                  stroke-width="2.5"
+                  stroke-dasharray="2 5"
+                  stroke-linecap="round"
+                ></line>
+              </svg>
+              <span data-i18n="legend.pause">Pausa / salto (fora da km)</span>
+            </li>
+            <li class="legenda-item">
+              <svg class="legenda-swatch" viewBox="0 0 28 10" aria-hidden="true">
+                <line
+                  x1="2"
+                  y1="5"
+                  x2="26"
+                  y2="5"
+                  stroke="#f97316"
+                  stroke-width="4"
+                  stroke-linecap="round"
+                ></line>
+              </svg>
+              <span data-i18n="legend.overlap">Sobreposição (2+ passagens)</span>
+            </li>
+            <li class="legenda-item">
+              <svg class="legenda-swatch" viewBox="0 0 28 10" aria-hidden="true">
+                <line
+                  x1="2"
+                  y1="5"
+                  x2="26"
+                  y2="5"
+                  stroke="#0f766e"
+                  stroke-width="3"
+                  stroke-dasharray="3 4"
+                  stroke-opacity="0.55"
+                  stroke-linecap="round"
+                ></line>
+              </svg>
+              <span data-i18n="legend.ghost">Estimativa real nas ruas</span>
+            </li>
+            <li class="legenda-item">
+              <svg class="legenda-swatch" viewBox="0 0 28 10" aria-hidden="true">
+                <line
+                  x1="2"
+                  y1="5"
+                  x2="26"
+                  y2="5"
+                  stroke="#2563eb"
+                  stroke-width="5"
+                  stroke-opacity="0.5"
+                  stroke-linecap="round"
+                ></line>
+              </svg>
+              <span data-i18n="legend.selected">Trecho selecionado</span>
+            </li>
+            <li class="legenda-item">
+              <svg class="legenda-swatch" viewBox="0 0 28 14" aria-hidden="true">
+                <circle cx="8" cy="7" r="5" fill="#16a34a"></circle>
+                <rect x="17" y="2.5" width="9" height="9" rx="1.5" fill="#d9382e"></rect>
+              </svg>
+              <span data-i18n="legend.start_end">Início e fim da rota</span>
+            </li>
+            <li class="legenda-item">
+              <svg class="legenda-swatch" viewBox="0 0 28 14" aria-hidden="true">
+                <circle
+                  cx="14"
+                  cy="7"
+                  r="5"
+                  fill="#fff"
+                  stroke="#d97706"
+                  stroke-width="2"
+                  stroke-dasharray="2 2"
+                ></circle>
+              </svg>
+              <span data-i18n="legend.isolated">Salto isolado (alerta GPS)</span>
             </li>
           </ul>
         </details>
@@ -1735,6 +1850,22 @@
             >
               Outline
             </button>
+            <button
+              type="button"
+              class="btn btn-contorno btn-mini"
+              data-estilo-letra="block"
+              aria-pressed="false"
+            >
+              Bloco
+            </button>
+            <button
+              type="button"
+              class="btn btn-contorno btn-mini"
+              data-estilo-letra="grid"
+              aria-pressed="false"
+            >
+              Grade RG
+            </button>
           </div>
           <label class="campo-slider" for="input-espacamento-letras">
             <span data-i18n="discovery.spacing">Espaçamento</span>
@@ -2311,6 +2442,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=41"></script>
+    <script type="module" src="js/main.js?v=42"></script>
   </body>
 </html>

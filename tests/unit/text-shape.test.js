@@ -39,5 +39,12 @@ describe('text-shape (Hershey single-stroke)', () => {
     expect(hand.id).toBe('texto-hand-love');
     expect(outline.id).toBe('texto-outline-hi');
     expect(outline.points.length).toBeGreaterThan(criarFormaTexto('HI').points.length);
+
+    const block = criarFormaTexto('2026', { estilo: 'block' });
+    const grid = criarFormaTexto('LOVE', { estilo: 'grid' });
+    expect(block.id).toBe('texto-block-2026');
+    expect(block.points.length).toBeGreaterThan(criarFormaTexto('2026').points.length);
+    expect(grid.id).toBe('texto-grid-love');
+    expect(grid.points.length).toBeGreaterThan(criarFormaTexto('LOVE').points.length);
   });
 });

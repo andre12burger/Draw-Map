@@ -3243,6 +3243,33 @@ input {
   background: rgba(217, 56, 46, 0.16);
 }
 
+.lista-legenda {
+  list-style: none;
+  margin: 0;
+  padding: 6px 0 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.legenda-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.legenda-swatch {
+  width: 28px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.legenda-swatch--rota line {
+  stroke: var(--route-color, var(--accent));
+}
+
 .btn-quebra-religar {
   padding: 3px 10px;
   border: 0;

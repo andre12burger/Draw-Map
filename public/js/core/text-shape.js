@@ -340,6 +340,8 @@ export const ESTILOS_TEXTO = Object.freeze([
   { id: 'script', label: 'Script' },
   { id: 'hand', label: 'Hand' },
   { id: 'outline', label: 'Outline' },
+  { id: 'block', label: 'Bloco' },
+  { id: 'grid', label: 'Grade RG' },
 ]);
 
 function suavizarChaikin(pontos) {
@@ -360,7 +362,7 @@ function jitterDeterministico(semente) {
   return (x - Math.floor(x)) * 2 - 1;
 }
 
-function gerarContornoDuplo(pontos, largura = 0.06) {
+function gerarContornoDuplo(pontos, largura = 0.095) {
   if (pontos.length < 2) return pontos;
   const topo = [];
   const base = [];
@@ -378,11 +380,38 @@ function gerarContornoDuplo(pontos, largura = 0.06) {
   return topo.concat(base.reverse(), [topo[0]]);
 }
 
+function quantizarGrade(pontos, passo = 0.25) {
+  const out = [];
+  for (const [x, y] of pontos) {
+    const qx = Math.round(x / passo) * passo;
+    const qy = Math.round(y / passo) * passo;
+    const ant = out[out.length - 1];
+    if (!ant || Math.abs(ant[0] - qx) > 1e-6 || Math.abs(ant[1] - qy) > 1e-6) {
+      out.push([qx, qy]);
+    }
+  }
+  return out;
+}
+
+function ortogonalizarSegmentos(pontos) {
+  if (pontos.length < 2) return pontos;
+  const out = [pontos[0]];
+  for (let i = 1; i < pontos.length; i += 1) {
+    const ant = out[out.length - 1];
+    const cur = pontos[i];
+    if (Math.abs(cur[0] - ant[0]) > 0.05 && Math.abs(cur[1] - ant[1]) > 0.05) {
+      out.push([cur[0], ant[1]]);
+    }
+    out.push(cur);
+  }
+  return out;
+}
+
 /**
  * Converte um texto curto (ex.: `"2026"`, `"AMOR"`) em um objeto de forma
  * compatível com `map/shapes.js` (pontos normalizados em `[0, 1]`).
  * @param {string} texto
- * @param {{estilo?:'sans'|'script'|'hand'|'outline', espacamento?:number}} [opcoes]
+ * @param {{estilo?:'sans'|'script'|'hand'|'outline'|'block'|'grid', espacamento?:number}} [opcoes]
  * @returns {{id:string, name:string, type:'polyline', closed:false, tension:number, aspectRatio:number, points:Array<[number, number]>}|null}
  */
 export function criarFormaTexto(texto, { estilo = 'sans', espacamento = 0.35 } = {}) {
@@ -427,17 +456,35 @@ export function criarFormaTexto(texto, { estilo = 'sans', espacamento = 0.35 } =
     if (estiloValido === 'script') {
       glifo = suavizarChaikin(glifo);
     } else if (estiloValido === 'outline') {
-      glifo = gerarContornoDuplo(glifo, 0.055);
+      glifo = gerarContornoDuplo(glifo, 0.095);
+    } else if (estiloValido === 'block') {
+      glifo = ortogonalizarSegmentos(gerarContornoDuplo(glifo, 0.14));
+    } else if (estiloValido === 'grid') {
+      glifo = ortogonalizarSegmentos(gerarContornoDuplo(quantizarGrade(glifo, 0.25), 0.125));
     }
 
     // Conecta letras vizinhas usando o ponto mais baixo apenas na transição
     // externa (sem criar hastes verticais dentro de `O` ou transformar `V` em `M`).
+    const espacoEfetivo =
+      estiloValido === 'grid'
+        ? Math.min(espaco, 0.25)
+        : estiloValido === 'block'
+          ? Math.max(espaco, 0.35)
+          : espaco;
     if (pontosBrutos.length > 0) {
       const primeiro = glifo[0];
       const baseAnterior = pontosBrutos[pontosBrutos.length - 1];
-      const yCon = Math.max(baseAnterior[1], primeiro[1], 0.92);
-      if (Math.abs(baseAnterior[1] - yCon) > 0.15 && Math.abs(primeiro[1] - yCon) > 0.15) {
-        pontosBrutos.push([offsetX - espaco * 0.5, yCon]);
+      const yCon = Math.max(baseAnterior[1], primeiro[1], estiloValido === 'grid' ? 1 : 0.92);
+      if (
+        estiloValido === 'grid' ||
+        (Math.abs(baseAnterior[1] - yCon) > 0.15 && Math.abs(primeiro[1] - yCon) > 0.15)
+      ) {
+        if (estiloValido === 'grid') {
+          pontosBrutos.push([baseAnterior[0], 1]);
+          pontosBrutos.push([offsetX + primeiro[0] * larguraGlifo, 1]);
+        } else {
+          pontosBrutos.push([offsetX - espacoEfetivo * 0.5, yCon]);
+        }
       } else {
         const inicioX = offsetX + primeiro[0] * larguraGlifo;
         if (Math.abs(baseAnterior[1] - 1) <= 0.08 && Math.abs(primeiro[1] - 1) <= 0.08) {
@@ -450,7 +497,7 @@ export function criarFormaTexto(texto, { estilo = 'sans', espacamento = 0.35 } =
       pontosBrutos.push([offsetX + gx * larguraGlifo, gy]);
     }
 
-    offsetX += larguraGlifo + (estiloValido === 'script' ? espaco * 0.5 : espaco);
+    offsetX += larguraGlifo + (estiloValido === 'script' ? espacoEfetivo * 0.5 : espacoEfetivo);
   }
 
   if (pontosBrutos.length < 2) return null;
