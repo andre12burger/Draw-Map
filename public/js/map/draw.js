@@ -7,9 +7,10 @@
  */
 
 import { commitEstado, desfazerUltimo, getEstado, refazerUltimo } from '../core/state.js';
-import { buscarRota, buscarRotaLote, obterPontoRua } from '../services/api.js';
+import { buscarRota, buscarRotaLote, obterPerfilRotaApi, obterPontoRua } from '../services/api.js';
 import { calcularDistanciaTotal, distanciaMetros } from './distance.js';
 import { simplificarRuidoSegmentos } from '../core/metrics.js';
+import { rotearLocalSeCoberto } from './layers.js';
 import { getMap } from './map.js';
 import { obterSnapRecente } from './preview.js';
 import { redesenhar } from './render.js';
@@ -183,7 +184,12 @@ export async function adicionarPonto(latlng, modoLivre = false, opcoes = {}) {
     }
 
     const anterior = coordenadas[coordenadas.length - 1];
-    const trecho = await buscarRota(anterior, clicado, { modoLivre: semRoteamento });
+    const alvo = !semRoteamento ? (obterSnapRecente(clicado) ?? clicado) : clicado;
+    const local =
+      !semRoteamento && obterPerfilRotaApi() === 'shortest' && estado.perfilRota !== 'bike'
+        ? rotearLocalSeCoberto([anterior, alvo])
+        : null;
+    const trecho = local ?? (await buscarRota(anterior, alvo, { modoLivre: semRoteamento }));
 
     if (!trecho) {
       mostrarToast('Não foi possível calcular o trecho. Tente novamente.', {
@@ -192,7 +198,7 @@ export async function adicionarPonto(latlng, modoLivre = false, opcoes = {}) {
       return false;
     }
 
-    let destino = clicado;
+    let destino = alvo;
     if (!semRoteamento) {
       const ultimo = trecho[trecho.length - 1];
       destino = { lat: ultimo[0], lng: ultimo[1] };
@@ -1007,6 +1013,45 @@ export async function alternarModoSegmento(indice) {
 }
 
 /**
+ * Religa uma quebra (`modosTraco[indice] === 'pausa'`) pelas ruas usando o
+ * menor caminho local quando coberto ou `buscarRota` como fallback.
+ * @param {number} indice
+ * @returns {Promise<boolean>}
+ */
+export async function religarQuebra(indice) {
+  if (!iniciar('Religando quebra...')) return false;
+
+  try {
+    const estado = getEstado();
+    const coords = estado.coordenadasNiveis;
+    if (!Number.isInteger(indice) || indice < 1 || indice >= coords.length) return false;
+    if (estado.modosTraco[indice] !== 'pausa') return false;
+
+    const anterior = coords[indice - 1];
+    const destino = coords[indice];
+    const local =
+      obterPerfilRotaApi() === 'shortest' && estado.perfilRota !== 'bike'
+        ? rotearLocalSeCoberto([anterior, destino])
+        : null;
+    const trecho = local ?? (await buscarRota(anterior, destino, { modoLivre: false }));
+    if (!trecho) {
+      mostrarToast('Não foi possível religar esta quebra.', { tipo: 'erro' });
+      return false;
+    }
+    trecho[0] = [anterior.lat, anterior.lng];
+    estado.modosTraco[indice] = 'rua';
+    estado.segmentosRota[indice] = trecho;
+    aplicar(estado);
+    return true;
+  } catch (erro) {
+    console.error('Erro ao religar quebra:', erro);
+    return false;
+  } finally {
+    finalizar();
+  }
+}
+
+/**
  * Divide logicamente a rota no ponto `indice` convertendo o trecho seguinte em
  * `pausa` (gera salto separado / `<trkseg>` sem quebrar o modelo linear).
  * @param {number} indice
@@ -1070,7 +1115,8 @@ export function apararDepois(indice) {
 }
 
 /**
- * Remove um intervalo inclusivo `[inicio..fim]` e religa os extremos se existirem.
+ * Remove um intervalo inclusivo `[inicio..fim]`. Quando ocorre no meio da rota,
+ * mantém as duas partes separadas com uma quebra `pausa` (0 HTTP, sem inventar desvios).
  * @param {number} inicio
  * @param {number} fim
  * @returns {Promise<boolean>}
@@ -1113,16 +1159,13 @@ export async function removerIntervalo(inicio, fim) {
 
     const ant = estado.coordenadasNiveis[a - 1];
     const prox = estado.coordenadasNiveis[b + 1];
-    const ponte = await buscarRota(ant, prox, { modoLivre: false });
-    if (!ponte) {
-      mostrarToast('Não foi possível religar o trecho após remover.', { tipo: 'erro' });
-      return false;
-    }
-    ponte[0] = [ant.lat, ant.lng];
     const qtd = b - a + 1;
     estado.coordenadasNiveis.splice(a, qtd);
-    estado.segmentosRota.splice(a, qtd + 1, ponte);
-    estado.modosTraco.splice(a, qtd + 1, 'rua');
+    estado.segmentosRota.splice(a, qtd + 1, [
+      [ant.lat, ant.lng],
+      [prox.lat, prox.lng],
+    ]);
+    estado.modosTraco.splice(a, qtd + 1, 'pausa');
     aplicar(estado);
     return true;
   } finally {

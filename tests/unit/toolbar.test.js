@@ -6,6 +6,7 @@ vi.mock('../../public/js/services/api.js', () => ({
   buscarRota: vi.fn(),
   buscarRotaLote: vi.fn(),
   definirPerfilRotaApi: vi.fn(),
+  obterPerfilRotaApi: vi.fn(() => 'shortest'),
   obterPontoRua: vi.fn(),
   rotearPontos: vi.fn(async (pontos) => pontos.map(({ lat, lng }) => [lat, lng, 0])),
 }));

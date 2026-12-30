@@ -8,7 +8,7 @@
 
 import { getCampo } from '../core/state.js';
 import { haversine } from '../core/geo.js';
-import { obterSnap } from '../services/api.js';
+import { obterPerfilRotaApi, obterSnap } from '../services/api.js';
 import { rotearLocalSeCoberto, snapGrafoLocal } from './layers.js';
 import { getMap, obterEstilosDinamicos } from './map.js';
 
@@ -195,7 +195,10 @@ export function inicializarPreview() {
       ultimoSnap = { clicado: posicao, snapped: pontoLocal, ts: Date.now() };
       garantirMarcador(pontoLocal, false, tamanhoMarcador);
       marcador?.setOpacity(1);
-      const previaLocal = ultimoPt ? rotearLocalSeCoberto([ultimoPt, pontoLocal]) : null;
+      const usarRotaLocal =
+        obterPerfilRotaApi() === 'shortest' && getCampo('perfilRota') !== 'bike';
+      const previaLocal =
+        ultimoPt && usarRotaLocal ? rotearLocalSeCoberto([ultimoPt, pontoLocal]) : null;
       if (previaLocal) atualizarGuia(pontoLocal, false, false, previaLocal);
       else removerGuia();
       return;
@@ -218,7 +221,10 @@ export function inicializarPreview() {
         ultimoSnap = { clicado: posicao, snapped: snap, ts: Date.now() };
         marcador.setLatLng([snap.lat, snap.lng]);
         marcador.setOpacity(1);
-        const previaSnap = ultimoPt ? rotearLocalSeCoberto([ultimoPt, snap]) : null;
+        const usarRotaLocal =
+          obterPerfilRotaApi() === 'shortest' && getCampo('perfilRota') !== 'bike';
+        const previaSnap =
+          ultimoPt && usarRotaLocal ? rotearLocalSeCoberto([ultimoPt, snap]) : null;
         if (previaSnap) atualizarGuia(snap, false, false, previaSnap);
       }
     }, ATRASO_SNAP_MS);

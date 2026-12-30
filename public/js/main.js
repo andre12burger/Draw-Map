@@ -59,6 +59,7 @@ import {
   manterIntervalo,
   moverIntervalo,
   refazer,
+  religarQuebra,
   removerIntervalo,
   removerPonto,
   removerUltimoPonto,
@@ -83,15 +84,19 @@ import {
   mostrarImagem,
   removerImagem,
 } from './map/image-overlay.js';
-import { inicializarPreview } from './map/preview.js';
-import { alternarModoPausa, definirFerramenta, inicializarToolbar } from './ui/toolbar.js';
+import { inicializarPreview, limparPrevia } from './map/preview.js';
+import {
+  alternarModoPausa,
+  definirFerramenta,
+  inicializarToolbar,
+  sincronizarPerfilApi,
+} from './ui/toolbar.js';
 import { inicializarBusca } from './ui/search.js';
 import { gerarGPX, inicializarExportacao } from './export/gpx.js';
 import { baixarGeoJSON, baixarTCX } from './export/formats.js';
 import { baixarPNG } from './export/png.js';
 import { extrairContornoBinario } from './core/image-tracer.js';
 import { importarFormaSvg } from './core/svg-parser.js';
-import { definirPerfilRotaApi } from './services/api.js';
 import { IDIOMAS, aplicarI18n, criarSvgBandeira, t, tp } from './core/i18n.js';
 import { calcularGanhoElevacaoTerrarium } from './core/elevation.js';
 import {
@@ -364,10 +369,12 @@ function agendarElevacaoTerrarium(estado) {
 const bannerQuebras = document.getElementById('banner-quebras');
 const bannerQuebrasTexto = document.getElementById('banner-quebras-texto');
 const btnVerQuebra = document.getElementById('btn-ver-quebra');
+const btnReligarQuebra = document.getElementById('btn-religar-quebra');
 const btnFecharQuebras = document.getElementById('btn-fechar-quebras');
 let indiceQuebraAtual = -1;
 let quebrasDispensadasTotal = -1;
 let modoSelecao = false;
+let intervaloSelecionado = null;
 
 function atualizarPillQuebras(estado) {
   if (!bannerQuebras || !bannerQuebrasTexto) return;
@@ -401,6 +408,23 @@ btnVerQuebra?.addEventListener('click', () => {
   }
 });
 
+btnReligarQuebra?.addEventListener('click', async () => {
+  const quebras = indicesQuebrasRota(getEstado().modosTraco);
+  if (quebras.length === 0) return;
+  const idxLista = indiceQuebraAtual >= 0 ? indiceQuebraAtual % quebras.length : 0;
+  const segIdx = quebras[idxLista];
+  btnReligarQuebra.disabled = true;
+  try {
+    const ok = await religarQuebra(segIdx);
+    if (ok) {
+      indiceQuebraAtual = -1;
+      mostrarToast(t('toast.gap_reconnected'), { tipo: 'sucesso', duracao: 2000 });
+    }
+  } finally {
+    btnReligarQuebra.disabled = false;
+  }
+});
+
 btnFecharQuebras?.addEventListener('click', () => {
   const quebras = indicesQuebrasRota(getEstado().modosTraco);
   quebrasDispensadasTotal = quebras.length;
@@ -421,6 +445,9 @@ inscrever((estado) => {
     }
   }
   redesenhar(estado);
+  if (intervaloSelecionado && estado.coordenadasNiveis.length <= intervaloSelecionado.max) {
+    limparSelecaoCaixa({ manterBarra: modoSelecao });
+  }
   atualizarBotoesHistorico();
   atualizarPillQuebras(estado);
   agendarRotaFantasma(estado);
@@ -450,6 +477,7 @@ mapa.on('click', async (evento) => {
         ? 'livre'
         : 'rua';
 
+  limparPrevia();
   await enfileirarPonto(evento.latlng, modoTraco !== 'rua', { modoTraco });
 });
 
@@ -975,6 +1003,7 @@ function aplicarSettings(s) {
   if (coordCursor) coordCursor.hidden = !s.coordDisplay;
   const sliderFidelidade = document.getElementById('input-fidelidade');
   if (sliderFidelidade) sliderFidelidade.value = String(s.followLines);
+  sincronizarPerfilApi(getCampo('perfilRota'), s.followLines);
   atualizarRotuloFidelidade(s.followLines, getCampo('perfilRota'));
   const mixPct = Math.round(Number(s.mixLivrePct) || 0);
   const rotuloMix =
@@ -1441,7 +1470,6 @@ const IDS_ACOES_SEL = [
   'btn-sel-free',
   'btn-sel-pause',
   'btn-sel-reverse',
-  'btn-sel-split',
   'btn-sel-keep',
   'btn-sel-delete',
 ];
@@ -1451,8 +1479,8 @@ let inicioCaixa = null;
 let retanguloSelecao = null;
 let pontosLaco = [];
 let poligonoLaco = null;
+let camadaDestaqueSel = null;
 let marcadorMoverSel = null;
-let intervaloSelecionado = null;
 
 function atualizarBotoesAcaoSelecao() {
   const tem = Boolean(intervaloSelecionado);
@@ -1495,8 +1523,56 @@ function limparFormaSelecao() {
   pontosLaco = [];
 }
 
+function limparDestaqueSelecao() {
+  if (camadaDestaqueSel) {
+    mapa.removeLayer(camadaDestaqueSel);
+    camadaDestaqueSel = null;
+  }
+}
+
+function desenharDestaqueSelecao(sel) {
+  limparDestaqueSelecao();
+  if (!sel) return;
+  const estado = getEstado();
+  const grupo = L.layerGroup();
+  const segs = Array.isArray(estado.segmentosRota) ? estado.segmentosRota : [];
+  const coords = Array.isArray(estado.coordenadasNiveis) ? estado.coordenadasNiveis : [];
+
+  for (let i = Math.max(1, sel.min + 1); i <= Math.min(segs.length - 1, sel.max); i += 1) {
+    const seg = segs[i];
+    if (!Array.isArray(seg) || seg.length < 2) continue;
+    L.polyline(
+      seg.map(([lat, lng]) => [lat, lng]),
+      {
+        color: '#2563eb',
+        weight: 9,
+        opacity: 0.38,
+        lineCap: 'round',
+        lineJoin: 'round',
+        interactive: false,
+        className: 'selecao-destaque-linha',
+      },
+    ).addTo(grupo);
+  }
+  for (let i = Math.max(0, sel.min); i <= Math.min(coords.length - 1, sel.max); i += 1) {
+    const pt = coords[i];
+    if (!pt) continue;
+    L.circleMarker([pt.lat, pt.lng], {
+      radius: 9,
+      color: '#2563eb',
+      weight: 2.5,
+      fillColor: '#60a5fa',
+      fillOpacity: 0.25,
+      interactive: false,
+      className: 'selecao-destaque-ponto',
+    }).addTo(grupo);
+  }
+  camadaDestaqueSel = grupo.addTo(mapa);
+}
+
 function limparSelecaoCaixa({ manterBarra = false } = {}) {
   limparFormaSelecao();
+  limparDestaqueSelecao();
   removerAlcaMoverSelecao();
   intervaloSelecionado = null;
   if (infoSelecao) infoSelecao.textContent = '0 pts';
@@ -1505,11 +1581,13 @@ function limparSelecaoCaixa({ manterBarra = false } = {}) {
 }
 
 function finalizarHitsSelecao(hits) {
+  limparFormaSelecao();
   if (!hits || hits.length === 0) {
     limparSelecaoCaixa({ manterBarra: modoSelecao });
     return;
   }
   intervaloSelecionado = { min: hits[0], max: hits[hits.length - 1] };
+  desenharDestaqueSelecao(intervaloSelecionado);
   if (infoSelecao) {
     infoSelecao.textContent = `${intervaloSelecionado.max - intervaloSelecionado.min + 1} pts (#${intervaloSelecionado.min + 1}–#${intervaloSelecionado.max + 1})`;
   }
@@ -1657,17 +1735,17 @@ mapa.on('mouseup', (evento) => {
 document.getElementById('btn-sel-street')?.addEventListener('click', async () => {
   if (!intervaloSelecionado) return;
   await definirModoIntervalo(intervaloSelecionado.min, intervaloSelecionado.max, 'rua');
-  limparSelecaoCaixa();
+  limparSelecaoCaixa({ manterBarra: modoSelecao });
 });
 document.getElementById('btn-sel-free')?.addEventListener('click', async () => {
   if (!intervaloSelecionado) return;
   await definirModoIntervalo(intervaloSelecionado.min, intervaloSelecionado.max, 'livre');
-  limparSelecaoCaixa();
+  limparSelecaoCaixa({ manterBarra: modoSelecao });
 });
 document.getElementById('btn-sel-pause')?.addEventListener('click', async () => {
   if (!intervaloSelecionado) return;
   await definirModoIntervalo(intervaloSelecionado.min, intervaloSelecionado.max, 'pausa');
-  limparSelecaoCaixa();
+  limparSelecaoCaixa({ manterBarra: modoSelecao });
 });
 document.getElementById('btn-limpar-ruido')?.addEventListener('click', () => {
   const res = limparRuidoRota();
@@ -1685,20 +1763,7 @@ document.getElementById('btn-limpar-ruido')?.addEventListener('click', () => {
 document.getElementById('btn-sel-reverse')?.addEventListener('click', () => {
   if (!intervaloSelecionado) return;
   inverterIntervalo(intervaloSelecionado.min, intervaloSelecionado.max);
-  limparSelecaoCaixa();
-});
-document.getElementById('btn-sel-split')?.addEventListener('click', () => {
-  if (!intervaloSelecionado) return;
-  const alvo = Math.floor((intervaloSelecionado.min + intervaloSelecionado.max) / 2);
-  if (dividirNoPonto(alvo)) {
-    mostrarToast('Rota dividida com salto de pausa.', { tipo: 'info', duracao: 2000 });
-  } else {
-    mostrarToast('Selecione ao menos um ponto intermediário para dividir.', {
-      tipo: 'aviso',
-      duracao: 2000,
-    });
-  }
-  limparSelecaoCaixa();
+  limparSelecaoCaixa({ manterBarra: modoSelecao });
 });
 document.getElementById('btn-sel-keep')?.addEventListener('click', () => {
   if (!intervaloSelecionado) return;
@@ -1707,14 +1772,23 @@ document.getElementById('btn-sel-keep')?.addEventListener('click', () => {
   } else {
     mostrarToast('Selecione ao menos 2 pontos para manter.', { tipo: 'aviso', duracao: 2000 });
   }
-  limparSelecaoCaixa();
+  limparSelecaoCaixa({ manterBarra: modoSelecao });
 });
 document.getElementById('btn-sel-delete')?.addEventListener('click', async () => {
   if (!intervaloSelecionado) return;
-  await removerIntervalo(intervaloSelecionado.min, intervaloSelecionado.max);
-  limparSelecaoCaixa();
+  const totalAntes = getEstado().coordenadasNiveis.length;
+  const { min, max } = intervaloSelecionado;
+  const ok = await removerIntervalo(min, max);
+  if (ok && min > 0 && max < totalAntes - 1) {
+    mostrarToast(t('toast.gap_deleted'), { tipo: 'info', duracao: 2600 });
+  }
+  limparSelecaoCaixa({ manterBarra: modoSelecao });
 });
 document.getElementById('btn-sel-clear')?.addEventListener('click', () => {
+  if (intervaloSelecionado) {
+    limparSelecaoCaixa({ manterBarra: modoSelecao });
+    return;
+  }
   if (getCampo('ferramentaAtiva') === 'selecionar') {
     definirFerramenta('selecionar');
   }
@@ -1739,13 +1813,7 @@ document.getElementById('input-fidelidade')?.addEventListener('input', (evento) 
   const valor = Number(evento.target.value);
   const perfilBase = getCampo('perfilRota');
   atualizarSettings({ followLines: valor });
-  if (valor === 1) {
-    definirPerfilRotaApi(perfilBase === 'bike' ? 'trekking' : 'hiking-beta');
-  } else if (valor === 3) {
-    definirPerfilRotaApi('shortest');
-  } else {
-    definirPerfilRotaApi(perfilBase);
-  }
+  sincronizarPerfilApi(perfilBase, valor);
   atualizarRotuloFidelidade(valor, perfilBase);
 });
 

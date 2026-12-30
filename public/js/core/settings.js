@@ -19,7 +19,7 @@ export const CORES_PADRAO = Object.freeze({
 
 export const SETTINGS_PADRAO = Object.freeze({
   language: IDIOMA_PADRAO,
-  followLines: 2, // 1 = Comfort, 2 = Balanced, 3 = Match
+  followLines: 3, // 1 = Comfort, 2 = Balanced, 3 = Match (shortest path)
   units: 'km', // 'km' | 'mi'
   cruisingSpeedKmh: 18,
   walkingPaceMinKm: 6.5,

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../public/js/services/api.js', () => ({
   buscarRota: vi.fn(),
   buscarRotaLote: vi.fn(),
+  obterPerfilRotaApi: vi.fn(() => 'shortest'),
   obterPontoRua: vi.fn(),
 }));
 
@@ -32,6 +33,7 @@ import {
   inverterIntervalo,
   limparTudo,
   processarLoteLapis,
+  religarQuebra,
   removerIntervalo,
   removerPonto,
 } from '../../public/js/map/draw.js';
@@ -438,6 +440,28 @@ describe('draw — arrasto, lote e limpeza', () => {
 
     expect(await removerIntervalo(1, 1)).toBe(true);
     expect(getEstado().coordenadasNiveis).toHaveLength(1);
+  });
+
+  it('removerIntervalo no meio deixa quebra em pausa (0 HTTP) e religarQuebra reconecta', async () => {
+    const p3 = { lat: -32.05, lng: -52.25 };
+    const p4 = { lat: -32.06, lng: -52.3 };
+    commitEstado({
+      coordenadasNiveis: [p1, p2, p3, p4],
+      segmentosRota: [[[p1.lat, p1.lng]], rota(p1, p2), rota(p2, p3), rota(p3, p4)],
+      modosTraco: ['rua', 'rua', 'rua', 'rua'],
+      distanciaTotal: 0,
+      contadorPontos: 4,
+    });
+
+    expect(await removerIntervalo(1, 2)).toBe(true);
+    expect(buscarRota).not.toHaveBeenCalled();
+    expect(getEstado().coordenadasNiveis).toEqual([p1, p4]);
+    expect(getEstado().modosTraco).toEqual(['rua', 'pausa']);
+
+    buscarRota.mockResolvedValueOnce(rota(p1, p4));
+    expect(await religarQuebra(1)).toBe(true);
+    expect(getEstado().modosTraco).toEqual(['rua', 'rua']);
+    expect(getEstado().segmentosRota[1][0]).toEqual([p1.lat, p1.lng]);
   });
 
   it('importa rota em Modo Misto preservando saltos pausa e suporta substituir', async () => {

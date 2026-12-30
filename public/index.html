@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=36" />
+    <link rel="stylesheet" href="css/style.css?v=37" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -1774,6 +1774,14 @@
       </button>
       <button
         type="button"
+        id="btn-religar-quebra"
+        class="btn-quebra-religar"
+        data-i18n="gaps.reconnect"
+      >
+        Religar
+      </button>
+      <button
+        type="button"
         id="btn-fechar-quebras"
         class="btn-fantasma btn-quebra-fechar"
         aria-label="Fechar aviso"
@@ -1878,21 +1886,12 @@
         </button>
         <button
           type="button"
-          id="btn-sel-split"
-          class="btn btn-contorno btn-mini"
-          data-i18n="sel.split"
-          disabled
-        >
-          Dividir
-        </button>
-        <button
-          type="button"
           id="btn-sel-keep"
           class="btn btn-contorno btn-mini"
           data-i18n="sel.keep_only"
           disabled
         >
-          Manter só
+          Recortar
         </button>
         <button
           type="button"
@@ -2300,6 +2299,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=38"></script>
+    <script type="module" src="js/main.js?v=39"></script>
   </body>
 </html>

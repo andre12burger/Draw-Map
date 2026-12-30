@@ -16,6 +16,7 @@ import { ehCampoEditavel } from '../core/utils.js';
 import { t } from '../core/i18n.js';
 import { mostrarToast } from './toast.js';
 import { definirPerfilRotaApi } from '../services/api.js';
+import { getSettings } from '../core/settings.js';
 import {
   abrirEstudioForma,
   fecharEstudioForma,
@@ -36,6 +37,23 @@ let ultimoPerfilRota = null;
 let ferramentaAntesForma = 'rua';
 let ferramentaAntesSelecionar = 'rua';
 let formaAbertaComMao = false;
+
+/**
+ * Sincroniza o perfil de roteamento da API respeitando o perfil de transporte
+ * (`bike`/`foot`) e o slider `Conforto ↔ Fidelidade` (`followLines` 1..3).
+ * @param {'bike'|'foot'} perfilBase
+ * @param {number} [followLines]
+ */
+export function sincronizarPerfilApi(perfilBase, followLines = getSettings().followLines) {
+  const nivel = Number(followLines);
+  if (nivel === 1) {
+    definirPerfilRotaApi(perfilBase === 'bike' ? 'trekking' : 'hiking-beta');
+  } else if (nivel === 3) {
+    definirPerfilRotaApi('shortest');
+  } else {
+    definirPerfilRotaApi(perfilBase);
+  }
+}
 
 function aplicarDom(estado) {
   document.querySelectorAll('[data-ferramenta]').forEach((botao) => {
@@ -62,7 +80,7 @@ function aplicarDom(estado) {
   }
   if (estado.perfilRota !== ultimoPerfilRota) {
     ultimoPerfilRota = estado.perfilRota;
-    definirPerfilRotaApi(estado.perfilRota);
+    sincronizarPerfilApi(estado.perfilRota);
   }
 
   const container = getMap().getContainer();
