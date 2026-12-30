@@ -18,6 +18,7 @@ import {
   detectarAnguloMalha,
   douglasPeucker,
   haversine,
+  projectShape,
   removerDuplicados,
   resample,
   sampleShapeWaypoints,
@@ -865,14 +866,7 @@ let distanciaAtivaAtualKm = null;
 let totalPausasAtual = 0;
 
 function waypointsArestasOriginais(forma) {
-  const pares = paresDaForma(forma);
-  if (pares.length < 2) return [];
-  const fechada = formaFechada(forma);
-  let abertos = removerDuplicados(pares, 0.5);
-  if (fechada && abertos.length > 3 && haversine(abertos[0], abertos[abertos.length - 1]) <= 1) {
-    abertos = abertos.slice(0, -1);
-  }
-  return fechada ? [...abertos, [abertos[0][0], abertos[0][1]]] : abertos;
+  return wpsArestasDePares(paresDaForma(forma), formaFechada(forma));
 }
 
 function recalcularModosMistos() {
@@ -944,61 +938,8 @@ const N_MAX_COMPLEXO = 60;
  * @returns {Array<[number, number]>}
  */
 export function calcularWaypointsDaForma(forma) {
-  const pares = paresDaForma(forma);
-  if (pares.length < 2) return [];
-
-  const fechada = formaFechada(forma);
   const ehTexto = String(forma?.shape?.id ?? '').startsWith('texto-');
-  const maxPontos = ehTexto || pares.length > 22 ? N_MAX_COMPLEXO : N_MAX;
-  let abertos = removerDuplicados(pares, 0.5);
-
-  if (fechada && abertos.length > 3) {
-    const primeiro = abertos[0];
-    const ultimo = abertos[abertos.length - 1];
-    if (haversine(primeiro, ultimo) <= 1) abertos = abertos.slice(0, -1);
-  }
-
-  if (abertos.length < 2) return [];
-
-  const anel = fechada ? [...abertos, [abertos[0][0], abertos[0][1]]] : abertos;
-  const perimetro = totalLength(anel);
-  const orcamento = fechada ? maxPontos - 1 : maxPontos;
-
-  let base = abertos;
-  if (base.length > orcamento) {
-    // Reduz suavemente mantendo os cantos mais salientes.
-    const simpl = douglasPeucker(anel, Math.max(8, perimetro / (orcamento * 8)));
-    base = fechada ? simpl.slice(0, -1) : simpl;
-    if (base.length > orcamento) {
-      base = sampleShapeWaypoints(abertos, Math.max(2, orcamento));
-    }
-  }
-
-  // Se ainda há folga de waypoints, subdivide apenas arestas longas (> passo alvo)
-  // para impedir que o roteador corte diagonalmente pelos lados da forma.
-  const traco = fechada ? [...base, [base[0][0], base[0][1]]] : base;
-  let waypoints = traco;
-
-  if (!ehTexto && traco.length < maxPontos && perimetro > 0) {
-    const passo = Math.max(PASSO_ALVO_M, perimetro / Math.max(N_MIN, maxPontos - 1));
-    const subdividido = resample(traco, passo);
-    if (subdividido.length <= maxPontos) {
-      waypoints = subdividido;
-    } else if (subdividido.length > maxPontos) {
-      // Mantém os vértices originais garantidos (sem nunca perder as pontas).
-      waypoints = traco;
-    }
-  }
-
-  if (fechada && waypoints.length >= 2) {
-    const primeiro = waypoints[0];
-    const ultimo = waypoints[waypoints.length - 1];
-    if (haversine(primeiro, ultimo) > 1) {
-      waypoints = [...waypoints, [primeiro[0], primeiro[1]]];
-    }
-  }
-
-  return removerDuplicados(waypoints, 0.5);
+  return calcularWaypointsDePares(paresDaForma(forma), formaFechada(forma), ehTexto);
 }
 
 function perfilAtual() {
@@ -1187,9 +1128,13 @@ export async function ajustarForma() {
   rota = null;
   publicar();
 
+  const chaveLocal = chaveCacheSpot(waypoints, perfilAtual());
   const rotaLocal = rotearLocalSeCoberto(waypoints);
-  const resultado = rotaLocal ?? (await rotearWaypoints(waypoints, controlador.signal));
+  const rotaCache = !rotaLocal ? obterCacheSpot(chaveLocal) : null;
+  const resultado =
+    rotaLocal ?? rotaCache ?? (await rotearWaypoints(waypoints, controlador.signal));
   if (meu !== versao) return null;
+  if (!rotaLocal && !rotaCache && resultado) salvarCacheSpot(chaveLocal, resultado);
 
   if (!resultado) {
     estadoCalculo = 'erro';
@@ -1484,6 +1429,281 @@ export function atualizarAlvo(valorKm) {
   agendarAjuste(120);
 }
 
+const MAX_CACHE_SPOT = 120;
+const CONCORRENCIA_SPOT_HTTP = 2;
+const MAX_HTTP_SPOT_NOVOS = 10;
+const MAX_SPOTS_LOCAL = 24;
+const cacheRotasSpot = new Map();
+
+function chaveCacheSpot(waypoints, perfil) {
+  if (!Array.isArray(waypoints) || waypoints.length === 0) return '';
+  return `${perfil}|${waypoints.map(([lat, lng]) => `${Number(lat).toFixed(4)},${Number(lng).toFixed(4)}`).join(';')}`;
+}
+
+function obterCacheSpot(chave) {
+  return chave ? (cacheRotasSpot.get(chave) ?? null) : null;
+}
+
+function salvarCacheSpot(chave, res) {
+  if (!chave || !Array.isArray(res) || res.length < 2) return;
+  if (cacheRotasSpot.size >= MAX_CACHE_SPOT) {
+    const primeira = cacheRotasSpot.keys().next().value;
+    if (primeira !== undefined) cacheRotasSpot.delete(primeira);
+  }
+  cacheRotasSpot.set(chave, res);
+}
+
+/** Limpa o cache em memória de rotas de `Spots` (útil em testes). */
+export function limparCacheSpots() {
+  cacheRotasSpot.clear();
+}
+
+function diferencaAnguloGrade(a, b) {
+  let d = Math.abs((Number(a) || 0) - (Number(b) || 0)) % 90;
+  if (d > 45) d = 90 - d;
+  return d;
+}
+
+function calcularWaypointsDePares(pares, fechada, ehTexto = false) {
+  if (!Array.isArray(pares) || pares.length < 2) return [];
+  const maxPontos = ehTexto || pares.length > 22 ? N_MAX_COMPLEXO : N_MAX;
+  let abertos = removerDuplicados(pares, 0.5);
+
+  if (fechada && abertos.length > 3) {
+    const primeiro = abertos[0];
+    const ultimo = abertos[abertos.length - 1];
+    if (haversine(primeiro, ultimo) <= 1) abertos = abertos.slice(0, -1);
+  }
+  if (abertos.length < 2) return [];
+
+  const anel = fechada ? [...abertos, [abertos[0][0], abertos[0][1]]] : abertos;
+  const perimetro = totalLength(anel);
+  const orcamento = fechada ? maxPontos - 1 : maxPontos;
+
+  let base = abertos;
+  if (base.length > orcamento) {
+    const simpl = douglasPeucker(anel, Math.max(8, perimetro / (orcamento * 8)));
+    base = fechada ? simpl.slice(0, -1) : simpl;
+    if (base.length > orcamento) {
+      base = sampleShapeWaypoints(abertos, Math.max(2, orcamento));
+    }
+  }
+
+  const traco = fechada ? [...base, [base[0][0], base[0][1]]] : base;
+  let waypoints = traco;
+  if (!ehTexto && traco.length < maxPontos && perimetro > 0) {
+    const passo = Math.max(PASSO_ALVO_M, perimetro / Math.max(N_MIN, maxPontos - 1));
+    const subdividido = resample(traco, passo);
+    if (subdividido.length <= maxPontos) waypoints = subdividido;
+  }
+
+  if (fechada && waypoints.length >= 2) {
+    const primeiro = waypoints[0];
+    const ultimo = waypoints[waypoints.length - 1];
+    if (haversine(primeiro, ultimo) > 1) {
+      waypoints = [...waypoints, [primeiro[0], primeiro[1]]];
+    }
+  }
+  return removerDuplicados(waypoints, 0.5);
+}
+
+function wpsArestasDePares(pares, fechada) {
+  if (!Array.isArray(pares) || pares.length < 2) return [];
+  let abertos = removerDuplicados(pares, 0.5);
+  if (fechada && abertos.length > 3 && haversine(abertos[0], abertos[abertos.length - 1]) <= 1) {
+    abertos = abertos.slice(0, -1);
+  }
+  return fechada ? [...abertos, [abertos[0][0], abertos[0][1]]] : abertos;
+}
+
+function gerarCandidatosSpot(
+  base,
+  { mascara, anguloMalha, minKm, maxKm, rotMax, stretchMax, escalaParaKm, local },
+) {
+  const midKm = (minKm + maxKm) / 2;
+  const rotRef = anguloMalha ?? base.rotation;
+  const brutos = [
+    {
+      label: 'Where it was',
+      size: base.size,
+      rotation: base.rotation,
+      scaleX: base.scaleX ?? 1,
+      center: base.center,
+    },
+  ];
+  const vistos = new Set();
+  const adicionar = (size, rotation, scaleX, center) => {
+    const sx = Math.round(Math.max(0.65, Math.min(1.45, scaleX)) * 100) / 100;
+    const rot = Math.round(rotation);
+    const sz = Math.round(size);
+    const chave = `${Number(center.lat).toFixed(4)}|${Number(center.lng).toFixed(4)}|${sz}|${rot}|${sx}`;
+    if (vistos.has(chave)) return;
+    vistos.add(chave);
+    brutos.push({
+      label: `Spot ${brutos.length}`,
+      size: sz,
+      rotation: rot,
+      scaleX: sx,
+      center,
+    });
+  };
+
+  if (mascara) {
+    const centros = amostrarCentrosMascara(
+      mascara,
+      local ? 12 : 10,
+      Math.max(base.size * 0.48, 80),
+    );
+    centros.forEach((c, idx) => {
+      const tam =
+        idx % 3 === 0 ? escalaParaKm(midKm) : idx % 3 === 1 ? base.size : escalaParaKm(minKm);
+      adicionar(tam, rotRef, 1, c);
+      if (brutos.length < (local ? MAX_SPOTS_LOCAL : 18)) {
+        const tamAlt = idx % 2 === 0 ? escalaParaKm(maxKm) : escalaParaKm(midKm);
+        const rotAlt =
+          idx % 2 === 0 ? rotRef + Math.round(rotMax * 0.5) : rotRef - Math.round(rotMax * 0.5);
+        adicionar(tamAlt, rotAlt, 1, c);
+      }
+    });
+  } else {
+    adicionar(escalaParaKm(minKm), rotRef, 1, base.center);
+    adicionar(escalaParaKm(midKm), rotRef, 1, base.center);
+    adicionar(escalaParaKm(maxKm), rotRef, 1, base.center);
+    adicionar(
+      base.size,
+      rotRef + rotMax,
+      1 + stretchMax,
+      deslocarCentro(base.center, base.size * 0.14, 45),
+    );
+    adicionar(
+      base.size,
+      rotRef - rotMax,
+      Math.max(0.7, 1 - stretchMax),
+      deslocarCentro(base.center, base.size * 0.14, 225),
+    );
+    adicionar(
+      escalaParaKm(midKm),
+      rotRef + Math.round(rotMax * 0.5),
+      1,
+      deslocarCentro(base.center, base.size * 0.18, 135),
+    );
+    adicionar(
+      escalaParaKm(midKm),
+      rotRef - Math.round(rotMax * 0.5),
+      1,
+      deslocarCentro(base.center, base.size * 0.18, 315),
+    );
+    // Anéis externos e rotações extras para ampliar diversidade antes do pré-ranking
+    const azimutes = [0, 90, 180, 270, 30, 120, 210, 300];
+    azimutes.forEach((az, i) => {
+      const raio = base.size * (i < 4 ? 0.22 : 0.36);
+      const tam =
+        i % 3 === 0 ? escalaParaKm(maxKm) : i % 3 === 1 ? escalaParaKm(minKm) : escalaParaKm(midKm);
+      const rot = rotRef + (i % 2 === 0 ? 1 : -1) * Math.round(rotMax * (i < 4 ? 1 : 0.5));
+      adicionar(tam, rot, 1, deslocarCentro(base.center, raio, az));
+    });
+    // Mais variações no próprio centro com rotação/escala distintos
+    adicionar(escalaParaKm(minKm), rotRef + rotMax, 1, base.center);
+    adicionar(escalaParaKm(maxKm), rotRef - rotMax, 1, base.center);
+    adicionar(base.size, rotRef + rotMax, 1, deslocarCentro(base.center, base.size * 0.28, 60));
+    adicionar(base.size, rotRef - rotMax, 1, deslocarCentro(base.center, base.size * 0.28, 240));
+    adicionar(
+      escalaParaKm(midKm),
+      rotRef,
+      1 + stretchMax,
+      deslocarCentro(base.center, base.size * 0.3, 150),
+    );
+    adicionar(
+      escalaParaKm(midKm),
+      rotRef,
+      Math.max(0.7, 1 - stretchMax),
+      deslocarCentro(base.center, base.size * 0.3, 330),
+    );
+  }
+
+  return brutos.slice(0, MAX_SPOTS_LOCAL);
+}
+
+/**
+ * Pré-rankeador geométrico puro (0 HTTP): projeta cada candidato em memória,
+ * verifica contenção na máscara, alinhamento à grade e distância alvo, e
+ * seleciona um conjunto diverso antes de chamar o roteador externo.
+ * @param {Array<Object>} candidatos
+ * @param {Object} base
+ * @param {{mascara?:Object|null, anguloMalha?:number|null, alvoKm:number, bboxBusca?:Object|null, perfil:string, local:boolean}} ctx
+ */
+export function preRanqueadorSpots(candidatos, base, ctx) {
+  const { mascara = null, anguloMalha = null, alvoKm: alvo, bboxBusca = null, perfil, local } = ctx;
+  const fechada = formaFechada(base);
+  const ehTexto = String(base?.shape?.id ?? '').startsWith('texto-');
+
+  const preparados = candidatos
+    .map((cand) => {
+      const margemFormaM = cand.label === 'Where it was' ? 0 : cand.size * 0.45;
+      const centroLimitado = restringirCentroAoBbox(cand.center, bboxBusca, margemFormaM);
+      const molde = projectShape(
+        base.shape,
+        [centroLimitado.lat, centroLimitado.lng],
+        cand.size,
+        cand.rotation,
+        { scaleX: cand.scaleX, scaleY: base.scaleY ?? 1 },
+      );
+      const waypoints = calcularWaypointsDePares(molde, fechada, ehTexto);
+      if (waypoints.length < 3) return null;
+      const wpsArestas = wpsArestasDePares(molde, fechada);
+      const chaveCache = chaveCacheSpot(waypoints, perfil);
+      const emCache = cacheRotasSpot.has(chaveCache);
+      const perimKm = totalLength(fechada ? [...molde, molde[0]] : molde) / 1000;
+      const maskCovGeo = mascara ? coberturaSegmentosNaMascara(mascara, molde, fechada, 60) : 1;
+      const maskPen = mascara && maskCovGeo < 0.98 ? (1 - maskCovGeo) * 220 : 0;
+      const gridBonus =
+        anguloMalha !== null
+          ? Math.max(0, 10 - diferencaAnguloGrade(cand.rotation, anguloMalha) * 0.3)
+          : 0;
+      const distPen = Math.abs(perimKm - alvo) * 4;
+      const preScore = 100 + gridBonus - distPen - maskPen;
+      return { cand, centroLimitado, molde, waypoints, wpsArestas, chaveCache, emCache, preScore };
+    })
+    .filter(Boolean);
+
+  const baseline = preparados.find((p) => p.cand.label === 'Where it was') ?? null;
+  const outros = preparados
+    .filter((p) => p.cand.label !== 'Where it was')
+    .sort((a, b) => Number(b.emCache) - Number(a.emCache) || b.preScore - a.preScore);
+
+  if (local) {
+    return (baseline ? [baseline, ...outros] : outros).slice(0, MAX_SPOTS_LOCAL);
+  }
+
+  // Sem grafo local: candidatos já cacheados entram grátis (0 HTTP);
+  // novos pedidos HTTP ficam limitados a `MAX_HTTP_SPOT_NOVOS` (incluindo baseline se não cacheado).
+  const escolhidos = baseline ? [baseline] : [];
+  let httpOrcamento = MAX_HTTP_SPOT_NOVOS - (baseline && !baseline.emCache ? 1 : 0);
+  const minSepM = Math.max(80, base.size * 0.14);
+
+  const pegarDiversos = (exigirSpread) => {
+    for (const item of outros) {
+      if (escolhidos.includes(item)) continue;
+      if (!item.emCache && httpOrcamento <= 0) continue;
+      if (exigirSpread) {
+        const muitoPerto = escolhidos.some(
+          (e) =>
+            haversine(
+              [e.centroLimitado.lat, e.centroLimitado.lng],
+              [item.centroLimitado.lat, item.centroLimitado.lng],
+            ) < minSepM && Math.abs(e.cand.size - item.cand.size) < base.size * 0.15,
+        );
+        if (muitoPerto) continue;
+      }
+      escolhidos.push(item);
+      if (!item.emCache) httpOrcamento -= 1;
+    }
+  };
+  pegarDiversos(true);
+  pegarDiversos(false);
+  return escolhidos;
+}
+
 function deslocarCentro(centro, metros, azimuteGraus) {
   const rad = (azimuteGraus * Math.PI) / 180;
   const dLat = (metros * Math.cos(rad)) / METROS_POR_GRAU;
@@ -1551,134 +1771,46 @@ export async function procurarMelhorEncaixe() {
   const perimetroBase = Math.max(100, perimetroDaForma(base));
   const escalaParaKm = (km) =>
     limitar(base.size * ((km * 1000) / perimetroBase), SHAPE_MIN_SIZE_M, TAMANHO_MAX_M);
-  const midKm = (minKm + maxKm) / 2;
+  const perfil = perfilAtual();
 
-  const centrosMascara = mascaraArea
-    ? amostrarCentrosMascara(mascaraArea, 8, Math.max(base.size * 0.48, 80))
-    : [];
-  const offsets =
-    centrosMascara.length > 0
-      ? [
-          {
-            label: 'Where it was',
-            size: base.size,
-            rotation: base.rotation,
-            scaleX: base.scaleX ?? 1,
-            center: base.center,
-          },
-          ...centrosMascara.map((c, idx) => ({
-            label: `Spot ${idx + 1}`,
-            size: idx % 2 === 0 ? escalaParaKm(midKm) : base.size,
-            rotation: anguloMalha ?? base.rotation,
-            scaleX: 1,
-            center: c,
-          })),
-        ]
-      : [
-          {
-            label: 'Where it was',
-            size: base.size,
-            rotation: base.rotation,
-            scaleX: base.scaleX ?? 1,
-            center: base.center,
-          },
-          {
-            label: 'Spot 1',
-            size: escalaParaKm(minKm),
-            rotation: anguloMalha ?? base.rotation,
-            scaleX: 1,
-            center: base.center,
-          },
-          {
-            label: 'Spot 2',
-            size: escalaParaKm(midKm),
-            rotation: anguloMalha ?? base.rotation,
-            scaleX: 1,
-            center: base.center,
-          },
-          {
-            label: 'Spot 3',
-            size: escalaParaKm(maxKm),
-            rotation: anguloMalha ?? base.rotation,
-            scaleX: 1,
-            center: base.center,
-          },
-          {
-            label: 'Spot 4',
-            size: base.size,
-            rotation: (anguloMalha ?? base.rotation) + rotMax,
-            scaleX: 1 + stretchMax,
-            center: deslocarCentro(base.center, base.size * 0.14, 45),
-          },
-          {
-            label: 'Spot 5',
-            size: base.size,
-            rotation: (anguloMalha ?? base.rotation) - rotMax,
-            scaleX: Math.max(0.7, 1 - stretchMax),
-            center: deslocarCentro(base.center, base.size * 0.14, 225),
-          },
-          {
-            label: 'Spot 6',
-            size: escalaParaKm(midKm),
-            rotation: (anguloMalha ?? base.rotation) + Math.round(rotMax * 0.5),
-            scaleX: 1,
-            center: deslocarCentro(base.center, base.size * 0.18, 135),
-          },
-          {
-            label: 'Spot 7',
-            size: escalaParaKm(midKm),
-            rotation: (anguloMalha ?? base.rotation) - Math.round(rotMax * 0.5),
-            scaleX: 1,
-            center: deslocarCentro(base.center, base.size * 0.18, 315),
-          },
-        ];
-
-  // Se houver grafo local e NÃO houver máscara ativa, expandimos com 2 extras sem duplicar rótulo.
-  if (local && !mascaraArea) {
-    offsets.push(
-      {
-        label: `Spot ${offsets.length}`,
-        size: escalaParaKm(maxKm),
-        rotation: (anguloMalha ?? base.rotation) + rotMax,
-        scaleX: 1,
-        center: deslocarCentro(base.center, base.size * 0.22, 0),
-      },
-      {
-        label: `Spot ${offsets.length + 1}`,
-        size: escalaParaKm(minKm),
-        rotation: (anguloMalha ?? base.rotation) - rotMax,
-        scaleX: 1,
-        center: deslocarCentro(base.center, base.size * 0.22, 180),
-      },
-    );
-  }
+  const offsets = gerarCandidatosSpot(base, {
+    mascara: mascaraArea,
+    anguloMalha,
+    minKm,
+    maxKm,
+    rotMax,
+    stretchMax,
+    escalaParaKm,
+    local: Boolean(local),
+  });
+  const lote = preRanqueadorSpots(offsets, base, {
+    mascara: mascaraArea,
+    anguloMalha,
+    alvoKm,
+    bboxBusca,
+    perfil,
+    local: Boolean(local),
+  });
 
   const resultados = [];
 
   try {
-    const avaliarCandidato = async (cand) => {
+    const avaliarPreparado = async (item) => {
       if (meu !== versao) return null;
-      const margemFormaM = cand.label === 'Where it was' ? 0 : cand.size * 0.45;
-      const centroLimitado = restringirCentroAoBbox(cand.center, bboxBusca, margemFormaM);
-      atualizarForma(formaId, {
-        rotation: cand.rotation,
-        center: centroLimitado,
-        size: cand.size,
-        scaleX: cand.scaleX,
-      });
-      const forma = getForma(formaId);
-      const waypoints = calcularWaypointsDaForma(forma);
-      const molde = paresDaForma(forma);
-      if (waypoints.length < 3) return null;
+      const { cand, centroLimitado, molde, waypoints, wpsArestas, chaveCache } = item;
+      const rotaLocalCand = rotearLocalSeCoberto(waypoints);
+      const rotaCacheCand = !rotaLocalCand ? obterCacheSpot(chaveCache) : null;
+      let res = rotaLocalCand ?? rotaCacheCand;
+      const usouHttp = !res;
+      if (!res) {
+        res = await rotearWaypoints(waypoints, controlador.signal);
+        if (res && res.length >= 2) salvarCacheSpot(chaveCache, res);
+      }
+      if (!res || res.length < 2) return { ok: false, usouHttp };
 
-      const res =
-        rotearLocalSeCoberto(waypoints) ?? (await rotearWaypoints(waypoints, controlador.signal));
-      if (!res || res.length < 2) return null;
-
-      const wpsArestas = waypointsArestasOriginais(forma);
       const distanciaTotalKm = totalLength(res) / 1000;
       const fidBase = calcularFidelidadeMolde(molde, res);
-      const overlapBasePct = calcularMetricasRota([res], perfilAtual(), ['rua']).sobreposicaoPct;
+      const overlapBasePct = calcularMetricasRota([res], perfil, ['rua']).sobreposicaoPct;
 
       const ops = opcoesMisto();
       let distanciaKm = distanciaTotalKm;
@@ -1700,7 +1832,7 @@ export async function procurarMelhorEncaixe() {
         pausas = misto.totalSaltos;
         overlapPct = calcularMetricasRota(
           misto.trechos.map((tr) => tr.pts),
-          perfilAtual(),
+          perfil,
           misto.trechos.map((tr) => tr.modo),
         ).sobreposicaoPct;
         const fidMisto = calcularFidelidadeMolde(molde, misto.pontos);
@@ -1717,7 +1849,7 @@ export async function procurarMelhorEncaixe() {
       const snapPenalty = offRoadM > 70 ? (offRoadM - 70) * 0.25 : 0;
       const maskCov = mascaraArea
         ? Math.min(
-            coberturaSegmentosNaMascara(mascaraArea, molde, formaFechada(forma)),
+            coberturaSegmentosNaMascara(mascaraArea, molde, formaFechada(base)),
             coberturaSegmentosNaMascara(mascaraArea, res, false),
           )
         : 1;
@@ -1730,38 +1862,65 @@ export async function procurarMelhorEncaixe() {
         snapPenalty -
         maskPenalty;
       return {
-        label: cand.label,
-        score,
-        rotation: cand.rotation,
-        center: centroLimitado,
-        size: cand.size,
-        scaleX: cand.scaleX,
-        rota: rotaCard,
-        trechos: trechosCard,
-        rotaOriginal: res,
-        wps: wpsArestas,
-        molde,
-        distanciaKm,
-        distanciaTotalKm,
-        matchPct,
-        matchBasePct: fidBase.matchPct,
-        desvioBaseM: fidBase.averageStrayM,
-        overlapPct,
-        overlapBasePct,
-        pausas,
-        corridor,
-        offRoadM,
-        maskCovPct: Math.round(maskCov * 100),
-        snapPenalty,
-        maskPenalty,
-        tipoSalto: ops.tipoSalto,
+        ok: true,
+        usouHttp,
+        spot: {
+          label: cand.label,
+          score,
+          rotation: cand.rotation,
+          center: centroLimitado,
+          size: cand.size,
+          scaleX: cand.scaleX,
+          rota: rotaCard,
+          trechos: trechosCard,
+          rotaOriginal: res,
+          wps: wpsArestas,
+          molde,
+          distanciaKm,
+          distanciaTotalKm,
+          matchPct,
+          matchBasePct: fidBase.matchPct,
+          desvioBaseM: fidBase.averageStrayM,
+          overlapPct,
+          overlapBasePct,
+          pausas,
+          corridor,
+          offRoadM,
+          maskCovPct: Math.round(maskCov * 100),
+          snapPenalty,
+          maskPenalty,
+          tipoSalto: ops.tipoSalto,
+        },
       };
     };
 
-    for (const cand of offsets) {
-      if (meu !== versao) return false;
-      const avaliado = await avaliarCandidato(cand);
-      if (avaliado) resultados.push(avaliado);
+    if (local) {
+      for (const item of lote) {
+        if (meu !== versao) return false;
+        const av = await avaliarPreparado(item);
+        if (av?.ok) resultados.push(av.spot);
+      }
+    } else {
+      let cursor = 0;
+      let falhasHttpSeguidas = 0;
+      let abortarHttp = false;
+      const trabalhador = async () => {
+        while (cursor < lote.length && meu === versao && !abortarHttp) {
+          const idx = cursor;
+          cursor += 1;
+          const av = await avaliarPreparado(lote[idx]);
+          if (!av) return;
+          if (av.ok) {
+            if (av.usouHttp) falhasHttpSeguidas = 0;
+            resultados.push(av.spot);
+          } else if (av.usouHttp) {
+            falhasHttpSeguidas += 1;
+            if (falhasHttpSeguidas >= 2) abortarHttp = true;
+          }
+        }
+      };
+      const nWorkers = Math.min(CONCORRENCIA_SPOT_HTTP, lote.length);
+      await Promise.all(Array.from({ length: nWorkers }, () => trabalhador()));
     }
   } finally {
     if (meu === versao) controlador = null;

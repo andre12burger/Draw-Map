@@ -109,13 +109,8 @@ const cacheIconesSvg = new CacheTTL({ ttlMs: 24 * 60 * 60 * 1000, maxEntradas: 4
 const cacheWikiBusca = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 150 });
 const cacheWikiImg = new CacheTTL({ ttlMs: 60 * 60 * 1000, maxEntradas: 8 });
 const ICONIFY_BASE = 'https://api.iconify.design';
-const OPENVERSE_API = 'https://api.openverse.org/v1/images/';
 const WIKIMEDIA_API = 'https://commons.wikimedia.org/w/api.php';
-const IMAGE_PROXY_HOSTS = new Set([
-  'api.openverse.org',
-  'upload.wikimedia.org',
-  'thumb.wikimedia.org',
-]);
+const IMAGE_PROXY_HOSTS = new Set(['upload.wikimedia.org', 'thumb.wikimedia.org']);
 const TERRARIUM_BASE = 'https://elevation-tiles-prod.s3.us-east-1.amazonaws.com/v2/terrarium';
 const REGEX_TERRAIN_PATH = /^\/api\/terrain\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.png$/;
 const MAX_TERRAIN_ZOOM = 15;
@@ -1429,8 +1424,6 @@ async function handleImagesSearch(url, request, cfg) {
     .replace(/[^a-z0-9\s-]/gi, '')
     .trim()
     .slice(0, 40);
-  const pageRaw = Number(url.searchParams.get('page'));
-  const page = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.trunc(pageRaw) : 1;
   const offsetRaw = Number(url.searchParams.get('offset'));
   const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? Math.trunc(offsetRaw) : 0;
   const limitImgParam = url.searchParams.get('limit');
@@ -1439,123 +1432,77 @@ async function handleImagesSearch(url, request, cfg) {
     ? Math.max(1, Math.min(36, Math.trunc(limitBruto)))
     : 24;
   const { query, translated } = traduzirTermoBusca(qRaw);
-  const chave = `${silhouette ? 'sil' : 'all'}|${stylePromptRaw.toLowerCase()}|p${page}|o${offset}|${query.toLowerCase()}|${limit}`;
+  const chave = `${silhouette ? 'sil' : 'all'}|${stylePromptRaw.toLowerCase()}|o${offset}|${query.toLowerCase()}|${limit}`;
   const cached = cacheWikiBusca.get(chave);
   if (cached) return respostaJson(cached, 200, { 'X-Cache': 'HIT' });
 
   const headers = { Accept: 'application/json', 'User-Agent': cfg.userAgent };
-  const criarSinal = () =>
-    request.signal
-      ? AbortSignal.any([AbortSignal.timeout(6_000), request.signal])
-      : AbortSignal.timeout(6_000);
+  const sig = request.signal
+    ? AbortSignal.any([AbortSignal.timeout(6_000), request.signal])
+    : AbortSignal.timeout(6_000);
   try {
-    let images = [];
-    let provider = 'openverse';
+    const provider = 'wikimedia';
     let hasMore = false;
-    let nextPage = null;
+    const nextPage = null;
     let nextOffset = null;
-    if (offset === 0) {
-      try {
-        const customStyle =
-          stylePromptRaw && stylePromptRaw.toLowerCase() !== 'silhouette' ? stylePromptRaw : '';
-        const ovQs = new URLSearchParams({
-          q: customStyle ? `${query} ${customStyle}` : query,
-          page: String(page),
-          page_size: String(Math.min(20, limit)),
-          ...(silhouette ? { category: 'illustration' } : {}),
-        });
-        const ovRes = await fetch(`${OPENVERSE_API}?${ovQs.toString()}`, {
-          headers,
-          signal: criarSinal(),
-        });
-        if (ovRes.ok) {
-          const ovData = await ovRes.json();
-          const pageCount = Number(ovData?.page_count) || 1;
-          images = (Array.isArray(ovData?.results) ? ovData.results : [])
-            .map((item) => {
-              const thumbUrl = urlImagemPermitida(item?.thumbnail);
-              if (!thumbUrl) return null;
-              return {
-                title: String(item?.title || 'Image')
-                  .replace(/\s+/g, ' ')
-                  .slice(0, 60),
-                mime: item?.filetype === 'svg' ? 'image/svg+xml' : 'image/jpeg',
-                thumbUrl,
-                fullUrl: thumbUrl,
-                width: Number(item?.width) || 0,
-                height: Number(item?.height) || 0,
-              };
-            })
-            .filter(Boolean);
-          hasMore = page < pageCount && images.length > 0;
-          nextPage = hasMore ? page + 1 : null;
-        }
-      } catch {
-        images = [];
-      }
+    const gsrsearch = silhouette
+      ? `${query}${stylePromptRaw ? ` ${stylePromptRaw}` : ''} filemime:svg`
+      : `${query}${stylePromptRaw ? ` ${stylePromptRaw}` : ''}`;
+    const params = {
+      action: 'query',
+      generator: 'search',
+      gsrnamespace: '6',
+      gsrlimit: String(limit),
+      gsrsearch,
+      prop: 'imageinfo',
+      iiprop: 'url|mime|size',
+      iiurlwidth: '280',
+      format: 'json',
+    };
+    if (offset > 0) params.gsroffset = String(offset);
+    const endpoint = `${WIKIMEDIA_API}?${new URLSearchParams(params).toString()}`;
+    const res = await fetch(endpoint, { headers, signal: sig });
+    if (!res.ok) {
+      throw new ErroUpstream('Serviço de imagens indisponível no momento.', {
+        status: res.status === 429 ? 503 : 502,
+        statusExterno: res.status,
+      });
     }
-
-    if (images.length === 0) {
-      provider = 'wikimedia';
-      const gsrsearch = silhouette
-        ? `${query}${stylePromptRaw ? ` ${stylePromptRaw}` : ''} filemime:svg`
-        : `${query}${stylePromptRaw ? ` ${stylePromptRaw}` : ''}`;
-      const params = {
-        action: 'query',
-        generator: 'search',
-        gsrnamespace: '6',
-        gsrlimit: String(limit),
-        gsrsearch,
-        prop: 'imageinfo',
-        iiprop: 'url|mime|size',
-        iiurlwidth: '280',
-        format: 'json',
-      };
-      if (offset > 0) params.gsroffset = String(offset);
-      const endpoint = `${WIKIMEDIA_API}?${new URLSearchParams(params).toString()}`;
-      const res = await fetch(endpoint, { headers, signal: criarSinal() });
-      if (!res.ok) {
-        throw new ErroUpstream('Serviço de imagens indisponível no momento.', {
-          status: res.status === 429 ? 503 : 502,
-          statusExterno: res.status,
-        });
-      }
-      const dados = await res.json();
-      if (dados?.error?.code) {
-        throw new ErroUpstream('Busca de imagens ocupada no momento. Tente novamente.', {
-          status: 503,
-          statusExterno: 503,
-        });
-      }
-      const pages = dados?.query?.pages ? Object.values(dados.query.pages) : [];
-      images = pages
-        .sort((a, b) => (a.index ?? 999) - (b.index ?? 999))
-        .map((pageObj) => {
-          const info = pageObj?.imageinfo?.[0];
-          if (!info || !MIMES_IMAGEM.has(info.mime)) return null;
-          const thumbUrl = urlImagemPermitida(info.thumburl || info.url);
-          const fullUrl = urlImagemPermitida(info.mime === 'image/svg+xml' ? info.url : thumbUrl);
-          if (!thumbUrl || !fullUrl) return null;
-          const title = String(pageObj.title || '')
-            .replace(/^File:/i, '')
-            .replace(/\.[a-z0-9]+$/i, '')
-            .replace(/_/g, ' ')
-            .slice(0, 60);
-          return {
-            title: title || 'Image',
-            mime: info.mime,
-            thumbUrl,
-            fullUrl,
-            width: Number(info.width) || 0,
-            height: Number(info.height) || 0,
-          };
-        })
-        .filter(Boolean)
-        .slice(0, limit);
-      if (Number.isFinite(Number(dados?.continue?.gsroffset))) {
-        nextOffset = Number(dados.continue.gsroffset);
-        hasMore = true;
-      }
+    const dados = await res.json();
+    if (dados?.error?.code) {
+      throw new ErroUpstream('Busca de imagens ocupada no momento. Tente novamente.', {
+        status: 503,
+        statusExterno: 503,
+      });
+    }
+    const pages = dados?.query?.pages ? Object.values(dados.query.pages) : [];
+    const images = pages
+      .sort((a, b) => (a.index ?? 999) - (b.index ?? 999))
+      .map((pageObj) => {
+        const info = pageObj?.imageinfo?.[0];
+        if (!info || !MIMES_IMAGEM.has(info.mime)) return null;
+        const thumbUrl = urlImagemPermitida(info.thumburl || info.url);
+        const fullUrl = urlImagemPermitida(info.mime === 'image/svg+xml' ? info.url : thumbUrl);
+        if (!thumbUrl || !fullUrl) return null;
+        const title = String(pageObj.title || '')
+          .replace(/^File:/i, '')
+          .replace(/\.[a-z0-9]+$/i, '')
+          .replace(/_/g, ' ')
+          .slice(0, 60);
+        return {
+          title: title || 'Image',
+          mime: info.mime,
+          thumbUrl,
+          fullUrl,
+          width: Number(info.width) || 0,
+          height: Number(info.height) || 0,
+        };
+      })
+      .filter(Boolean)
+      .slice(0, limit);
+    if (Number.isFinite(Number(dados?.continue?.gsroffset))) {
+      nextOffset = Number(dados.continue.gsroffset);
+      hasMore = true;
     }
 
     const payload = {

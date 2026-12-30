@@ -252,11 +252,11 @@ function estiloLinha(modo, pesoLinha) {
 }
 
 function tituloMarcador(indice, papel = 'meio', saltoIsolado = false) {
-  if (papel === 'loop') return `Start / End (Ponto ${indice + 1})`;
-  if (papel === 'inicio') return 'Start of route';
-  if (papel === 'fim') return 'End of route';
+  if (papel === 'loop') return t('marker.start_end', { n: indice + 1 });
+  if (papel === 'inicio') return t('marker.start');
+  if (papel === 'fim') return t('marker.end');
   if (saltoIsolado) return t('marker.isolated_jump', { n: indice + 1 });
-  return `Ponto ${indice + 1}`;
+  return t('marker.point', { n: indice + 1 });
 }
 
 function criarMarcador(coordenada, modo, indice, tamanho, papel = 'meio', saltoIsolado = false) {

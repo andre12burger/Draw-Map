@@ -221,50 +221,50 @@ configurarHandlers({
     const modoAtual = estado.modosTraco[indice] || 'rua';
     const proximoModo =
       modoAtual === 'rua'
-        ? 'Free (straight)'
+        ? t('mctx.mode_label_free')
         : modoAtual === 'livre'
-          ? 'Pause (excluded)'
-          : 'Street';
+          ? t('mctx.mode_label_pause')
+          : t('mctx.mode_label_street');
     const itens = [];
 
     if (indice > 0) {
       itens.push({
-        rotulo: `Switch leg to ${proximoModo}`,
+        rotulo: t('mctx.switch_leg', { mode: proximoModo }),
         acao: () => alternarModoSegmento(indice),
       });
     }
     if (indice > 0 && indice < estado.coordenadasNiveis.length - 1) {
       itens.push({
-        rotulo: 'Make start here',
+        rotulo: t('mctx.make_start'),
         acao: () => {
           if (definirInicio(indice)) {
-            mostrarToast('Start point updated.', { tipo: 'sucesso', duracao: 1800 });
+            mostrarToast(t('toast.start_updated'), { tipo: 'sucesso', duracao: 1800 });
           }
         },
       });
     }
     if (indice < estado.coordenadasNiveis.length - 1) {
       itens.push({
-        rotulo: 'Split here (insert Pause)',
+        rotulo: t('mctx.split_here'),
         acao: () => {
           if (dividirNoPonto(indice)) {
-            mostrarToast('Route split with a Pause jump.', { tipo: 'info', duracao: 2000 });
+            mostrarToast(t('toast.split_pause'), { tipo: 'info', duracao: 2000 });
           }
         },
       });
       itens.push({
-        rotulo: 'Trim after this point',
+        rotulo: t('mctx.trim_after'),
         acao: () => apararDepois(indice),
       });
     }
     if (indice > 0) {
       itens.push({
-        rotulo: 'Trim before this point',
+        rotulo: t('mctx.trim_before'),
         acao: () => apararAntes(indice),
       });
     }
     itens.push({
-      rotulo: 'Remove point',
+      rotulo: t('mctx.remove_point_plain'),
       perigo: true,
       acao: () => removerPonto(indice),
     });
@@ -761,32 +761,6 @@ document.querySelectorAll('[data-vis]').forEach((btn) => {
   });
 });
 
-// Spots kebab (⋮)
-const btnSpotsKebab = document.getElementById('btn-spots-kebab');
-const popoverSpotsKebab = document.getElementById('popover-spots-kebab');
-const chkSpotsAutoUpdate = document.getElementById('chk-spots-auto-update');
-const chkSpotsAutoOpen = document.getElementById('chk-spots-auto-open');
-
-btnSpotsKebab?.addEventListener('click', (evento) => {
-  evento.stopPropagation();
-  const abrir = Boolean(popoverSpotsKebab?.hidden);
-  if (popoverSpotsKebab) popoverSpotsKebab.hidden = !abrir;
-  btnSpotsKebab.setAttribute('aria-expanded', String(abrir));
-});
-document.addEventListener('click', (evento) => {
-  if (!popoverSpotsKebab || popoverSpotsKebab.hidden) return;
-  if (!popoverSpotsKebab.contains(evento.target) && !btnSpotsKebab?.contains(evento.target)) {
-    popoverSpotsKebab.hidden = true;
-    btnSpotsKebab?.setAttribute('aria-expanded', 'false');
-  }
-});
-chkSpotsAutoUpdate?.addEventListener('change', () => {
-  atualizarSettings({ spotsAutoUpdate: Boolean(chkSpotsAutoUpdate.checked) });
-});
-chkSpotsAutoOpen?.addEventListener('change', () => {
-  atualizarSettings({ spotsAutoOpen: Boolean(chkSpotsAutoOpen.checked) });
-});
-
 // Cursor coordinates readout
 const coordCursor = document.getElementById('coord-cursor');
 mapa.on('mousemove', (evento) => {
@@ -862,10 +836,11 @@ function aplicarSettings(s) {
   const scaleEl = mapaContainer.querySelector('.leaflet-control-scale');
   if (scaleEl) scaleEl.hidden = !s.scaleBar;
   if (coordCursor) coordCursor.hidden = !s.coordDisplay;
-  if (chkSpotsAutoUpdate) chkSpotsAutoUpdate.checked = Boolean(s.spotsAutoUpdate);
-  if (chkSpotsAutoOpen) chkSpotsAutoOpen.checked = Boolean(s.spotsAutoOpen);
   const sliderFidelidade = document.getElementById('input-fidelidade');
   if (sliderFidelidade) sliderFidelidade.value = String(s.followLines);
+  atualizarRotuloFidelidade(s.followLines, getCampo('perfilRota'));
+  const menuCmdEl = document.getElementById('menu-comandos');
+  if (menuCmdEl && !menuCmdEl.hidden) renderizarMenuComandos();
   const imgPane = mapa.getPane('reference-image');
   if (imgPane) {
     imgPane.style.filter = s.colors.image ? 'grayscale(1) contrast(1.4)' : '';
@@ -1440,31 +1415,30 @@ document.getElementById('btn-sel-clear')?.addEventListener('click', () => {
   limparSelecaoCaixa();
 });
 
+function atualizarRotuloFidelidade(valor, perfilBase) {
+  const rotulo = document.getElementById('rotulo-fidelidade');
+  if (!rotulo) return;
+  if (valor === 1) {
+    rotulo.textContent = t(perfilBase === 'bike' ? 'fid.bike_1' : 'fid.foot_1');
+  } else if (valor === 3) {
+    rotulo.textContent = t('fid.any_3');
+  } else {
+    rotulo.textContent = t(perfilBase === 'bike' ? 'fid.bike_2' : 'fid.foot_2');
+  }
+}
+
 document.getElementById('input-fidelidade')?.addEventListener('input', (evento) => {
   const valor = Number(evento.target.value);
   const perfilBase = getCampo('perfilRota');
   atualizarSettings({ followLines: valor });
-  const rotulo = document.getElementById('rotulo-fidelidade');
   if (valor === 1) {
     definirPerfilRotaApi(perfilBase === 'bike' ? 'trekking' : 'hiking-beta');
-    if (rotulo) {
-      rotulo.textContent =
-        perfilBase === 'bike'
-          ? 'Novos trechos: Conforto (ciclovias/trekking)'
-          : 'Novos trechos: Conforto (igual ao padrão em Caminhada)';
-    }
   } else if (valor === 3) {
     definirPerfilRotaApi('shortest');
-    if (rotulo) rotulo.textContent = 'Novos trechos: Fidelidade (caminho mais curto)';
   } else {
     definirPerfilRotaApi(perfilBase);
-    if (rotulo) {
-      rotulo.textContent =
-        perfilBase === 'bike'
-          ? 'Novos trechos: Padrão (fastbike)'
-          : 'Novos trechos: Padrão (hiking-beta)';
-    }
   }
+  atualizarRotuloFidelidade(valor, perfilBase);
 });
 
 // Menu unificado de comandos e atalhos (≡, estilo RouteDoodle)
@@ -1503,28 +1477,28 @@ function renderizarMenuComandos() {
 
   const secoes = [
     {
-      titulo: 'Camadas (Mostrar / Ocultar)',
+      titulo: t('menu.sec_layers'),
       itens: [
         {
-          rotulo: 'Imagem de referência',
+          rotulo: t('menu.layer_image'),
           kbd: 'Q',
           marcado: visibilidade.imagem,
           acao: () => alternarVisibilidade('imagem'),
         },
         {
-          rotulo: 'Desenho (pontos)',
+          rotulo: t('menu.layer_drawing'),
           kbd: 'W',
           marcado: visibilidade.desenho,
           acao: () => alternarVisibilidade('desenho'),
         },
         {
-          rotulo: 'Rota calculada',
+          rotulo: t('menu.layer_route'),
           kbd: 'E',
           marcado: visibilidade.rota,
           acao: () => alternarVisibilidade('rota'),
         },
         {
-          rotulo: 'Alternar tudo',
+          rotulo: t('menu.layer_toggle_all'),
           kbd: 'A',
           acao: () => {
             const todos = Object.values(visibilidade).every(Boolean);
@@ -1535,7 +1509,7 @@ function renderizarMenuComandos() {
           },
         },
         {
-          rotulo: 'Mostrar e centralizar',
+          rotulo: t('menu.layer_center_all'),
           kbd: 'Shift+A',
           acao: () => {
             for (const ch of Object.keys(visibilidade)) {
@@ -1546,7 +1520,7 @@ function renderizarMenuComandos() {
           },
         },
         {
-          rotulo: 'Ocultar tudo',
+          rotulo: t('menu.layer_hide_all'),
           kbd: '0',
           acao: () => {
             for (const ch of Object.keys(visibilidade)) {
@@ -1558,77 +1532,77 @@ function renderizarMenuComandos() {
       ],
     },
     {
-      titulo: 'Edição',
+      titulo: t('menu.sec_edit'),
       itens: [
         {
-          rotulo: 'Desfazer',
+          rotulo: t('menu.undo'),
           kbd: 'Ctrl+Z',
           desabilitado: tamanhoUndo() === 0,
           acao: () => document.getElementById('btn-desfazer')?.click(),
         },
         {
-          rotulo: 'Refazer',
+          rotulo: t('menu.redo'),
           kbd: 'Ctrl+Y',
           desabilitado: tamanhoRedo() === 0,
           acao: () => document.getElementById('btn-refazer')?.click(),
         },
         {
-          rotulo: 'Pontos',
+          rotulo: t('menu.points'),
           kbd: '1',
           marcado: estado.ferramentaAtiva === 'rua' && estado.perfilUi !== 'free',
           acao: () => definirFerramenta('rua'),
         },
         {
-          rotulo: 'Livre (reta)',
+          rotulo: t('menu.free'),
           kbd: '2',
           marcado: estado.perfilUi === 'free',
           acao: () => document.querySelector('[data-perfil="free"]')?.click(),
         },
         {
-          rotulo: 'Lápis',
+          rotulo: t('menu.pencil'),
           kbd: '3',
           marcado: estado.ferramentaAtiva === 'lapis',
           acao: () => definirFerramenta('lapis'),
         },
         {
-          rotulo: 'Formas / Auto-Fit',
+          rotulo: t('menu.shapes'),
           kbd: '4',
           marcado: estado.ferramentaAtiva === 'forma',
           acao: () => definirFerramenta('forma'),
         },
         {
-          rotulo: 'Alternar Pausa',
+          rotulo: t('menu.pause_toggle'),
           kbd: 'P',
           marcado: estado.perfilUi === 'pause',
           acao: () => alternarModoPausa(),
         },
         {
-          rotulo: 'Inverter rota',
+          rotulo: t('menu.reverse'),
           acao: () => document.getElementById('btn-inverter-rota')?.click(),
         },
         {
-          rotulo: 'Limpar ruído',
+          rotulo: t('menu.clean_noise'),
           acao: () => document.getElementById('btn-limpar-ruido')?.click(),
         },
         {
-          rotulo: 'Limpar rota',
+          rotulo: t('menu.clear'),
           acao: () => document.getElementById('btn-limpar')?.click(),
         },
       ],
     },
     {
-      titulo: 'Compartilhar e Busca',
+      titulo: t('menu.sec_share'),
       itens: [
         {
-          rotulo: 'Compartilhar e Exportar…',
+          rotulo: t('menu.export'),
           acao: () => definirMenuExportar(true),
         },
         {
-          rotulo: 'Copiar link',
+          rotulo: t('menu.copy_link'),
           acao: () => document.getElementById('btn-compartilhar-modal')?.click(),
         },
         {
-          rotulo: 'Buscar local ou forma',
+          rotulo: t('menu.search'),
           kbd: '/ · F',
           acao: () => {
             const inp = document.getElementById('input-endereco');
@@ -1637,42 +1611,42 @@ function renderizarMenuComandos() {
           },
         },
         {
-          rotulo: 'Explorar ícones e imagens…',
+          rotulo: t('menu.explore'),
           acao: () => {
             definirFerramenta('forma');
             document.getElementById('btn-abrir-descoberta')?.click();
           },
         },
         {
-          rotulo: 'Minha localização',
+          rotulo: t('menu.my_location'),
           kbd: 'Shift+L',
           acao: () => irParaMinhaLocalizacao(),
         },
       ],
     },
     {
-      titulo: 'Mapa e Configurações',
+      titulo: t('menu.sec_map'),
       itens: [
         {
-          rotulo: 'Cobertura de ruas',
+          rotulo: t('menu.coverage'),
           kbd: 'C',
           marcado: ativo('btn-camada-cobertura'),
           acao: () => document.getElementById('btn-camada-cobertura')?.click(),
         },
         {
-          rotulo: 'Camada de ruas',
+          rotulo: t('menu.roads'),
           kbd: 'R',
           marcado: ativo('btn-camada-ruas'),
           acao: () => document.getElementById('btn-camada-ruas')?.click(),
         },
         {
-          rotulo: 'Barreiras',
+          rotulo: t('menu.barriers'),
           kbd: 'B',
           marcado: ativo('btn-camada-barreiras'),
           acao: () => document.getElementById('btn-camada-barreiras')?.click(),
         },
         {
-          rotulo: 'Métricas da rota',
+          rotulo: t('menu.stats_toggle'),
           kbd: 'T',
           marcado: !document.getElementById('kpis-rota')?.hidden,
           acao: () => {
@@ -1681,7 +1655,7 @@ function renderizarMenuComandos() {
           },
         },
         {
-          rotulo: `Unidades: ${s.units === 'mi' ? 'mi' : 'km'}`,
+          rotulo: t('menu.units_current', { unit: s.units === 'mi' ? 'mi' : 'km' }),
           kbd: 'Ctrl+Shift+U',
           acao: () => {
             const prox = getSettings().units === 'km' ? 'mi' : 'km';
@@ -1693,7 +1667,7 @@ function renderizarMenuComandos() {
           },
         },
         {
-          rotulo: 'Configurações…',
+          rotulo: t('menu.settings'),
           kbd: ',',
           acao: () => document.getElementById('btn-abrir-settings')?.click(),
         },
@@ -1746,8 +1720,7 @@ function renderizarMenuComandos() {
 
   const nota = document.createElement('p');
   nota.className = 'menu-cmd__nota';
-  nota.textContent =
-    'Extras: Shift+Q/W/E isola camada · Shift+Clique reta livre · Botão do meio move · Botão dir. na linha insere · Espaço move no Lápis · Esc fecha.';
+  nota.textContent = t('menu.hint_extras');
   frag.appendChild(nota);
 
   menuComandos.replaceChildren(frag);

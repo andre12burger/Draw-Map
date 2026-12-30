@@ -10,6 +10,7 @@
  */
 
 import { ESTILOS_MAPA, getEstiloMapa } from '../map/map.js';
+import { t } from '../core/i18n.js';
 
 export const FORMAS_PAINEL = Object.freeze({
   triangulo: 'Triangle',
@@ -318,13 +319,19 @@ function worldY(lat, z) {
   return (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * 256 * 2 ** z;
 }
 
-function escolherZoomSpot(minLat, maxLat, minLng, maxLng, maxZoom = 15) {
-  const cap = Math.min(15, Number(maxZoom) || 15);
+function escolherZoomSpot(minLat, maxLat, minLng, maxLng, maxZoom = 14) {
+  const cap = Math.min(14, Number(maxZoom) || 14);
+  const padFactor = 1.24;
+  const alvoRatio = SPOT_W / SPOT_H;
   for (let z = cap; z >= 10; z -= 1) {
     const dx = Math.abs(worldX(maxLng, z) - worldX(minLng, z));
     const dy = Math.abs(worldY(maxLat, z) - worldY(minLat, z));
-    // Permite até 2.4x downsample para manter ruas e nomes legíveis em poucos tiles (1–4)
-    if (dx <= SPOT_W * 2.4 && dy <= SPOT_H * 2.4) return z;
+    let viewW = Math.max(8, dx) * padFactor;
+    let viewH = Math.max(8, dy) * padFactor;
+    if (viewW / viewH > alvoRatio) viewH = viewW / alvoRatio;
+    else viewW = viewH * alvoRatio;
+    // Garante view <= 220 px: no máximo 2×2 (4 tiles) e alto reúso no cache do navegador.
+    if (viewW <= 220 && viewH <= 220) return z;
   }
   return 10;
 }
@@ -382,8 +389,8 @@ function criarMiniSvgSpot(molde, rota, trechos = null) {
     const tyMin = Math.floor(viewTop / 256);
     const tyMax = Math.floor((viewTop + viewH) / 256);
     const maxTile = 2 ** z;
-    // Limite defensivo de 6 tiles por card para nunca disparar rajadas.
-    if ((txMax - txMin + 1) * (tyMax - tyMin + 1) <= 6) {
+    // Garante no máximo 4 tiles (2×2) por card; o cache HTTP reaproveita os mesmos tiles entre cards.
+    if ((txMax - txMin + 1) * (tyMax - tyMin + 1) <= 4) {
       for (let ty = tyMin; ty <= tyMax; ty += 1) {
         if (ty < 0 || ty >= maxTile) continue;
         for (let tx = txMin; tx <= txMax; tx += 1) {
@@ -472,7 +479,7 @@ export function renderizarListaSpots(spots, aoSelecionar, ativoLabel = '') {
     container.className = '';
     const vazio = document.createElement('p');
     vazio.className = 'spots-vazio';
-    vazio.textContent = 'Clique em Melhor local para gerar variações dentro da área.';
+    vazio.textContent = t('spots.empty_hint');
     container.replaceChildren(vazio);
     return;
   }

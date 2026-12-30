@@ -27,8 +27,8 @@ Manual prático de cada recurso disponível no **Draw Map**, do primeiro clique 
    - `1–99%`: substitui as arestas com pior desvio por retas livres ancoradas em esquinas reais, respeitando o teto proporcional (`maxSaltosRatio`).
    - `100%`: usa todas as arestas como retas livres ancoradas.
    - Checkbox **Marcar retas livres como Pausa**: alterna entre `Livre` (vermelho tracejado, soma reta na km) e `Pausa` (cinza tracejado, `0 km` ativa e `<trkseg>` separado).
-5. **Spots (`Melhor local`):** compara variações de posição, rotação, estiramento e escala (`0.75×`–`1.25×` da distância alvo ou faixa `Min`/`Max km`), sempre com:
-   - Miniatura do mapa real por trás da rota SVG;
+5. **Spots (`Melhor local`):** gera até `16–24` candidatos dentro da área (ou ao redor da forma) com **pré-ranking geométrico gratuito** antes de consultar o roteador, cache em memória por pose, concorrência HTTP limitada (`2`) e **0 requisições extras** quando o grafo local (`Ruas`) está carregado. Cada card exibe:
+   - Miniatura do mapa real por trás da rota SVG (zoom ajustado para até `4` tiles por card, reaproveitando o cache do navegador);
    - Métrica **F1 simétrica**, **Overlap (%)**, contagem de saltos (`L`/`P`) e aviso `off-road` quando cantos caem longe da malha viária.
 6. **Usar rota:** incorpora o desenho ao editor agrupando trechos consecutivos de rua numa polilinha única (sem poluir o mapa com bolinhas brancas), preservando todos os saltos `Livre`/`Pausa` e selos numerados (`1`, `2`, `3`).
 
@@ -47,7 +47,7 @@ Substitui o antigo recorte em quadrado por uma máscara adaptativa suave:
 
 - **Formas:** catálogo nativo + histórico recente.
 - **Ícones (`Iconify`):** até `128` resultados (com carregamento em lotes de `32`), tradução local PT→EN (ex.: `dinossauro` → `dinosaur`, `jornal` → `newspaper`), filtros `Todos`/`Contorno`/`Sólido` e contorno azul `#2563eb` sobre cada card.
-- **Imagens:** busca gratuita em **Openverse** (com fallback Wikimedia Commons), scroll infinito, campo **Estilo** editável (`silhouette`), atalhos de janela lateral (`Bing P&B`/`Brave`) e área de colar **`Ctrl+V` / arrastar-e-soltar**.
+- **Imagens:** busca gratuita no **Wikimedia Commons** (com scroll infinito via `gsroffset`), campo **Estilo** editável (`silhouette`), atalhos de janela lateral (`Bing P&B`/`Brave`) e área de colar **`Ctrl+V` / arrastar-e-soltar**.
 - **Sincronização automática do overlay:** ao selecionar um ícone ou imagem com "Colocar imagem de referência" marcado, o overlay acompanha movimento, escala, rotação e troca de `Spot` automaticamente.
 - **Letreiro:** gera texto single-stroke (estilo Hershey) com estilos e espaçamento ajustáveis.
 
@@ -67,5 +67,5 @@ Substitui o antigo recorte em quadrado por uma máscara adaptativa suave:
 
 - **Menu unificado `≡` (canto superior esquerdo):** centraliza camadas, edição, busca, exportação, estilos de mapa e atalhos com checkmarks vivos e badges `<kbd>`.
 - **Stack `Show/Hide` (canto inferior esquerdo da área livre):** botões fixos `Imagem` (`Q`), `Desenho` (`W`) e `Rota` (`E`) — `Shift+` isola uma camada, `A` alterna tudo, `Shift+A` mostra e centraliza, `0` oculta tudo.
-- **Camadas superiores:** seletor de estilo de mapa (`OSM` padrão), **Cobertura** (`C`), **Ruas** (`R`), **Barreiras** (`B`), **Configurações** (`,`, pesquisável) e seletor circular de idioma (**`pt-BR` padrão** / `en`).
+- **Camadas superiores:** seletor de estilo de mapa (`OSM` padrão), **Cobertura** (`C`), **Ruas** (`R`), **Barreiras** (`B`), **Configurações** (`,`, pesquisável) e seletor circular de idioma extensível (**`pt-BR` base canônica padrão** + pacotes `locales/<code>.js` com fallback automático).
 - **Exportação:** `.gpx` (1.1, incluindo preset **Huawei / Watch Fit 3** com densificação de curvas e alerta automático para vértices isolados entre duas retas `Livre`/`Pausa`), `.tcx`, `.geojson` e `.png`, além de link compartilhável.

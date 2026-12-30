@@ -63,8 +63,6 @@ function sincronizarInputs(modal, s) {
   setChecked('set-overlap-orange', s.showOverlapOrange);
   setChecked('set-scale-bar', s.scaleBar);
   setChecked('set-coord-display', s.coordDisplay);
-  setChecked('set-spots-auto-open', s.spotsAutoOpen);
-  setChecked('set-spots-auto-update', s.spotsAutoUpdate);
 
   for (const k of Object.keys(s.statsVisible)) {
     setChecked(`set-stat-${k}`, s.statsVisible[k]);
@@ -214,8 +212,6 @@ export function inicializarSettingsModal({ aoAplicarFollow } = {}) {
   bindBool('set-overlap-orange', 'showOverlapOrange');
   bindBool('set-scale-bar', 'scaleBar');
   bindBool('set-coord-display', 'coordDisplay');
-  bindBool('set-spots-auto-open', 'spotsAutoOpen');
-  bindBool('set-spots-auto-update', 'spotsAutoUpdate');
 
   for (const k of Object.keys(getSettings().statsVisible)) {
     modal.querySelector(`#set-stat-${k}`)?.addEventListener('change', (evento) => {

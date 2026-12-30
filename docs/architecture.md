@@ -13,7 +13,7 @@ flowchart LR
     EDGE --> NM["Nominatim (OSM)"]
     EDGE --> OV["Overpass API (4 mirrors)"]
     EDGE --> IC["Iconify API (SVG)"]
-    EDGE --> IMG["Openverse / Wikimedia Commons"]
+    EDGE --> IMG["Wikimedia Commons"]
     EDGE --> DEM["AWS Terrarium Elevation Tiles"]
 ```
 
@@ -116,7 +116,7 @@ sequenceDiagram
 ## 5. Segurança e privacidade
 
 - **CSP estrita:** `connect-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `script-src 'self'`.
-- **Proxy de imagens com allowlist:** `/api/images/proxy` aceita apenas `https:` de `api.openverse.org`, `upload.wikimedia.org` e `thumb.wikimedia.org`, valida MIME `image/*` e limita tamanho a `2 MB`.
+- **Proxy de imagens com allowlist:** `/api/images/proxy` aceita apenas `https:` de `upload.wikimedia.org` e `thumb.wikimedia.org`, valida MIME `image/*` e limita tamanho a `2 MB`.
 - **Sanitização de SVGs:** `/api/icons/svg` remove animações SMIL (`<animate>`, `stroke-dasharray`) para captura limpa em canvas e limita payload a `32 KB`.
 - **Logging estruturado:** `server/lib/logger.js` e o Worker emitem JSON de uma linha com nível, contexto, provedor e status HTTP — sem segredos.
 

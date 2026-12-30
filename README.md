@@ -32,7 +32,7 @@ Planejar desenhos em mapas (**Strava Art / GPS Art**) costuma exigir malabarismo
     </td>
     <td width="33%" align="center">
       <img src="docs/assets/discovery-modal.png" alt="Modal unificado de descoberta com preview azul de contorno nos cards" />
-      <br /><sub><b>Busca unificada + contorno ao vivo</b> — 128 ícones PT→EN, Openverse/Wikimedia e <code>Ctrl+V</code></sub>
+      <br /><sub><b>Busca unificada + contorno ao vivo</b> — 128 ícones PT→EN, Wikimedia Commons e <code>Ctrl+V</code></sub>
     </td>
     <td width="33%" align="center">
       <img src="docs/assets/command-menu.png" alt="Menu unificado de comandos e atalhos acima dos botões Show/Hide" />
@@ -61,7 +61,7 @@ Planejar desenhos em mapas (**Strava Art / GPS Art**) costuma exigir malabarismo
 - **Limitações conhecidas:**
   - Sem contas ou banco de dados — rotas persistem apenas no `localStorage` ou link compartilhável.
   - Endpoints públicos da **Overpass API** (`/api/roads`, `/api/barriers`) têm limite de `0.25° × 0.25°` e sofrem `504` intermitente a partir da borda da Cloudflare Workers.
-  - **Openverse** pode cair para fallback Wikimedia na borda da Cloudflare; `Ícones` (Iconify) e `Ctrl+V` (Bing P&B / Brave) operam normalmente.
+  - **Wikimedia Commons** (aba `Imagens`) pode sofrer throttling temporário (`cirrussearch-too-busy-error`); `Ícones` (Iconify) e `Ctrl+V` (Bing P&B / Brave) operam sempre estáveis.
   - O recorte terra/água automático lê cores do estilo OSM (`OSM`, `Clean`, `Dark`, `Midnight`, `Blueprint`, `Sepia`, `Mono`); em `Satellite`/`Esri` usa `Ruas` ou vista atual.
 
 ## Arquitetura
@@ -73,7 +73,7 @@ flowchart LR
     EDGE --> BR["BRouter / Bikerouter / OSRM\n(Failover + Cooldown 60s)"]
     EDGE --> NM["Nominatim OSM"]
     EDGE --> OV["Overpass API\n(4 mirrors)"]
-    EDGE --> IC["Iconify + Openverse\n+ Wikimedia"]
+    EDGE --> IC["Iconify + Wikimedia"]
     EDGE --> DEM["AWS Terrarium (D+)"]
     FE -.->|"Tiles (crossOrigin OSM)"| OSM["OpenStreetMap / Esri / Topo"]
 ```

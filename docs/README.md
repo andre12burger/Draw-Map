@@ -17,5 +17,5 @@ Mapa de entrada da documentação técnica e funcional do **Draw Map**. Tudo aqu
 
 - **Custo operacional \$0:** frontend estático zero-build + borda Cloudflare Workers (sem banco de dados e sem cartão de crédito).
 - **Zero dependências críticas em CDN:** Leaflet local em `public/vendor/`, fonte Geist local e ícones/bandeiras em SVG inline.
-- **Honestidade técnica:** quando uma API pública (ex.: Overpass, Openverse ou perfis BRouter) tem limitação real, a interface e os docs informam o motivo e oferecem alternativa local.
+- **Honestidade técnica:** quando uma API pública (ex.: Overpass, Wikimedia ou perfis BRouter) tem limitação real, a interface e os docs informam o motivo e oferecem alternativa local.
 - **Privacidade por padrão:** nenhuma conta obrigatória; rotas ficam no `localStorage` do navegador ou em URL compartilhável.

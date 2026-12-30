@@ -6,19 +6,19 @@ Referência operacional dos endpoints `/api/*`, variáveis de ambiente, execuç�
 
 Todos os endpoints são expostos de forma equivalente por `server/` (Express) e `worker/index.js` (Cloudflare Workers).
 
-| Método | Rota                                         | Descrição                            | Limites e Cache                           |
-| :----- | :------------------------------------------- | :----------------------------------- | :---------------------------------------- |
-| `GET`  | `/api/health`                                | Status, versão, ambiente e uptime    | Sem cache                                 |
-| `GET`  | `/api/pesquisa?q=<termo>`                    | Autocomplete via Nominatim OSM       | `q ≤ 200` chars · cache `24 h`            |
-| `GET`  | `/api/rota?lonlats=...&profile=...`          | Roteamento BRouter com failover      | `≤ 50` pts · cache `1 h`                  |
-| `POST` | `/api/route-points`                          | Roteamento multi-ponto em lote       | `2–25` pts, pernas `≤ 8 km` · cache `1 h` |
-| `GET`  | `/api/roads?south=&west=&north=&east=`       | Malha viária Overpass                | `≤ 0.25°`/eixo · cache `30 min`           |
-| `GET`  | `/api/barriers?south=&west=&north=&east=`    | Rios, ferrovias e rodovias Overpass  | `≤ 0.25°`/eixo · cache `30 min`           |
-| `GET`  | `/api/terrain/:z/:x/:y.png`                  | Tiles RGB AWS Terrarium (`D+`)       | `z ≤ 15`, `≤ 512 KB`                      |
-| `GET`  | `/api/icons/search?q=&limit=&style=`         | Busca Iconify com dicionário PT→EN   | `limit ≤ 128` · cache `1 h`               |
-| `GET`  | `/api/icons/svg?id=<prefix:name>`            | SVG sanitizado (SMIL removido)       | `≤ 32 KB` · cache `24 h`                  |
-| `GET`  | `/api/images/search?q=&page=&offset=&style=` | Imagens livres Openverse / Wikimedia | Paginação real · cache `30 min`           |
-| `GET`  | `/api/images/proxy?url=<https://...>`        | Proxy seguro para canvas/vetorização | Allowlist estrita, `image/*`, `≤ 2 MB`    |
+| Método | Rota                                      | Descrição                            | Limites e Cache                           |
+| :----- | :---------------------------------------- | :----------------------------------- | :---------------------------------------- |
+| `GET`  | `/api/health`                             | Status, versão, ambiente e uptime    | Sem cache                                 |
+| `GET`  | `/api/pesquisa?q=<termo>`                 | Autocomplete via Nominatim OSM       | `q ≤ 200` chars · cache `24 h`            |
+| `GET`  | `/api/rota?lonlats=...&profile=...`       | Roteamento BRouter com failover      | `≤ 50` pts · cache `1 h`                  |
+| `POST` | `/api/route-points`                       | Roteamento multi-ponto em lote       | `2–25` pts, pernas `≤ 8 km` · cache `1 h` |
+| `GET`  | `/api/roads?south=&west=&north=&east=`    | Malha viária Overpass                | `≤ 0.25°`/eixo · cache `30 min`           |
+| `GET`  | `/api/barriers?south=&west=&north=&east=` | Rios, ferrovias e rodovias Overpass  | `≤ 0.25°`/eixo · cache `30 min`           |
+| `GET`  | `/api/terrain/:z/:x/:y.png`               | Tiles RGB AWS Terrarium (`D+`)       | `z ≤ 15`, `≤ 512 KB`                      |
+| `GET`  | `/api/icons/search?q=&limit=&style=`      | Busca Iconify com dicionário PT→EN   | `limit ≤ 128` · cache `1 h`               |
+| `GET`  | `/api/icons/svg?id=<prefix:name>`         | SVG sanitizado (SMIL removido)       | `≤ 32 KB` · cache `24 h`                  |
+| `GET`  | `/api/images/search?q=&offset=&style=`    | Imagens livres (Wikimedia Commons)   | Paginação real · cache `30 min`           |
+| `GET`  | `/api/images/proxy?url=<https://...>`     | Proxy seguro para canvas/vetorização | Allowlist estrita, `image/*`, `≤ 2 MB`    |
 
 ## 2. Variáveis de ambiente (`.env`)
 
@@ -66,5 +66,5 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="C:\Program Files\Google\Chrome\Application\
 ## 5. Solução de problemas conhecidos
 
 - **`GET /api/roads` retorna `504` em produção:** os mirrors públicos da Overpass API sofrem throttling/bloqueio frequente nos IPs de borda da Cloudflare. O recorte de água/terra da máscara (`Preencher`) continua funcionando 100% local lendo os tiles OSM exibidos na tela.
-- **Busca de `Imagens` cai no fallback Wikimedia na Cloudflare:** Openverse eventualmente limita IPs de datacenter; a aba `Ícones` (Iconify) e o fluxo de colar imagem com **`Ctrl+V`** (Bing P&B / Brave) não sofrem esse limite.
+- **Busca de `Imagens` ocupada em picos de tráfego:** o Wikimedia Commons eventualmente retorna `cirrussearch-too-busy-error`; a aba `Ícones` (Iconify) e o fluxo de colar imagem com **`Ctrl+V`** (Bing P&B / Brave) seguem estáveis e independentes.
 - **Tiles em `Satellite` / `Esri` sem recorte automático:** esses servidores não garantem o mesmo padrão de cores de água/CORS do OSM Carto; use `OSM`/`Clean`/`Dark` para recorte automático ou refine com `Borracha`/`Pincel`.

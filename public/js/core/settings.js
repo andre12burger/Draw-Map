@@ -29,8 +29,6 @@ export const SETTINGS_PADRAO = Object.freeze({
   showOverlapOrange: true,
   scaleBar: true,
   coordDisplay: false,
-  spotsAutoOpen: true,
-  spotsAutoUpdate: false,
   statsVisible: Object.freeze({
     distance: true,
     time: true,
@@ -82,8 +80,6 @@ function mesclar(parcial) {
   base.showOverlapOrange = parcial.showOverlapOrange !== false;
   base.scaleBar = parcial.scaleBar !== false;
   base.coordDisplay = Boolean(parcial.coordDisplay);
-  base.spotsAutoOpen = parcial.spotsAutoOpen !== false;
-  base.spotsAutoUpdate = Boolean(parcial.spotsAutoUpdate);
 
   if (parcial.statsVisible && typeof parcial.statsVisible === 'object') {
     for (const k of Object.keys(base.statsVisible)) {

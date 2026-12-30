@@ -36,7 +36,9 @@ import {
   extrairSegmentosMistos,
   fecharEstudioForma,
   inicializarEstudioForma,
+  limparCacheSpots,
   perimetroDaForma,
+  preRanqueadorSpots,
   restringirCentroAoBbox,
   selecionarForma,
   usarRotaAtual,
@@ -89,6 +91,7 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
     vi.useFakeTimers();
     resetarEstado();
     limparFormas();
+    limparCacheSpots();
     mockRuasLocais.mockReset();
     mockRuasLocais.mockReturnValue([]);
     rotearPontos.mockReset();
@@ -440,5 +443,37 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
       [-32.04, -52.118],
     ];
     expect(calcularMaxSnapDistM(molde, rota)).toBeGreaterThan(500);
+  });
+
+  it('preRanqueadorSpots limita orçamento HTTP em 10 e permite até 24 no grafo local', () => {
+    limparCacheSpots();
+    abrirEstudioForma();
+    const base = getForma('forma-ativa');
+    const cands = [
+      { label: 'Where it was', size: base.size, rotation: 0, scaleX: 1, center: base.center },
+      ...Array.from({ length: 22 }, (_, i) => ({
+        label: `Spot ${i + 1}`,
+        size: base.size,
+        rotation: i * 3,
+        scaleX: 1,
+        center: {
+          lat: base.center.lat + (i % 5) * 0.002,
+          lng: base.center.lng + Math.floor(i / 5) * 0.002,
+        },
+      })),
+    ];
+    const httpBatch = preRanqueadorSpots(cands, base, {
+      alvoKm: 2,
+      perfil: 'foot',
+      local: false,
+    });
+    const localBatch = preRanqueadorSpots(cands, base, {
+      alvoKm: 2,
+      perfil: 'foot',
+      local: true,
+    });
+    expect(httpBatch.length).toBeLessThanOrEqual(10);
+    expect(httpBatch[0].cand.label).toBe('Where it was');
+    expect(localBatch.length).toBe(23);
   });
 });

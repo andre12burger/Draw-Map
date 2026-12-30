@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=31" />
+    <link rel="stylesheet" href="css/style.css?v=32" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -855,33 +855,7 @@
               >
                 Números
               </button>
-              <button
-                type="button"
-                id="btn-spots-kebab"
-                class="btn-fantasma"
-                aria-haspopup="menu"
-                aria-expanded="false"
-                aria-controls="popover-spots-kebab"
-                title="Spots auto-search options"
-                aria-label="Spots options"
-              >
-                <svg class="icone" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <circle cx="12" cy="5" r="1.8"></circle>
-                  <circle cx="12" cy="12" r="1.8"></circle>
-                  <circle cx="12" cy="19" r="1.8"></circle>
-                </svg>
-              </button>
             </div>
-          </div>
-          <div id="popover-spots-kebab" class="popover-spots-kebab" role="menu" hidden>
-            <label class="campo-check">
-              <input type="checkbox" id="chk-spots-auto-update" />
-              <span data-i18n="spots.re_search">Rebuscar ao mover o mapa ou alterar a forma</span>
-            </label>
-            <label class="campo-check">
-              <input type="checkbox" id="chk-spots-auto-open" checked />
-              <span data-i18n="spots.auto_open">Abrir automaticamente ao desenhar ou importar</span>
-            </label>
           </div>
           <div id="lista-spots" class="spots-grade"></div>
         </section>
@@ -1588,7 +1562,7 @@
             (vetoriza na hora).
           </div>
           <p id="status-busca-imagens" class="export-opcoes-gpx__info">
-            Openverse &amp; Wikimedia Commons (100% gratuito, sem chave, scroll infinito).
+            Wikimedia Commons (100% gratuito, sem chave, scroll infinito).
           </p>
           <div id="descoberta-imagens-grid" class="descoberta-grade"></div>
           <div id="sentinela-imagens" aria-hidden="true"></div>
@@ -1955,20 +1929,6 @@
             <span data-i18n="settings.overlap_orange">Destacar trechos repetidos em laranja</span>
           </label>
 
-          <h3 class="settings-group-heading" data-i18n="settings.group_drawing">Desenho e Spots</h3>
-          <label class="settings-row campo-check" for="set-spots-auto-open">
-            <input type="checkbox" id="set-spots-auto-open" checked />
-            <span data-i18n="settings.auto_open"
-              >Abrir Spots automaticamente ao desenhar ou importar</span
-            >
-          </label>
-          <label class="settings-row campo-check" for="set-spots-auto-update">
-            <input type="checkbox" id="set-spots-auto-update" />
-            <span data-i18n="settings.auto_update"
-              >Rebuscar Spots automaticamente ao mover o mapa</span
-            >
-          </label>
-
           <h3 class="settings-group-heading" data-i18n="settings.group_units">Unidades e idioma</h3>
           <div class="settings-row settings-row--inline">
             <label for="set-language" data-i18n="settings.language">Idioma da interface</label>
@@ -2156,6 +2116,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=32"></script>
+    <script type="module" src="js/main.js?v=33"></script>
   </body>
 </html>

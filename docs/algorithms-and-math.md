@@ -10,7 +10,7 @@ Explicação objetiva das fórmulas e algoritmos que alimentam o **Draw Map**, p
   $$k_y = 111\,320\text{ m/}^\circ, \quad k_x = 111\,320 \cdot \cos(\phi_\text{ref})$$
 - **Bounds da imagem de referência (zoom 20 Web Mercator):**
   $$\text{m/px}(z=20) = \frac{156\,543{,}03392 \cdot \cos(\phi)}{2^{20}}$$
-- **Alinhamento de miniaturas de `Spots`:** projeta cada tile `256×256` em coordenadas Web Mercator normalizadas para casar `1:1` com o `<svg>` da rota sobre o mapa real.
+- **Alinhamento de miniaturas de `Spots`:** projeta cada tile `256×256` em coordenadas Web Mercator normalizadas para casar `1:1` com o `<svg>` da rota sobre o mapa real, limitando `viewW/viewH <= 220 px` (`<= 4` tiles `2×2` por card) para maximizar reuso no cache HTTP.
 
 ## 2. Orientação dominante da malha viária (`detectarAnguloMalha`)
 

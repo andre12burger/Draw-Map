@@ -3,7 +3,7 @@
  * @description Modal unificado de descoberta:
  * - Shapes (geométricos + recentes)
  * - Icons (Iconify até 128 ícones com carregamento progressivo no scroll)
- * - Images (Openverse + Wikimedia com scroll infinito `page`/`gsroffset`,
+ * - Images (Wikimedia Commons com scroll infinito `gsroffset`,
  *   filtro/prompt de estilo editável `silhouette` / `line art` / etc.,
  *   atalhos de janela lateral Bing/Brave e paste/drag-drop `Ctrl+V` direto!)
  * - Lettering (traço único client-side)
@@ -247,7 +247,6 @@ export function inicializarDiscoveryModal({
   let estadoImg = {
     termo: '',
     provider: '',
-    nextPage: null,
     nextOffset: null,
     hasMore: false,
     carregando: false,
@@ -529,7 +528,6 @@ export function inicializarDiscoveryModal({
       estadoImg = {
         termo: q,
         provider: '',
-        nextPage: 1,
         nextOffset: 0,
         hasMore: false,
         carregando: true,
@@ -545,12 +543,8 @@ export function inicializarDiscoveryModal({
       const sil = chkSilhueta && !chkSilhueta.checked ? '0' : '1';
       const sp = stylePromptAtual();
       const params = { q, silhouette: sil, stylePrompt: sp, limit: '24' };
-      if (anexar) {
-        if (estadoImg.provider === 'wikimedia' && estadoImg.nextOffset) {
-          params.offset = String(estadoImg.nextOffset);
-        } else if (estadoImg.nextPage) {
-          params.page = String(estadoImg.nextPage);
-        }
+      if (anexar && estadoImg.nextOffset) {
+        params.offset = String(estadoImg.nextOffset);
       }
       const res = await fetch(`/api/images/search?${new URLSearchParams(params).toString()}`, {
         signal: AbortSignal.any
@@ -567,7 +561,6 @@ export function inicializarDiscoveryModal({
       const dados = await res.json();
       const lista = Array.isArray(dados?.images) ? dados.images : [];
       estadoImg.provider = dados?.provider || estadoImg.provider;
-      estadoImg.nextPage = dados?.nextPage ?? null;
       estadoImg.nextOffset = dados?.nextOffset ?? null;
       estadoImg.hasMore = Boolean(dados?.hasMore);
       estadoImg.total += lista.length;
