@@ -13,7 +13,7 @@ import {
   inscrever,
 } from './core/state.js';
 import { tamanho as tamanhoUndo, tamanhoRedo } from './core/history.js';
-import { calcularMetricasRota } from './core/metrics.js';
+import { calcularMetricasRota, detectarVerticesSaltoIsolados } from './core/metrics.js';
 import { importarArquivoRota } from './core/route-import.js';
 import { gerarLinkCompartilhavel, lerRotaDaUrl } from './core/share.js';
 import {
@@ -937,6 +937,8 @@ window.addEventListener('keydown', (evento) => {
 const btnExportarMenu = document.getElementById('btn-exportar-menu');
 const menuExportar = document.getElementById('menu-exportar');
 const exportResumo = document.getElementById('export-resumo');
+const exportAlertaSaltos = document.getElementById('export-alerta-saltos');
+const exportAlertaSaltosTexto = document.getElementById('export-alerta-saltos-texto');
 const inputNomeRota = document.getElementById('input-nome-rota');
 const chkGpxHuawei = document.getElementById('chk-gpx-huawei');
 const chkGpxSingleSeg = document.getElementById('chk-gpx-single-seg');
@@ -971,9 +973,31 @@ function atualizarInfoGpxWatch() {
 chkGpxHuawei?.addEventListener('change', atualizarInfoGpxWatch);
 chkGpxSingleSeg?.addEventListener('change', atualizarInfoGpxWatch);
 
+function atualizarAlertaSaltos(estado) {
+  if (!exportAlertaSaltos || !exportAlertaSaltosTexto) return;
+  const info = detectarVerticesSaltoIsolados(estado.coordenadasNiveis, estado.modosTraco);
+  if (info.total <= 0) {
+    exportAlertaSaltos.hidden = true;
+    exportAlertaSaltosTexto.textContent = '';
+    return;
+  }
+  exportAlertaSaltos.hidden = false;
+  if (info.total === 1) {
+    exportAlertaSaltosTexto.textContent = t('export.jump_warn_one');
+  } else if (info.maxRun >= 2) {
+    exportAlertaSaltosTexto.textContent = t('export.jump_warn_many_seq', {
+      n: info.total,
+      seq: info.maxRun,
+    });
+  } else {
+    exportAlertaSaltosTexto.textContent = t('export.jump_warn_many', { n: info.total });
+  }
+}
+
 function atualizarResumoExport() {
   const estado = getEstado();
   if (inputNomeRota && estado.nomeRota) inputNomeRota.value = estado.nomeRota;
+  atualizarAlertaSaltos(estado);
   if (!exportResumo) return;
   const m = calcularMetricasRota(estado.segmentosRota, estado.perfilRota, estado.modosTraco);
   if (m.distanciaM <= 0) {

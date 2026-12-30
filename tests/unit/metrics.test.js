@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { calcularFidelidadeMolde, calcularMetricasRota } from '../../public/js/core/metrics.js';
+import {
+  calcularFidelidadeMolde,
+  calcularMetricasRota,
+  detectarVerticesSaltoIsolados,
+} from '../../public/js/core/metrics.js';
 
 describe('metrics', () => {
   it('calcula distância, curvas, sobreposição, tempo e elevação', () => {
@@ -81,5 +85,38 @@ describe('metrics', () => {
 
     expect(comPausa.distanciaM).toBe(semPausa.distanciaM);
     expect(comPausa.ganhoElevacaoM).toBe(5);
+  });
+
+  it('detecta vértices isolados e sequências seguidas entre pausas/retas livres', () => {
+    const p = (n) => ({ lat: -32.04 - n * 0.001, lng: -52.12 });
+    expect(detectarVerticesSaltoIsolados([p(0), p(1)], ['rua', 'livre'])).toEqual({
+      indices: [],
+      runs: [],
+      total: 0,
+      maxRun: 0,
+    });
+
+    // Um único vértice isolado (p2) entre dois saltos mistos (livre -> pausa)
+    expect(
+      detectarVerticesSaltoIsolados([p(0), p(1), p(2), p(3)], ['rua', 'rua', 'livre', 'pausa']),
+    ).toEqual({
+      indices: [2],
+      runs: [{ inicio: 2, fim: 2, count: 1 }],
+      total: 1,
+      maxRun: 1,
+    });
+
+    // Estrela (3 vértices seguidos: 1, 2, 3) + trecho de rua + outro isolado (6)
+    const coords = [p(0), p(1), p(2), p(3), p(4), p(5), p(6), p(7)];
+    const modos = ['rua', 'livre', 'livre', 'pausa', 'livre', 'rua', 'pausa', 'pausa'];
+    expect(detectarVerticesSaltoIsolados(coords, modos)).toEqual({
+      indices: [1, 2, 3, 6],
+      runs: [
+        { inicio: 1, fim: 3, count: 3 },
+        { inicio: 6, fim: 6, count: 1 },
+      ],
+      total: 4,
+      maxRun: 3,
+    });
   });
 });

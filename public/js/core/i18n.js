@@ -89,6 +89,15 @@ const DICIONARIO_EN = Object.freeze({
   'export.huawei': 'Huawei / Watch Fit 3 preset (anchor corners)',
   'export.single_seg': 'Flatten pauses into 1 <trkseg>',
   'export.empty': 'Draw at least 2 points to export or share your route.',
+  'export.jump_warn_title': 'Isolated pause/free vertices detected',
+  'export.jump_warn_one':
+    '1 vertex sits between consecutive straight/pause legs (amber ring). On the watch, turn Auto-Pause OFF and walk ~10–15 m (+0.01 km / 8–10 s) before pausing again so GPS logs it.',
+  'export.jump_warn_many':
+    '{n} vertices sit between consecutive straight/pause legs (amber rings). Turn Auto-Pause OFF and move ~10–15 m (+0.01 km / 8–10 s) at each one before pausing again to avoid 0-point drops.',
+  'export.jump_warn_many_seq':
+    '{n} vertices sit between consecutive straight/pause legs (up to {seq} in a row — amber rings). Turn Auto-Pause OFF and move ~10–15 m (+0.01 km / 8–10 s) at each one before pausing again to avoid losing corners.',
+  'marker.isolated_jump':
+    'Point {n}: between two pause/free legs. Walk ~10–15 m (+0.01 km) before pausing again.',
   'discovery.title': 'Shapes, Icons, Images & Lettering',
   'discovery.shapes': 'Shapes',
   'discovery.icons': 'Icons',
@@ -298,6 +307,15 @@ const DICIONARIO_PT = Object.freeze({
   'export.huawei': 'Preset Huawei / Watch Fit 3 (ancorar cantos)',
   'export.single_seg': 'Unir pausas em 1 <trkseg>',
   'export.empty': 'Desenhe pelo menos 2 pontos para exportar ou compartilhar.',
+  'export.jump_warn_title': 'Vértices isolados entre pausas/retas livres',
+  'export.jump_warn_one':
+    '1 vértice fica entre duas retas livres/pausas seguidas (anel âmbar). No relógio, desligue o Auto-Pause e ande ~10–15 m (+0,01 km / 8–10 s) antes de pausar novamente para garantir o registro GPS.',
+  'export.jump_warn_many':
+    '{n} vértices ficam entre retas livres/pausas seguidas (anéis âmbar). Desligue o Auto-Pause e ande ~10–15 m (+0,01 km / 8–10 s) em cada um antes de pausar de novo para evitar perda de pontos.',
+  'export.jump_warn_many_seq':
+    '{n} vértices ficam entre retas livres/pausas seguidas (até {seq} consecutivos — anéis âmbar). Desligue o Auto-Pause e ande ~10–15 m (+0,01 km / 8–10 s) em cada um antes de pausar de novo para não perder pontas.',
+  'marker.isolated_jump':
+    'Ponto {n}: entre duas retas livres/pausas. Ande ~10–15 m (+0,01 km) antes de pausar de novo.',
   'discovery.title': 'Formas, Ícones, Imagens e Letreiro',
   'discovery.shapes': 'Formas',
   'discovery.icons': 'Ícones',

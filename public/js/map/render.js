@@ -7,7 +7,8 @@
 
 import { getMap, obterEstilosDinamicos } from './map.js';
 import { calcularMarcadoresKm, distanciaMetros } from './distance.js';
-import { calcularMetricasRota } from '../core/metrics.js';
+import { calcularMetricasRota, detectarVerticesSaltoIsolados } from '../core/metrics.js';
+import { t } from '../core/i18n.js';
 import { getSettings } from '../core/settings.js';
 import { atualizarEstatisticas } from '../ui/stats.js';
 
@@ -184,27 +185,32 @@ function papelMarcador(indice, total, loopFechado) {
   return 'meio';
 }
 
-function classePonto(modo, papel = 'meio') {
+function classePonto(modo, papel = 'meio', saltoIsolado = false) {
   if (papel === 'inicio') return 'marcador-custom marcador-inicio';
   if (papel === 'fim') return 'marcador-custom marcador-fim';
   if (papel === 'loop') return 'marcador-custom marcador-loop';
-  if (modo === 'pausa') return 'marcador-custom marcador-pausa';
-  return modo === 'livre' ? 'marcador-custom marcador-livre' : 'marcador-custom';
+  const base =
+    modo === 'pausa'
+      ? 'marcador-custom marcador-pausa'
+      : modo === 'livre'
+        ? 'marcador-custom marcador-livre'
+        : 'marcador-custom';
+  return saltoIsolado ? `${base} marcador-salto-isolado` : base;
 }
 
-function criarIconePonto(modo, tamanho, papel = 'meio') {
+function criarIconePonto(modo, tamanho, papel = 'meio', saltoIsolado = false) {
   if (papel === 'inicio' || papel === 'fim' || papel === 'loop') {
     const dim = Math.max(20, Math.round(tamanho * 1.65));
     const html = papel === 'fim' ? SVG_FIM : SVG_INICIO;
     return L.divIcon({
-      className: classePonto(modo, papel),
+      className: classePonto(modo, papel, false),
       html,
       iconSize: [dim, dim],
       iconAnchor: [dim / 2, dim / 2],
     });
   }
   return L.divIcon({
-    className: classePonto(modo, papel),
+    className: classePonto(modo, papel, saltoIsolado),
     iconSize: [tamanho, tamanho],
     iconAnchor: [tamanho / 2, tamanho / 2],
   });
@@ -245,23 +251,24 @@ function estiloLinha(modo, pesoLinha) {
   return estilo;
 }
 
-function criarMarcador(coordenada, modo, indice, tamanho, papel = 'meio') {
-  const titulo =
-    papel === 'loop'
-      ? `Start / End (Ponto ${indice + 1})`
-      : papel === 'inicio'
-        ? 'Start of route'
-        : papel === 'fim'
-          ? 'End of route'
-          : `Ponto ${indice + 1}`;
+function tituloMarcador(indice, papel = 'meio', saltoIsolado = false) {
+  if (papel === 'loop') return `Start / End (Ponto ${indice + 1})`;
+  if (papel === 'inicio') return 'Start of route';
+  if (papel === 'fim') return 'End of route';
+  if (saltoIsolado) return t('marker.isolated_jump', { n: indice + 1 });
+  return `Ponto ${indice + 1}`;
+}
+
+function criarMarcador(coordenada, modo, indice, tamanho, papel = 'meio', saltoIsolado = false) {
+  const titulo = tituloMarcador(indice, papel, saltoIsolado);
   const marcador = L.marker([coordenada.lat, coordenada.lng], {
-    icon: criarIconePonto(modo, tamanho, papel),
+    icon: criarIconePonto(modo, tamanho, papel, saltoIsolado),
     draggable: true,
     keyboard: true,
     title: titulo,
     alt: titulo,
     riseOnHover: true,
-    zIndexOffset: papel === 'meio' ? 0 : 120,
+    zIndexOffset: papel !== 'meio' ? 120 : saltoIsolado ? 60 : 0,
   }).addTo(getMap());
 
   marcador.on('dragend', () => {
@@ -404,6 +411,7 @@ export function redesenhar(estado) {
   const modos = Array.isArray(estado.modosTraco) ? estado.modosTraco : [];
 
   const loopFechado = ehLoopFechado(coordenadas);
+  const criticos = new Set(detectarVerticesSaltoIsolados(coordenadas, modos).indices);
 
   if (ehAppendPuro(ultimoEstado, estado)) {
     const indice = coordenadas.length - 1;
@@ -414,8 +422,12 @@ export function redesenhar(estado) {
       );
     }
     if (indice >= 2 && camadasMarcadores[indice - 1]) {
+      const ehCriticoAnt = criticos.has(indice - 1);
+      const novoTitulo = tituloMarcador(indice - 1, 'meio', ehCriticoAnt);
+      camadasMarcadores[indice - 1].options.title = novoTitulo;
+      camadasMarcadores[indice - 1].options.alt = novoTitulo;
       camadasMarcadores[indice - 1].setIcon(
-        criarIconePonto(modos[indice - 1] || 'rua', tamanhoMarcador, 'meio'),
+        criarIconePonto(modos[indice - 1] || 'rua', tamanhoMarcador, 'meio', ehCriticoAnt),
       );
     }
     camadasMarcadores.push(
@@ -425,6 +437,7 @@ export function redesenhar(estado) {
         indice,
         tamanhoMarcador,
         papelMarcador(indice, total, loopFechado),
+        criticos.has(indice),
       ),
     );
     const segmento = segmentos[indice];
@@ -454,6 +467,7 @@ export function redesenhar(estado) {
         indice,
         tamanhoMarcador,
         papelMarcador(indice, coordenadas.length, loopFechado),
+        criticos.has(indice),
       ),
     );
 
@@ -481,6 +495,7 @@ export function atualizarEstilos() {
   const modos = ultimoEstado.modosTraco || [];
   const coords = ultimoEstado.coordenadasNiveis || [];
   const loopFechado = ehLoopFechado(coords);
+  const criticos = new Set(detectarVerticesSaltoIsolados(coords, modos).indices);
 
   camadasLinhas.forEach((linha, indice) => {
     if (!linha) return;
@@ -494,6 +509,7 @@ export function atualizarEstilos() {
         modos[indice] || 'rua',
         tamanhoMarcador,
         papelMarcador(indice, coords.length, loopFechado),
+        criticos.has(indice),
       ),
     );
   });

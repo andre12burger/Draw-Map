@@ -280,3 +280,45 @@ export function calcularFidelidadeMolde(molde, rota, limiarMatchM = LIMIAR_MATCH
     cornersTotal,
   };
 }
+
+function ehModoSalto(modo) {
+  return modo === 'livre' || modo === 'pausa';
+}
+
+/**
+ * Detecta vértices intermediários isolados entre duas retas livres/pausas
+ * consecutivas (`salto → vértice → salto`), padrão suscetível a gravar `0`
+ * pontos GNSS no relógio (ex.: pontas da estrela que viram triângulo).
+ * @param {Array<*>} coordenadasNiveis
+ * @param {Array<string>} [modosTraco=[]]
+ * @returns {{indices:number[], runs:Array<{inicio:number, fim:number, count:number}>, total:number, maxRun:number}}
+ */
+export function detectarVerticesSaltoIsolados(coordenadasNiveis, modosTraco = []) {
+  const n = Array.isArray(coordenadasNiveis) ? coordenadasNiveis.length : 0;
+  const modos = Array.isArray(modosTraco) ? modosTraco : [];
+  if (n < 3) return { indices: [], runs: [], total: 0, maxRun: 0 };
+
+  const indices = [];
+  for (let i = 1; i <= n - 2; i += 1) {
+    if (ehModoSalto(modos[i]) && ehModoSalto(modos[i + 1])) {
+      indices.push(i);
+    }
+  }
+
+  const runs = [];
+  let maxRun = 0;
+  for (const idx of indices) {
+    const ultimo = runs[runs.length - 1];
+    if (ultimo && idx === ultimo.fim + 1) {
+      ultimo.fim = idx;
+      ultimo.count += 1;
+    } else {
+      runs.push({ inicio: idx, fim: idx, count: 1 });
+    }
+  }
+  for (const r of runs) {
+    if (r.count > maxRun) maxRun = r.count;
+  }
+
+  return { indices, runs, total: indices.length, maxRun };
+}

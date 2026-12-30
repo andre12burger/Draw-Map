@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=23" />
+    <link rel="stylesheet" href="css/style.css?v=24" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -1199,6 +1199,41 @@
           Desenhe pelo menos 2 pontos para exportar ou compartilhar.
         </p>
 
+        <div
+          id="export-alerta-saltos"
+          class="export-alerta-saltos"
+          role="alert"
+          aria-live="polite"
+          hidden
+        >
+          <svg
+            class="export-alerta-saltos__icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"
+            ></path>
+            <path d="M12 9v4"></path>
+            <path d="M12 17h.01"></path>
+          </svg>
+          <div class="export-alerta-saltos__corpo">
+            <strong
+              id="export-alerta-saltos-titulo"
+              class="export-alerta-saltos__titulo"
+              data-i18n="export.jump_warn_title"
+            >
+              Vértices isolados entre pausas/retas livres
+            </strong>
+            <p id="export-alerta-saltos-texto" class="export-alerta-saltos__texto"></p>
+          </div>
+        </div>
+
         <label class="campo-nome" for="input-nome-rota">
           <span class="painel-bloco__titulo" data-i18n="export.name">Nome da rota</span>
           <input
@@ -2014,6 +2049,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=24"></script>
+    <script type="module" src="js/main.js?v=25"></script>
   </body>
 </html>
