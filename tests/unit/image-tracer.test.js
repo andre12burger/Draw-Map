@@ -21,6 +21,14 @@ describe('core/image-tracer', () => {
     expect(forma).not.toBeNull();
     expect(forma.type).toBe('polygon');
     expect(forma.closed).toBe(true);
+    expect(forma.bounds).toEqual({
+      minX: 2,
+      minY: 2,
+      maxX: 7,
+      maxY: 7,
+      largura: w,
+      altura: h,
+    });
     expect(forma.points.length).toBeGreaterThan(4);
     for (const [x, y] of forma.points) {
       expect(x).toBeGreaterThanOrEqual(0);

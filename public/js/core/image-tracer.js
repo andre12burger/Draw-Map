@@ -137,6 +137,7 @@ export function extrairContornoBinario(
     closed: true,
     tension: 0.35,
     aspectRatio: Math.max(0.25, Math.min(4, w / h)),
+    bounds: { minX, minY, maxX, maxY, largura, altura },
     points: normalizados,
   };
 }

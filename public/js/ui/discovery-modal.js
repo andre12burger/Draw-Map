@@ -76,6 +76,90 @@ function criarSvgPreviewPontos(points, closed = false, aspectRatio = 1) {
   return svg;
 }
 
+const cacheContornos = new Map();
+
+function extrairContornoDeImg(img, tamanhoMax = 72) {
+  if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+  const src = img.currentSrc || img.src;
+  if (src && cacheContornos.has(src)) return cacheContornos.get(src);
+
+  try {
+    const escala = Math.min(1, tamanhoMax / Math.max(img.naturalWidth, img.naturalHeight));
+    const largura = Math.max(8, Math.round(img.naturalWidth * escala));
+    const altura = Math.max(8, Math.round(img.naturalHeight * escala));
+    const canvas = document.createElement('canvas');
+    canvas.width = largura;
+    canvas.height = altura;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, largura, altura);
+    ctx.drawImage(img, 0, 0, largura, altura);
+    const { data } = ctx.getImageData(0, 0, largura, altura);
+    const forma = extrairContornoBinario(data, largura, altura, { limiar: 190, maxPontos: 72 });
+    if (src && forma) {
+      if (cacheContornos.size > 240) cacheContornos.clear();
+      cacheContornos.set(src, forma);
+    }
+    return forma;
+  } catch {
+    return null;
+  }
+}
+
+function criarOverlayContorno(forma) {
+  const b = forma?.bounds;
+  if (!b || !Array.isArray(forma.points) || forma.points.length < 3) return null;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${b.largura} ${b.altura}`);
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'descoberta-card__overlay');
+
+  const spanX = Math.max(1, b.maxX - b.minX);
+  const spanY = Math.max(1, b.maxY - b.minY);
+  const pts = forma.points
+    .map(([x, y]) => `${(b.minX + x * spanX).toFixed(1)},${(b.minY + y * spanY).toFixed(1)}`)
+    .join(' ');
+  const sw = Math.max(1.6, Math.max(b.largura, b.altura) * 0.032).toFixed(1);
+
+  const poly = document.createElementNS(ns, 'polygon');
+  poly.setAttribute('points', pts);
+  poly.setAttribute('fill', 'none');
+  poly.setAttribute('stroke', '#2563eb');
+  poly.setAttribute('stroke-width', sw);
+  poly.setAttribute('stroke-linejoin', 'round');
+  poly.setAttribute('stroke-linecap', 'round');
+  svg.appendChild(poly);
+  return svg;
+}
+
+function criarMidiaCardComContorno(src, alt) {
+  const wrap = document.createElement('div');
+  wrap.className = 'descoberta-card__midia';
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = alt;
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.className = 'descoberta-card__img';
+  const renderizarContorno = () => {
+    const forma = extrairContornoDeImg(img, 72);
+    const svg = criarOverlayContorno(forma);
+    if (svg && !wrap.querySelector('.descoberta-card__overlay')) {
+      wrap.appendChild(svg);
+    }
+  };
+  img.addEventListener('load', () => {
+    // Escalonamento leve para não travar a renderização de 32 cards simultâneos.
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(renderizarContorno);
+    else renderizarContorno();
+  });
+  wrap.appendChild(img);
+  return wrap;
+}
+
 function vetorizarImagemUrl(url) {
   return new Promise((resolver) => {
     const img = new Image();
@@ -369,17 +453,13 @@ export function inicializarDiscoveryModal({
       btn.className = 'descoberta-card';
       btn.title = item.id;
 
-      const img = document.createElement('img');
-      img.src = `/api/icons/svg?id=${encodeURIComponent(item.id)}`;
-      img.alt = item.name;
-      img.loading = 'lazy';
-      img.className = 'descoberta-card__img';
-
       const span = document.createElement('span');
       span.className = 'descoberta-card__rotulo';
       span.textContent = item.name;
-
-      btn.append(img, span);
+      btn.append(
+        criarMidiaCardComContorno(`/api/icons/svg?id=${encodeURIComponent(item.id)}`, item.name),
+        span,
+      );
       btn.addEventListener('click', () => void aplicarIcone(item.id, item.name));
       gridIcones.appendChild(btn);
     }
@@ -506,17 +586,16 @@ export function inicializarDiscoveryModal({
         btn.className = 'descoberta-card';
         btn.title = `${item.title} (${item.mime})`;
 
-        const img = document.createElement('img');
-        img.src = `/api/images/proxy?url=${encodeURIComponent(item.thumbUrl)}`;
-        img.alt = item.title;
-        img.loading = 'lazy';
-        img.className = 'descoberta-card__img';
-
         const span = document.createElement('span');
         span.className = 'descoberta-card__rotulo';
         span.textContent = item.title;
-
-        btn.append(img, span);
+        btn.append(
+          criarMidiaCardComContorno(
+            `/api/images/proxy?url=${encodeURIComponent(item.thumbUrl)}`,
+            item.title,
+          ),
+          span,
+        );
         btn.addEventListener('click', () => void aplicarImagemWiki(item));
         gridImagens?.appendChild(btn);
       }

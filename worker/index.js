@@ -1626,6 +1626,33 @@ async function handleImagesProxy(url, request, cfg) {
   }
 }
 
+function estaticizarSvg(svg) {
+  if (!svg || !svg.includes('<animate')) return svg;
+  let out = svg.replace(
+    /<(path|circle|rect|ellipse|polygon|polyline)\b([^>]*)>([\s\S]*?)<\/\1>/gi,
+    (_full, tag, attrs, inner) => {
+      let nextAttrs = attrs;
+      const mFill = inner.match(
+        /<animate\b[^>]*attributeName=["']fill-opacity["'][^>]*to=["']([^"']+)["']/i,
+      );
+      if (mFill) {
+        nextAttrs = /\bfill-opacity=/.test(nextAttrs)
+          ? nextAttrs.replace(/\bfill-opacity=["'][^"']*["']/, `fill-opacity="${mFill[1]}"`)
+          : `${nextAttrs} fill-opacity="${mFill[1]}"`;
+      }
+      if (/attributeName=["']stroke-dashoffset["']/i.test(inner)) {
+        nextAttrs = nextAttrs.replace(/\s+stroke-dash(?:array|offset)=["'][^"']*["']/gi, '');
+      }
+      const nextInner = inner.replace(/<animate\b[^>]*?(?:\/>|>[\s\S]*?<\/animate>)/gi, '');
+      return `<${tag}${nextAttrs}>${nextInner}</${tag}>`;
+    },
+  );
+  if (/attributeName=["']stroke-dashoffset["']/i.test(out)) {
+    out = out.replace(/\s+stroke-dash(?:array|offset)=["'][^"']*["']/gi, '');
+  }
+  return out.replace(/<animate\b[^>]*?(?:\/>|>[\s\S]*?<\/animate>)/gi, '');
+}
+
 async function handleIconsSvg(url, request, cfg) {
   const id = String(url.searchParams.get('id') ?? '').trim();
   if (!REGEX_ICON_ID.test(id)) {
@@ -1659,10 +1686,11 @@ async function handleIconsSvg(url, request, cfg) {
         upstreamStatus: res.status,
       });
     }
-    const svg = await res.text();
-    if (!svg.includes('<svg') || svg.length > MAX_SVG_BYTES) {
+    const svgBruto = await res.text();
+    if (!svgBruto.includes('<svg') || svgBruto.length > MAX_SVG_BYTES) {
       throw new ErroUpstream('Resposta SVG inválida ou muito grande.', { status: 502 });
     }
+    const svg = estaticizarSvg(svgBruto);
     cacheIconesSvg.set(id, svg);
     return new Response(svg, {
       status: 200,

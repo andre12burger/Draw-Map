@@ -317,6 +317,27 @@ describe('worker/index (Cloudflare Workers)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('estaticiza SVGs animados (line-md) em /api/icons/svg', async () => {
+    const animatedSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' +
+      '<path fill="currentColor" fill-opacity="0" d="M12 8Z">' +
+      '<animate fill="freeze" attributeName="fill-opacity" to="1"/></path>' +
+      '<path fill="none" stroke="currentColor" stroke-dasharray="30" d="M12 8Z">' +
+      '<animate fill="freeze" attributeName="stroke-dashoffset" values="30;0"/></path></svg>';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(animatedSvg, { status: 200 })),
+    );
+    const res = await worker.fetch(
+      new Request('https://draw-map.example/api/icons/svg?id=line-md:heart-filled'),
+    );
+    expect(res.status).toBe(200);
+    const texto = await res.text();
+    expect(texto).not.toContain('<animate');
+    expect(texto).not.toContain('stroke-dasharray');
+    expect(texto).toContain('fill-opacity="1"');
+  });
+
   it('delega caminhos estáticos para env.ASSETS', async () => {
     const assetsFetch = vi.fn(async () => new Response('ok-asset', { status: 200 }));
     const res = await worker.fetch(new Request('https://draw-map.example/'), {
