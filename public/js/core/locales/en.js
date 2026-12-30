@@ -82,7 +82,7 @@ export const EN = Object.freeze({
   'dock.hand': 'Hand',
   'dock.cycling': 'Cycling',
   'dock.walking': 'Walking',
-  'dock.free': 'Free',
+  'dock.free': 'Free line',
   'dock.pause': 'Pause',
   'dock.points': 'Points',
   'dock.pencil': 'Pencil',

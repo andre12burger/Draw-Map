@@ -73,14 +73,19 @@ describe('ui/toolbar — barra inferior (jsdom)', () => {
     expect(getEstado().perfilRota).toBe('bike');
   });
 
-  it('Free ativa o traço livre sem seguir ruas, mantendo Points ativo', () => {
-    document.querySelector('[data-perfil="free"]').click();
+  it('Reta livre é ferramenta exclusiva e preserva o perfil de transporte (Walking/Cycling)', () => {
+    document.querySelector('[data-ferramenta="livre"]').click();
 
-    expect(pressionado('[data-perfil="free"]')).toBe('true');
-    expect(pressionado('[data-ferramenta="rua"]')).toBe('true');
-    expect(getEstado().ferramentaAtiva).toBe('rua');
+    expect(pressionado('[data-ferramenta="livre"]')).toBe('true');
+    expect(pressionado('[data-ferramenta="rua"]')).toBe('false');
+    expect(pressionado('[data-perfil="foot"]')).toBe('true');
+    expect(getEstado().ferramentaAtiva).toBe('livre');
     expect(getEstado().perfilUi).toBe('free');
     expect(getEstado().perfilRota).toBe('foot');
+
+    document.querySelector('[data-ferramenta="rua"]').click();
+    expect(getEstado().ferramentaAtiva).toBe('rua');
+    expect(getEstado().perfilUi).toBe('foot');
   });
 
   it('atalho P alterna modo pausa sem perder perfil roteável', () => {

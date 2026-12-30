@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=35" />
+    <link rel="stylesheet" href="css/style.css?v=36" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -451,6 +451,35 @@
           <p class="ajuda-mini" id="rotulo-fidelidade">
             Novos trechos: Padrão (1=Conforto/ciclovias · 2=Padrão · 3=Mais curto)
           </p>
+        </div>
+
+        <div
+          id="bloco-mix-lapis"
+          class="painel-bloco"
+          role="group"
+          aria-label="Pencil balance"
+          hidden
+        >
+          <div class="settings-row__topo">
+            <label for="input-mixed-slider-lapis">Equilíbrio do desenho</label>
+            <span id="rotulo-mixed-pct-lapis" class="painel-etiqueta">0% · Ruas</span>
+          </div>
+          <label class="campo-slider" for="input-mixed-slider-lapis">
+            <span>Ruas</span>
+            <input
+              type="range"
+              id="input-mixed-slider-lapis"
+              min="0"
+              max="100"
+              step="5"
+              value="0"
+            />
+            <span>Livre</span>
+          </label>
+          <label class="campo-check" for="chk-mixed-as-pause-lapis">
+            <input type="checkbox" id="chk-mixed-as-pause-lapis" />
+            <span>Marcar retas livres como Pausa</span>
+          </label>
         </div>
 
         <div class="painel-bloco" role="group" aria-label="Import route or image">
@@ -1061,29 +1090,6 @@
           </svg>
           <span class="pilula__texto" data-i18n="dock.walking">Caminhada</span>
         </button>
-        <button
-          type="button"
-          class="pilula perfil"
-          data-perfil="free"
-          aria-pressed="false"
-          title="Freehand straight lines (estimates real street distance · press P for Pause jump)"
-        >
-          <svg
-            class="icone"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M5 19 19 5"></path>
-            <circle cx="5" cy="19" r="2"></circle>
-            <circle cx="19" cy="5" r="2"></circle>
-          </svg>
-          <span class="pilula__texto" data-i18n="dock.free">Livre</span>
-        </button>
       </div>
 
       <span class="barra-divisor" aria-hidden="true"></span>
@@ -1136,6 +1142,29 @@
             <circle cx="12" cy="10" r="3"></circle>
           </svg>
           <span class="pilula__texto" data-i18n="dock.points">Pontos</span>
+        </button>
+        <button
+          type="button"
+          class="pilula ferramenta"
+          data-ferramenta="livre"
+          aria-pressed="false"
+          title="Free straight lines (shortcut: 2 · press P for Pause jump)"
+        >
+          <svg
+            class="icone"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 19 19 5"></path>
+            <circle cx="5" cy="19" r="2"></circle>
+            <circle cx="19" cy="5" r="2"></circle>
+          </svg>
+          <span class="pilula__texto" data-i18n="dock.free">Reta livre</span>
         </button>
         <button
           type="button"
@@ -2271,6 +2300,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=36"></script>
+    <script type="module" src="js/main.js?v=37"></script>
   </body>
 </html>

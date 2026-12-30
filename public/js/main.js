@@ -970,6 +970,15 @@ function aplicarSettings(s) {
   const sliderFidelidade = document.getElementById('input-fidelidade');
   if (sliderFidelidade) sliderFidelidade.value = String(s.followLines);
   atualizarRotuloFidelidade(s.followLines, getCampo('perfilRota'));
+  const mixPct = Math.round(Number(s.mixLivrePct) || 0);
+  const rotuloMix =
+    mixPct <= 0 ? '0% · Ruas' : mixPct >= 100 ? '100% · Livre' : `${mixPct}% · Misto`;
+  const sliderMixLapis = document.getElementById('input-mixed-slider-lapis');
+  const lblMixLapis = document.getElementById('rotulo-mixed-pct-lapis');
+  const chkMixLapis = document.getElementById('chk-mixed-as-pause-lapis');
+  if (sliderMixLapis) sliderMixLapis.value = String(mixPct);
+  if (lblMixLapis) lblMixLapis.textContent = rotuloMix;
+  if (chkMixLapis) chkMixLapis.checked = Boolean(s.mixedAsPause);
   const menuCmdEl = document.getElementById('menu-comandos');
   if (menuCmdEl && !menuCmdEl.hidden) renderizarMenuComandos();
   const imgPane = mapa.getPane('reference-image');
@@ -1363,15 +1372,29 @@ document.getElementById('btn-remover-ultimo')?.addEventListener('click', () => {
 
 // --- Modo Misto, Paint/RPP & Selection Box ----------------------------------
 
-function sincronizarModoMistoUi() {
-  const slider = document.getElementById('input-mixed-slider');
+function sincronizarModoMistoUi(origem = 'forma') {
+  const slider = document.getElementById(
+    origem === 'lapis' ? 'input-mixed-slider-lapis' : 'input-mixed-slider',
+  );
   const pct = Number(slider?.value ?? 0);
-  const chkPause = document.getElementById('chk-mixed-as-pause');
+  const chkPause = document.getElementById(
+    origem === 'lapis' ? 'chk-mixed-as-pause-lapis' : 'chk-mixed-as-pause',
+  );
   definirMixLivre(pct, { tipoSalto: chkPause?.checked ? 'pausa' : 'livre' });
 }
 
-document.getElementById('input-mixed-slider')?.addEventListener('input', sincronizarModoMistoUi);
-document.getElementById('chk-mixed-as-pause')?.addEventListener('change', sincronizarModoMistoUi);
+document
+  .getElementById('input-mixed-slider')
+  ?.addEventListener('input', () => sincronizarModoMistoUi('forma'));
+document
+  .getElementById('chk-mixed-as-pause')
+  ?.addEventListener('change', () => sincronizarModoMistoUi('forma'));
+document
+  .getElementById('input-mixed-slider-lapis')
+  ?.addEventListener('input', () => sincronizarModoMistoUi('lapis'));
+document
+  .getElementById('chk-mixed-as-pause-lapis')
+  ?.addEventListener('change', () => sincronizarModoMistoUi('lapis'));
 
 const btnPintarRuas = document.getElementById('btn-pintar-ruas');
 btnPintarRuas?.addEventListener('click', async () => {
@@ -1834,14 +1857,14 @@ function renderizarMenuComandos() {
         {
           rotulo: t('menu.points'),
           kbd: '1',
-          marcado: estado.ferramentaAtiva === 'rua' && estado.perfilUi !== 'free',
+          marcado: estado.ferramentaAtiva === 'rua',
           acao: () => definirFerramenta('rua'),
         },
         {
           rotulo: t('menu.free'),
           kbd: '2',
-          marcado: estado.perfilUi === 'free',
-          acao: () => document.querySelector('[data-perfil="free"]')?.click(),
+          marcado: estado.ferramentaAtiva === 'livre',
+          acao: () => definirFerramenta('livre'),
         },
         {
           rotulo: t('menu.pencil'),

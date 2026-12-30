@@ -15,13 +15,15 @@
  */
 
 import { getCampo } from '../core/state.js';
+import { getSettings, paramsMixPorPct } from '../core/settings.js';
 import { getMap, obterEstilosDinamicos } from './map.js';
 import { estaOcupado, enfileirarPonto, importarRota, processarLoteLapis } from './draw.js';
 import { douglasPeucker, haversine, reconstruirAlcas, resample, totalLength } from '../core/geo.js';
-import { rotearPontos } from '../services/api.js';
+import { buscarRotaLote, rotearPontos } from '../services/api.js';
 import { ehCampoEditavel } from '../core/utils.js';
 import { mostrarToast } from '../ui/toast.js';
 import { carregarRuasSilencioso, rotearLocalSeCoberto, snapGrafoLocal } from './layers.js';
+import { extrairSegmentosMistos } from './shape-studio.js';
 
 /** Limiares do gesto (exportados para testes). */
 export const CONFIG_LAPIS = Object.freeze({
@@ -479,8 +481,17 @@ async function finalizarDesenho() {
   }
 
   const perfilAtual = getCampo('perfilRota') === 'foot' ? 'foot' : 'bike';
-  const ehLivre = getCampo('perfilUi') === 'free';
-  if (!ehLivre && previewReutilizavel && previewReutilizavel.perfil === perfilAtual) {
+  const prefs = getSettings();
+  const mixPct = Number(prefs.mixLivrePct) || 0;
+  const tipoSalto = prefs.mixedAsPause ? 'pausa' : 'livre';
+  const ehLivre = getCampo('perfilUi') === 'free' || mixPct >= 100;
+
+  if (
+    !ehLivre &&
+    mixPct === 0 &&
+    previewReutilizavel &&
+    previewReutilizavel.perfil === perfilAtual
+  ) {
     const ultimoAtual = pontos[pontos.length - 1];
     const fresco = Date.now() - previewReutilizavel.ts <= 4_000;
     const perto =
@@ -507,7 +518,39 @@ async function finalizarDesenho() {
     return;
   }
 
-  await processarLoteLapis(estrategicos, getCampo('perfilUi') === 'free');
+  if (ehLivre) {
+    if (tipoSalto === 'pausa' && mixPct >= 100) {
+      const pares = estrategicos.map((p) => [p.lat, p.lng]);
+      const modos = new Array(pares.length - 1).fill('pausa');
+      await importarRota(pares, { modosSegmentos: modos });
+      return;
+    }
+    await processarLoteLapis(estrategicos, true);
+    return;
+  }
+
+  if (mixPct > 0) {
+    const rotaRua =
+      (previewReutilizavel && previewReutilizavel.perfil === perfilAtual
+        ? previewReutilizavel.coords
+        : null) ?? (await buscarRotaLote(estrategicos));
+    if (Array.isArray(rotaRua) && rotaRua.length >= 2) {
+      const pMix = paramsMixPorPct(mixPct);
+      const misto = extrairSegmentosMistos(
+        estrategicos.map((p) => [p.lat, p.lng]),
+        rotaRua,
+        { ...pMix, tipoSalto },
+      );
+      if (misto.totalSaltos > 0) {
+        await importarRota(misto.pontos, { modosSegmentos: misto.modos });
+        return;
+      }
+      await importarRota(rotaRua);
+      return;
+    }
+  }
+
+  await processarLoteLapis(estrategicos, false);
 }
 
 export function cancelarLapis() {

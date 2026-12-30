@@ -29,6 +29,8 @@ export const SETTINGS_PADRAO = Object.freeze({
   showOverlapOrange: true,
   scaleBar: true,
   coordDisplay: false,
+  mixLivrePct: 0,
+  mixedAsPause: false,
   statsVisible: Object.freeze({
     distance: true,
     time: true,
@@ -80,6 +82,8 @@ function mesclar(parcial) {
   base.showOverlapOrange = parcial.showOverlapOrange !== false;
   base.scaleBar = parcial.scaleBar !== false;
   base.coordDisplay = Boolean(parcial.coordDisplay);
+  base.mixLivrePct = Math.round(limitarNumero(parcial.mixLivrePct, 0, 100, base.mixLivrePct));
+  base.mixedAsPause = Boolean(parcial.mixedAsPause);
 
   if (parcial.statsVisible && typeof parcial.statsVisible === 'object') {
     for (const k of Object.keys(base.statsVisible)) {
@@ -166,6 +170,28 @@ export function inscreverSettings(fn) {
 export function descreverFollowLines(nivel) {
   const n = Math.round(limitarNumero(nivel, 1, 3, 2));
   return t(`follow.desc${n}`);
+}
+
+/**
+ * Converte a porcentagem unificada `Equilíbrio (Ruas ↔ Livre)` em parâmetros
+ * geométricos para `Forma` e `Lápis`.
+ * @param {number} pct
+ */
+export function paramsMixPorPct(pct) {
+  const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+  if (clamped <= 0) {
+    return { minAirM: 40, minRatio: Infinity, maxStrayM: Infinity, maxSaltosRatio: 0 };
+  }
+  if (clamped >= 100) {
+    return { minAirM: 0, minRatio: 1.0, maxStrayM: 0, maxSaltosRatio: 1 };
+  }
+  const f = clamped / 100;
+  return {
+    minAirM: clamped >= 95 ? 0 : 40,
+    minRatio: Math.round((2.4 - f * 1.38) * 100) / 100,
+    maxStrayM: Math.round(120 - f * 115),
+    maxSaltosRatio: f,
+  };
 }
 
 export function formatarDistanciaUnidade(km, units = atual.units, casas = 2) {

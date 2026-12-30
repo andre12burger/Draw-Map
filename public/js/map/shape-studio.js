@@ -25,6 +25,7 @@ import {
   totalLength,
 } from '../core/geo.js';
 import { getCampo } from '../core/state.js';
+import { atualizarSettings, getSettings, paramsMixPorPct } from '../core/settings.js';
 import { calcularFidelidadeMolde, calcularMetricasRota } from '../core/metrics.js';
 import { atualizarImagem, getImagemReferencia } from './image-overlay.js';
 import {
@@ -507,20 +508,7 @@ export function limparAreaBusca() {
 }
 
 function paramsPorPct(pct) {
-  const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
-  if (clamped <= 0) {
-    return { minAirM: 40, minRatio: Infinity, maxStrayM: Infinity, maxSaltosRatio: 0 };
-  }
-  if (clamped >= 100) {
-    return { minAirM: 0, minRatio: 1.0, maxStrayM: 0, maxSaltosRatio: 1 };
-  }
-  const f = clamped / 100;
-  return {
-    minAirM: clamped >= 95 ? 0 : 40,
-    minRatio: Math.round((2.4 - f * 1.38) * 100) / 100,
-    maxStrayM: Math.round(120 - f * 115),
-    maxSaltosRatio: f,
-  };
+  return paramsMixPorPct(pct);
 }
 
 export function obterGeometriaForma() {
@@ -665,6 +653,12 @@ export function definirMixLivre(pct, opcoes = {}) {
     tipoSaltoMisto = opcoes.tipoSalto;
     const chkPause = document.getElementById('chk-mixed-as-pause');
     if (chkPause) chkPause.checked = tipoSaltoMisto === 'pausa';
+  }
+  if (!opcoes.silenciarSettings) {
+    atualizarSettings({
+      mixLivrePct: clamped,
+      mixedAsPause: tipoSaltoMisto === 'pausa',
+    });
   }
   atualizarRotuloSliderMisto();
   if (formaId && rota && rota.length >= 2) {
@@ -2306,6 +2300,13 @@ export function inicializarEstudioForma({ aoSairDoModo: aoSair } = {}) {
   });
 
   definirAlvoKm(obterAlvoKm());
+  const s = getSettings();
+  if (Number(s.mixLivrePct) > 0 || s.mixedAsPause) {
+    definirMixLivre(s.mixLivrePct, {
+      tipoSalto: s.mixedAsPause ? 'pausa' : 'livre',
+      silenciarSettings: true,
+    });
+  }
 
   document.getElementById('btn-area-fill')?.addEventListener('click', () => preencherAreaBusca());
   document.getElementById('btn-area-erase')?.addEventListener('click', () => {

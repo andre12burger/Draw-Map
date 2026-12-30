@@ -39,19 +39,20 @@ let formaAbertaComMao = false;
 
 function aplicarDom(estado) {
   document.querySelectorAll('[data-ferramenta]').forEach((botao) => {
-    // `livre` é o modo legado equivalente a Points com perfil Free.
-    const ativo =
-      botao.dataset.ferramenta === estado.ferramentaAtiva ||
-      (botao.dataset.ferramenta === 'rua' && estado.ferramentaAtiva === 'livre');
+    const ativo = botao.dataset.ferramenta === estado.ferramentaAtiva;
     botao.classList.toggle('ativo', ativo);
     botao.setAttribute('aria-pressed', String(ativo));
   });
 
   document.querySelectorAll('[data-perfil]').forEach((botao) => {
-    const ativo = botao.dataset.perfil === estado.perfilUi;
+    const ativo =
+      botao.dataset.perfil === estado.perfilRota || botao.dataset.perfil === estado.perfilUi;
     botao.classList.toggle('ativo', ativo);
     botao.setAttribute('aria-pressed', String(ativo));
   });
+
+  const blocoMixLapis = document.getElementById('bloco-mix-lapis');
+  if (blocoMixLapis) blocoMixLapis.hidden = estado.ferramentaAtiva !== 'lapis';
 
   const rotulo = document.getElementById('painel-perfil-rotulo');
   if (rotulo) {
@@ -131,7 +132,11 @@ export function definirFerramenta(ferramenta) {
   limparPrevia();
 
   const alteracoes = { ferramentaAtiva: ferramenta };
-  if (ferramenta === 'livre') alteracoes.perfilUi = 'free';
+  if (ferramenta === 'livre') {
+    alteracoes.perfilUi = 'free';
+  } else if (ferramenta === 'rua' && getCampo('perfilUi') === 'free') {
+    alteracoes.perfilUi = getCampo('perfilRota') === 'bike' ? 'bike' : 'foot';
+  }
 
   atualizarEstado(alteracoes, { registrarHistorico: false });
 
@@ -199,14 +204,8 @@ export function inicializarToolbar() {
     if (ehCampoEditavel(evento.target)) return;
 
     if (evento.key.toLowerCase() === 'h') definirFerramenta('mao');
-    if (evento.key === '1') {
-      if (getCampo('perfilUi') === 'free' || getCampo('perfilUi') === 'pause') {
-        definirPerfil('foot');
-      } else {
-        definirFerramenta('rua');
-      }
-    }
-    if (evento.key === '2') definirPerfil('free');
+    if (evento.key === '1') definirFerramenta('rua');
+    if (evento.key === '2') definirFerramenta('livre');
     if (evento.key === '3') definirFerramenta('lapis');
     if (evento.key === '4') definirFerramenta('forma');
     if (evento.key.toLowerCase() === 'p') alternarModoPausa();

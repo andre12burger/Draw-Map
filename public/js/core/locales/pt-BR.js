@@ -83,7 +83,7 @@ export const PT_BR = Object.freeze({
   'dock.hand': 'Mão',
   'dock.cycling': 'Ciclismo',
   'dock.walking': 'Caminhada',
-  'dock.free': 'Livre',
+  'dock.free': 'Reta livre',
   'dock.pause': 'Pausa',
   'dock.points': 'Pontos',
   'dock.pencil': 'Lápis',
