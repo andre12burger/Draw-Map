@@ -38,8 +38,12 @@ import {
   alternarCamadaBarreiras,
   alternarCamadaCobertura,
   alternarCamadaRuas,
+  carregarRuasSilencioso,
   definirCoresCamadas,
+  obterGrafoLocal,
+  rotearLocalSeCoberto,
 } from './map/layers.js';
+import { obterPerfilRotaApi, rotearPontos } from './services/api.js';
 import { atualizarEstilos, configurarHandlers, redesenhar } from './map/render.js';
 import {
   alternarModoSegmento,
@@ -1506,7 +1510,14 @@ function atualizarBotoesAcaoSelecao() {
   if (barraSelTransform) barraSelTransform.hidden = !modoMoverSel;
 }
 
+let timerPreviewTf = null;
+let ctrlPreviewTf = null;
+
 function removerAlcaMoverSelecao() {
+  clearTimeout(timerPreviewTf);
+  timerPreviewTf = null;
+  ctrlPreviewTf?.abort();
+  ctrlPreviewTf = null;
   if (grupoTransformSel) {
     mapa.removeLayer(grupoTransformSel);
     grupoTransformSel = null;
@@ -1639,12 +1650,103 @@ window.addEventListener('keydown', (evento) => {
   if (k === 's') {
     evento.preventDefault();
     alternarModoSelecao();
+  } else if (k === 'escape' && modoMoverSel) {
+    removerAlcaMoverSelecao();
+    desenharDestaqueSelecao(selecaoRecorte);
+    atualizarBotoesAcaoSelecao();
+  } else if (k === 'enter' && modoMoverSel) {
+    evento.preventDefault();
+    document.getElementById('btn-sel-transform-apply')?.click();
   } else if (k === 'escape' && getCampo('ferramentaAtiva') === 'selecionar') {
     alternarModoSelecao();
   }
 });
 btnSelBox?.addEventListener('click', () => definirTipoSelecao('box'));
 btnSelLasso?.addEventListener('click', () => definirTipoSelecao('lasso'));
+
+function agendarPreviewRuasTransform() {
+  if (!tfEstado) return;
+  const tf = tfEstado;
+  clearTimeout(timerPreviewTf);
+  ctrlPreviewTf?.abort();
+  ctrlPreviewTf = null;
+
+  const temLocal = Boolean(obterGrafoLocal());
+  const delay = temLocal ? 80 : 400;
+
+  timerPreviewTf = setTimeout(async () => {
+    timerPreviewTf = null;
+    if (tf !== tfEstado) return;
+    const { pivot, dLat, dLng, scale, rotRad, pedacos, ancoraInicio, ancoraFim, previewRuas } = tf;
+    if (!previewRuas) return;
+
+    const pares = [];
+    if (ancoraInicio && pedacos[0]?.polyline?.length) {
+      const [lat, lng] = transformarCoord(
+        pedacos[0].polyline[0][0],
+        pedacos[0].polyline[0][1],
+        pivot,
+        { dLat, dLng, scale, rotRad },
+      );
+      pares.push([
+        { lat: ancoraInicio[0], lng: ancoraInicio[1] },
+        { lat, lng },
+      ]);
+    }
+    const ult = pedacos[pedacos.length - 1];
+    if (ancoraFim && ult?.polyline?.length) {
+      const pEnd = ult.polyline[ult.polyline.length - 1];
+      const [lat, lng] = transformarCoord(pEnd[0], pEnd[1], pivot, { dLat, dLng, scale, rotRad });
+      pares.push([
+        { lat, lng },
+        { lat: ancoraFim[0], lng: ancoraFim[1] },
+      ]);
+    }
+
+    const perfilAtivo = obterPerfilRotaApi();
+    const usarLocal = temLocal && perfilAtivo === 'shortest' && getCampo('perfilRota') !== 'bike';
+    const novasLinhas = [];
+
+    if (usarLocal) {
+      for (const par of pares) {
+        const res = rotearLocalSeCoberto(par);
+        if (res && res.length >= 2) novasLinhas.push(res.map(([a, b]) => [a, b]));
+      }
+      if (tf === tfEstado) {
+        previewRuas.clearLayers();
+        for (const pts of novasLinhas) {
+          L.polyline(pts, {
+            color: '#0f766e',
+            weight: 3.5,
+            opacity: 0.72,
+            interactive: false,
+          }).addTo(previewRuas);
+        }
+      }
+      return;
+    }
+
+    // Fora do snapshot local: faz no máximo 1 chamada debounced por pausa de arrasto.
+    ctrlPreviewTf = new AbortController();
+    const sinal = ctrlPreviewTf.signal;
+    const perfil = getCampo('perfilRota') === 'bike' ? 'bike' : 'shortest';
+    for (const par of pares) {
+      if (sinal.aborted || tf !== tfEstado) return;
+      const res = await rotearPontos(par, { perfil, sinal, timeout: 6_000 });
+      if (res && res.length >= 2) novasLinhas.push(res.map(([a, b]) => [a, b]));
+    }
+    if (sinal.aborted || tf !== tfEstado) return;
+    previewRuas.clearLayers();
+    for (const pts of novasLinhas) {
+      L.polyline(pts, {
+        color: '#0f766e',
+        weight: 3.5,
+        opacity: 0.72,
+        interactive: false,
+      }).addTo(previewRuas);
+    }
+  }, delay);
+}
 
 function atualizarPreviewTransformSel() {
   if (!tfEstado) return;
@@ -1655,6 +1757,10 @@ function atualizarPreviewTransformSel() {
     scale,
     rotRad,
     previewLinhas,
+    previewConectores,
+    ancoraInicio,
+    ancoraFim,
+    pedacos,
     alcaCentro,
     alcaRot,
     alcaEscala,
@@ -1662,12 +1768,42 @@ function atualizarPreviewTransformSel() {
     baseRotOff,
     baseEscOff,
   } = tfEstado;
-  for (let i = 0; i < tfEstado.pedacos.length; i += 1) {
-    const p = tfEstado.pedacos[i];
+  for (let i = 0; i < pedacos.length; i += 1) {
+    const p = pedacos[i];
     const pts = p.polyline.map(([lat, lng]) =>
       transformarCoord(lat, lng, pivot, { dLat, dLng, scale, rotRad }),
     );
     previewLinhas[i]?.setLatLngs(pts);
+  }
+  if (previewConectores) {
+    previewConectores.clearLayers();
+    if (ancoraInicio && pedacos[0]?.polyline?.length) {
+      const p0 = transformarCoord(pedacos[0].polyline[0][0], pedacos[0].polyline[0][1], pivot, {
+        dLat,
+        dLng,
+        scale,
+        rotRad,
+      });
+      L.polyline([ancoraInicio, p0], {
+        color: '#64748b',
+        weight: 2,
+        dashArray: '4, 5',
+        opacity: 0.7,
+        interactive: false,
+      }).addTo(previewConectores);
+    }
+    const ult = pedacos[pedacos.length - 1];
+    if (ancoraFim && ult?.polyline?.length) {
+      const pEnd = ult.polyline[ult.polyline.length - 1];
+      const p1 = transformarCoord(pEnd[0], pEnd[1], pivot, { dLat, dLng, scale, rotRad });
+      L.polyline([p1, ancoraFim], {
+        color: '#64748b',
+        weight: 2,
+        dashArray: '4, 5',
+        opacity: 0.7,
+        interactive: false,
+      }).addTo(previewConectores);
+    }
   }
   const cLat = pivot.lat + dLat;
   const cLng = pivot.lng + dLng;
@@ -1694,6 +1830,7 @@ function atualizarPreviewTransformSel() {
     const deg = Math.round((rotRad * 180) / Math.PI);
     selTransformInfo.textContent = `${Math.round(scale * 100)}% · ${deg}°`;
   }
+  agendarPreviewRuasTransform();
 }
 
 btnSelMove?.addEventListener('click', () => {
@@ -1731,8 +1868,28 @@ btnSelMove?.addEventListener('click', () => {
   const baseEscDist = Math.max(10, Math.hypot(baseEscOff.lat * mLat, baseEscOff.lng * mLng));
   const baseRotAng = Math.atan2(baseRotOff.lat * mLat, baseRotOff.lng * mLng);
 
+  if (!obterGrafoLocal()) {
+    void carregarRuasSilencioso({ apenasSnapshot: true });
+  }
+  const estadoAtual = getEstado();
+  const coordsAtual = estadoAtual.coordenadasNiveis || [];
+  const pPri = selecaoRecorte.pedacos[0];
+  const pUlt = selecaoRecorte.pedacos[selecaoRecorte.pedacos.length - 1];
+  const ancoraInicio = pPri.entraNaBorda
+    ? [pPri.inicio.pt[0], pPri.inicio.pt[1]]
+    : pPri.segIdx > 1 && coordsAtual[pPri.segIdx - 1]
+      ? [coordsAtual[pPri.segIdx - 1].lat, coordsAtual[pPri.segIdx - 1].lng]
+      : null;
+  const ancoraFim = pUlt.saiNaBorda
+    ? [pUlt.fim.pt[0], pUlt.fim.pt[1]]
+    : pUlt.segIdx < coordsAtual.length - 1 && coordsAtual[pUlt.segIdx]
+      ? [coordsAtual[pUlt.segIdx].lat, coordsAtual[pUlt.segIdx].lng]
+      : null;
+
   limparDestaqueSelecao();
   const grupo = L.layerGroup().addTo(mapa);
+  const previewConectores = L.layerGroup().addTo(grupo);
+  const previewRuas = L.layerGroup().addTo(grupo);
   const cantosBase = [
     [sLat, wLng],
     [sLat, eLng],
@@ -1791,6 +1948,10 @@ btnSelMove?.addEventListener('click', () => {
     baseEscOff,
     moldura,
     previewLinhas,
+    previewConectores,
+    previewRuas,
+    ancoraInicio,
+    ancoraFim,
     alcaCentro,
     alcaRot,
     alcaEscala,

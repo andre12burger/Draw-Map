@@ -610,6 +610,15 @@ function metricasSpot(spot) {
   };
 }
 
+function filtrarOutliersSpots(outros, baselineRaw, alvoKmRef) {
+  const refKm = Math.max(0.5, Number(alvoKmRef) || baselineRaw?.distanciaKm || 2);
+  const maxKm = Math.max(refKm * 3.5, (baselineRaw?.distanciaKm || refKm) * 3);
+  const limpos = outros.filter(
+    (r) => (r.matchPct ?? 0) >= 10 && (r.distanciaKm ?? 0) <= maxKm && (r.offRoadM ?? 0) <= 250,
+  );
+  return limpos.length > 0 ? limpos : outros.slice(0, 3);
+}
+
 function atualizarSpotsParaModoMisto() {
   if (spotsAtuais.length === 0) return;
   const atualizados = spotsAtuais.map((spot) => {
@@ -627,9 +636,11 @@ function atualizarSpotsParaModoMisto() {
     };
   });
   const baseline = atualizados.find((r) => r.label === 'Where it was') || null;
-  const outros = atualizados
-    .filter((r) => r.label !== 'Where it was')
-    .sort((a, b) => b.score - a.score);
+  const outros = filtrarOutliersSpots(
+    atualizados.filter((r) => r.label !== 'Where it was').sort((a, b) => b.score - a.score),
+    baseline,
+    alvoKm,
+  );
   spotsAtuais = baseline ? [baseline, ...outros] : outros;
   renderizarListaSpots(spotsAtuais, aplicarSpotAtual);
 }
@@ -1997,6 +2008,7 @@ export async function gerarSpots({ aplicarMelhor = false } = {}) {
         'Nenhum local coube 100% na área pintada — reduza a distância alvo ou amplie a máscara.';
     }
   }
+  outros = filtrarOutliersSpots(outros, baselineRaw, alvoKm);
   const ordenados = (baseline ? [baseline, ...outros] : outros).map((s) => ({
     ...s,
     deltaF1: baselineRaw && s !== baselineRaw ? s.matchPct - baselineRaw.matchPct : 0,

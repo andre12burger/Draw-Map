@@ -41,10 +41,12 @@ describe('text-shape (Hershey single-stroke)', () => {
     expect(outline.points.length).toBeGreaterThan(criarFormaTexto('HI').points.length);
 
     const block = criarFormaTexto('2026', { estilo: 'block' });
-    const grid = criarFormaTexto('LOVE', { estilo: 'grid' });
+    const grid = criarFormaTexto('2025', { estilo: 'grid' });
     expect(block.id).toBe('texto-block-2026');
     expect(block.points.length).toBeGreaterThan(criarFormaTexto('2026').points.length);
-    expect(grid.id).toBe('texto-grid-love');
-    expect(grid.points.length).toBeGreaterThan(criarFormaTexto('LOVE').points.length);
+    expect(grid.id).toBe('texto-grid-2025');
+    expect(grid.tension).toBe(0);
+    expect(grid.points.length).toBeGreaterThanOrEqual(50);
+    expect(grid.points.every(([x, y]) => x >= 0 && x <= 1 && y >= 0 && y <= 1)).toBe(true);
   });
 });
