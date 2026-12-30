@@ -5,7 +5,7 @@
  * penalidade por curvas, ganho de elevação (D+), Match %, Stray e Corners Kept.
  */
 
-import { haversine } from './geo.js';
+import { douglasPeucker, haversine } from './geo.js';
 
 const VELOCIDADE_KMH = Object.freeze({
   bike: 18,
@@ -321,4 +321,52 @@ export function detectarVerticesSaltoIsolados(coordenadasNiveis, modosTraco = []
   }
 
   return { indices, runs, total: indices.length, maxRun };
+}
+
+/**
+ * Remove pontos duplicados/jitter (`< minDistM`) e pontos quase colineares
+ * (`douglasPeucker` com `tolColinearM`) dentro dos segmentos ativos, sem
+ * alterar extremidades, waypoints de usuário nem segmentos `pausa`.
+ * @param {Array<Array<[number, number, number?]>>} segmentosRota
+ * @param {Array<string>} [modosTraco=[]]
+ * @param {{minDistM?:number, tolColinearM?:number}} [opcoes]
+ * @returns {{segmentos:Array<Array<number[]>>, removidos:number, totalAntes:number, totalDepois:number}}
+ */
+export function simplificarRuidoSegmentos(
+  segmentosRota,
+  modosTraco = [],
+  { minDistM = 1.5, tolColinearM = 2.0 } = {},
+) {
+  const arr = Array.isArray(segmentosRota) ? segmentosRota : [];
+  const modos = Array.isArray(modosTraco) ? modosTraco : [];
+  let totalAntes = 0;
+  let totalDepois = 0;
+
+  const segmentos = arr.map((seg, idx) => {
+    if (!Array.isArray(seg)) return [];
+    totalAntes += seg.length;
+    if (idx === 0 || modos[idx] === 'pausa' || seg.length < 3) {
+      totalDepois += seg.length;
+      return seg.slice();
+    }
+
+    const dedup = [seg[0]];
+    for (let i = 1; i < seg.length - 1; i += 1) {
+      if (haversine(dedup[dedup.length - 1], seg[i]) >= minDistM) {
+        dedup.push(seg[i]);
+      }
+    }
+    dedup.push(seg[seg.length - 1]);
+
+    const limpo = dedup.length >= 3 ? douglasPeucker(dedup, tolColinearM) : dedup;
+    totalDepois += limpo.length;
+    return limpo;
+  });
+
+  return {
+    segmentos,
+    removidos: Math.max(0, totalAntes - totalDepois),
+    totalAntes,
+    totalDepois,
+  };
 }

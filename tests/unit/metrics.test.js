@@ -3,6 +3,7 @@ import {
   calcularFidelidadeMolde,
   calcularMetricasRota,
   detectarVerticesSaltoIsolados,
+  simplificarRuidoSegmentos,
 } from '../../public/js/core/metrics.js';
 
 describe('metrics', () => {
@@ -118,5 +119,30 @@ describe('metrics', () => {
       total: 4,
       maxRun: 3,
     });
+  });
+
+  it('remove micro-jitter e pontos colineares preservando pontas e segmentos em pausa', () => {
+    const segs = [
+      [[-32.04, -52.12]],
+      [
+        [-32.04, -52.12],
+        [-32.040005, -52.12], // ~0.5m duplicado
+        [-32.0405, -52.12], // colinear
+        [-32.041, -52.12], // colinear
+        [-32.0415, -52.12], // extremo final
+      ],
+      [
+        [-32.0415, -52.12],
+        [-32.042, -52.12],
+        [-32.0425, -52.12],
+      ],
+    ];
+    const res = simplificarRuidoSegmentos(segs, ['rua', 'rua', 'pausa']);
+    expect(res.segmentos[1]).toHaveLength(2);
+    expect(res.segmentos[1][0]).toEqual([-32.04, -52.12]);
+    expect(res.segmentos[1][1]).toEqual([-32.0415, -52.12]);
+    // Segmento em pausa permanece intocado
+    expect(res.segmentos[2]).toHaveLength(3);
+    expect(res.removidos).toBe(3);
   });
 });

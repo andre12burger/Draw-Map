@@ -1995,6 +1995,31 @@ input {
   font-variant-numeric: tabular-nums;
 }
 
+.spots-area-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.spots-area-select select {
+  flex: 1;
+  min-width: 0;
+  max-width: 145px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.spots-search-bbox {
+  pointer-events: none;
+}
+
 .secao-spots {
   display: flex;
   flex-direction: column;

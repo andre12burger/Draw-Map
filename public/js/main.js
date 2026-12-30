@@ -52,7 +52,9 @@ import {
   idaEVolta,
   inverterIntervalo,
   inverterRota,
+  limparRuidoRota,
   limparTudo,
+  manterIntervalo,
   refazer,
   removerIntervalo,
   removerPonto,
@@ -1385,9 +1387,44 @@ document.getElementById('btn-sel-pause')?.addEventListener('click', async () => 
   await definirModoIntervalo(intervaloSelecionado.min, intervaloSelecionado.max, 'pausa');
   limparSelecaoCaixa();
 });
+document.getElementById('btn-limpar-ruido')?.addEventListener('click', () => {
+  const res = limparRuidoRota();
+  if (!res) return;
+  if (res.removidos <= 0) {
+    mostrarToast('Nenhum ponto redundante encontrado.', { tipo: 'info', duracao: 2000 });
+    return;
+  }
+  mostrarToast(
+    `Ruído limpo: ${res.removidos} ponto${res.removidos > 1 ? 's' : ''} removido${res.removidos > 1 ? 's' : ''} (${res.totalAntes} → ${res.totalDepois}).`,
+    { tipo: 'sucesso', duracao: 2600 },
+  );
+});
+
 document.getElementById('btn-sel-reverse')?.addEventListener('click', () => {
   if (!intervaloSelecionado) return;
   inverterIntervalo(intervaloSelecionado.min, intervaloSelecionado.max);
+  limparSelecaoCaixa();
+});
+document.getElementById('btn-sel-split')?.addEventListener('click', () => {
+  if (!intervaloSelecionado) return;
+  const alvo = Math.floor((intervaloSelecionado.min + intervaloSelecionado.max) / 2);
+  if (dividirNoPonto(alvo)) {
+    mostrarToast('Rota dividida com salto de pausa.', { tipo: 'info', duracao: 2000 });
+  } else {
+    mostrarToast('Selecione ao menos um ponto intermediário para dividir.', {
+      tipo: 'aviso',
+      duracao: 2000,
+    });
+  }
+  limparSelecaoCaixa();
+});
+document.getElementById('btn-sel-keep')?.addEventListener('click', () => {
+  if (!intervaloSelecionado) return;
+  if (manterIntervalo(intervaloSelecionado.min, intervaloSelecionado.max)) {
+    mostrarToast('Trechos externos removidos (Ctrl+Z desfaz).', { tipo: 'sucesso', duracao: 2200 });
+  } else {
+    mostrarToast('Selecione ao menos 2 pontos para manter.', { tipo: 'aviso', duracao: 2000 });
+  }
   limparSelecaoCaixa();
 });
 document.getElementById('btn-sel-delete')?.addEventListener('click', async () => {

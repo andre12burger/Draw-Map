@@ -11,7 +11,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="css/style.css?v=24" />
+    <link rel="stylesheet" href="css/style.css?v=25" />
 
     <script src="vendor/leaflet/leaflet.js"></script>
   </head>
@@ -370,11 +370,20 @@
             <button
               type="button"
               id="btn-otimizar-rpp"
-              class="btn btn-contorno btn-mini btn-full"
+              class="btn btn-contorno btn-mini"
               data-i18n="route.optimize"
               title="Executar otimizador RPP para reduzir distância e repetição"
             >
               Otimizar rota (RPP)
+            </button>
+            <button
+              type="button"
+              id="btn-limpar-ruido"
+              class="btn btn-contorno btn-mini"
+              data-i18n="route.clean_noise"
+              title="Remover micro-pontos duplicados e ruído colinear preservando curvas e pausas"
+            >
+              Limpar ruído
             </button>
           </div>
           <div id="banner-rpp" class="banner-fantasma" role="status" aria-live="polite" hidden>
@@ -747,6 +756,14 @@
               <label for="input-spot-stretch">Stretch %</label>
               <input type="number" id="input-spot-stretch" min="0" max="30" step="5" value="10" />
             </div>
+            <label class="spots-area-select" for="select-spot-area">
+              <span data-i18n="shapes.search_area">Área de busca</span>
+              <select id="select-spot-area">
+                <option value="tight" selected data-i18n="shapes.area_tight">Bairro (~1×)</option>
+                <option value="viewport" data-i18n="shapes.area_viewport">Vista atual</option>
+                <option value="wide" data-i18n="shapes.area_wide">Ampla (~2×)</option>
+              </select>
+            </label>
           </div>
         </details>
 
@@ -1625,6 +1642,22 @@
       </button>
       <button
         type="button"
+        id="btn-sel-split"
+        class="btn btn-contorno btn-mini"
+        data-i18n="sel.split"
+      >
+        Dividir
+      </button>
+      <button
+        type="button"
+        id="btn-sel-keep"
+        class="btn btn-contorno btn-mini"
+        data-i18n="sel.keep_only"
+      >
+        Manter só
+      </button>
+      <button
+        type="button"
         id="btn-sel-delete"
         class="btn btn-perigo-sutil btn-mini"
         data-i18n="sel.delete"
@@ -2049,6 +2082,6 @@
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script type="module" src="js/main.js?v=25"></script>
+    <script type="module" src="js/main.js?v=26"></script>
   </body>
 </html>

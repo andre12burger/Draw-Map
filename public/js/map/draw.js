@@ -9,6 +9,7 @@
 import { commitEstado, desfazerUltimo, getEstado, refazerUltimo } from '../core/state.js';
 import { buscarRota, buscarRotaLote, obterPontoRua } from '../services/api.js';
 import { calcularDistanciaTotal, distanciaMetros } from './distance.js';
+import { simplificarRuidoSegmentos } from '../core/metrics.js';
 import { getMap } from './map.js';
 import { obterSnapRecente } from './preview.js';
 import { redesenhar } from './render.js';
@@ -1087,4 +1088,51 @@ export function inverterIntervalo(inicio, fim) {
   estado.modosTraco.splice(a + 1, b - a, ...modosSub);
   aplicar(estado);
   return true;
+}
+
+/**
+ * Mantém apenas o intervalo inclusivo `[inicio..fim]` (equivalente ao Clean
+ * `outside` do gpx.studio) em uma única transação reversível via Ctrl+Z.
+ * @param {number} inicio
+ * @param {number} fim
+ * @returns {boolean}
+ */
+export function manterIntervalo(inicio, fim) {
+  if (ocupado) return false;
+  const estado = getEstado();
+  const n = estado.coordenadasNiveis.length;
+  const a = Math.max(0, Math.min(inicio, fim));
+  const b = Math.min(n - 1, Math.max(inicio, fim));
+  if (b - a < 1) return false;
+  if (a === 0 && b === n - 1) return false;
+
+  const coords = estado.coordenadasNiveis.slice(a, b + 1);
+  const segs = estado.segmentosRota.slice(a, b + 1);
+  const modos = estado.modosTraco.slice(a, b + 1);
+  segs[0] = [[coords[0].lat, coords[0].lng]];
+  modos[0] = 'rua';
+
+  estado.coordenadasNiveis = coords;
+  estado.segmentosRota = segs;
+  estado.modosTraco = modos;
+  aplicar(estado);
+  return true;
+}
+
+/**
+ * Limpa pontos duplicados e micro-ruído colinear dentro dos segmentos ativos
+ * sem alterar extremidades, waypoints de usuário nem segmentos `pausa`.
+ * @param {{minDistM?:number, tolColinearM?:number}} [opcoes]
+ * @returns {{removidos:number, totalAntes:number, totalDepois:number}|null}
+ */
+export function limparRuidoRota(opcoes = {}) {
+  if (ocupado) return null;
+  const estado = getEstado();
+  const res = simplificarRuidoSegmentos(estado.segmentosRota, estado.modosTraco, opcoes);
+  if (res.removidos <= 0) {
+    return { removidos: 0, totalAntes: res.totalAntes, totalDepois: res.totalDepois };
+  }
+  estado.segmentosRota = res.segmentos;
+  aplicar(estado);
+  return { removidos: res.removidos, totalAntes: res.totalAntes, totalDepois: res.totalDepois };
 }

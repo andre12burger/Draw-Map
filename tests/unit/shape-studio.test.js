@@ -28,6 +28,7 @@ import {
   aplicarFormaPersonalizada,
   aplicarTextoComoForma,
   atualizarAlvo,
+  calcularBboxBusca,
   calcularWaypointsDaForma,
   definirMixLivre,
   definirModoMisto,
@@ -35,6 +36,7 @@ import {
   fecharEstudioForma,
   inicializarEstudioForma,
   perimetroDaForma,
+  restringirCentroAoBbox,
   selecionarForma,
   usarRotaAtual,
 } from '../../public/js/map/shape-studio.js';
@@ -350,5 +352,51 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
     definirMixLivre(0);
     expect(document.getElementById('rotulo-mixed-pct').textContent).toBe('0% · Ruas');
     expect(document.getElementById('input-mixed-slider').value).toBe('0');
+  });
+
+  it('calcularBboxBusca limita área em 0.50° e restringirCentroAoBbox contém candidatos', () => {
+    const centro = { lat: -32.04, lng: -52.12 };
+    const tight = calcularBboxBusca(centro, 1000, 'tight');
+    const wide = calcularBboxBusca(centro, 1000, 'wide');
+    expect(wide.maxLat - wide.minLat).toBeGreaterThan(tight.maxLat - tight.minLat);
+
+    // Viewport gigante é limitado defensivamente em 0.50° por eixo
+    const huge = {
+      getSouth: () => -35,
+      getNorth: () => -29,
+      getWest: () => -56,
+      getEast: () => -48,
+    };
+    const vp = calcularBboxBusca(centro, 1000, 'viewport', huge);
+    expect(vp.maxLat - vp.minLat).toBeCloseTo(0.5, 4);
+    expect(vp.maxLng - vp.minLng).toBeCloseTo(0.5, 4);
+
+    const clamped = restringirCentroAoBbox({ lat: -31, lng: -53 }, tight);
+    expect(clamped.lat).toBeCloseTo(tight.maxLat, 6);
+    expect(clamped.lng).toBeCloseTo(tight.minLng, 6);
+  });
+
+  it('extrairSegmentosMistos classifica corridor same/widened/skipped', () => {
+    const wps = [
+      [-32.04, -52.12],
+      [-32.04, -52.118],
+      [-32.04, -52.116],
+      [-32.04, -52.114],
+    ];
+    const rota = [
+      [-32.04, -52.12, 0],
+      [-32.04, -52.118, 0], // aresta 0: reta exata -> same
+      [-32.04027, -52.117, 0], // aresta 1: leve desvio ~30m -> widened
+      [-32.04, -52.116, 0],
+      [-32.0412, -52.115, 0], // aresta 2: desvio grande >35m -> skipped
+      [-32.04, -52.114, 0],
+    ];
+    const res = extrairSegmentosMistos(wps, rota, {
+      minAirM: 40,
+      minRatio: 1.25,
+      maxStrayM: 35,
+      tipoSalto: 'livre',
+    });
+    expect(res.corridor).toEqual({ same: 1, widened: 1, skipped: 1 });
   });
 });

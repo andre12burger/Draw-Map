@@ -503,6 +503,16 @@ export function renderizarListaSpots(spots, aoSelecionar, ativoLabel = '') {
           ? 'spot-row'
           : 'spot-card';
 
+    const cor = spot.corridor;
+    const corTxt = cor
+      ? ` · Corridor ${cor.same} exact / ${cor.widened} widened / ${cor.skipped} straight`
+      : '';
+    const vsTxt =
+      spot.label !== 'Where it was' && Number.isFinite(spot.deltaF1)
+        ? ` · vs original: ${spot.deltaF1 >= 0 ? '+' : ''}${spot.deltaF1}% F1, ${spot.deltaKm >= 0 ? '+' : ''}${spot.deltaKm.toFixed(1)} km`
+        : '';
+    btn.title = `${spot.label}: ${spot.matchPct}% F1 · ${spot.overlapPct}% overlap · ${formatarKm(spot.distanciaKm)} km${corTxt}${vsTxt}`;
+
     if (spotsEmNumeros) {
       const nome = document.createElement('strong');
       nome.textContent = spot.label;

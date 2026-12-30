@@ -75,6 +75,7 @@ let formaNome = 'estrela';
 let alvoKm = 2;
 let rota = null;
 let camadaRota = null;
+let camadaBboxBusca = null;
 let versao = 0;
 let controlador = null;
 let temporizador = null;
@@ -89,6 +90,101 @@ let tipoSaltoMisto = 'livre';
 let spotsAtuais = [];
 let rotaModos = null;
 let aplicarSpotAtual = () => {};
+let corredorAtual = null;
+
+const MAX_BBOX_SPAN_DEG = 0.5;
+
+/**
+ * Calcula a caixa delimitadora explícita (`bounded bbox`, máx. `0.50°`/eixo)
+ * para impedir que `Spots` disperse candidatos longe do bairro escolhido.
+ * @param {{lat:number, lng:number}} centro
+ * @param {number} tamanhoM
+ * @param {'tight'|'viewport'|'wide'} [modo='tight']
+ * @param {{getSouth?:Function, getNorth?:Function, getWest?:Function, getEast?:Function}|null} [mapaBounds=null]
+ */
+export function calcularBboxBusca(centro, tamanhoM, modo = 'tight', mapaBounds = null) {
+  const lat = Number(centro?.lat) || 0;
+  const lng = Number(centro?.lng) || 0;
+  const cosLat = Math.max(0.1, Math.cos((lat * Math.PI) / 180));
+  const halfCap = MAX_BBOX_SPAN_DEG / 2;
+
+  if (
+    modo === 'viewport' &&
+    mapaBounds &&
+    typeof mapaBounds.getSouth === 'function' &&
+    typeof mapaBounds.getNorth === 'function' &&
+    typeof mapaBounds.getWest === 'function' &&
+    typeof mapaBounds.getEast === 'function'
+  ) {
+    return {
+      minLat: Math.max(lat - halfCap, Number(mapaBounds.getSouth())),
+      maxLat: Math.min(lat + halfCap, Number(mapaBounds.getNorth())),
+      minLng: Math.max(lng - halfCap, Number(mapaBounds.getWest())),
+      maxLng: Math.min(lng + halfCap, Number(mapaBounds.getEast())),
+      modo: 'viewport',
+    };
+  }
+
+  const basePadM =
+    modo === 'wide' ? Math.max(tamanhoM * 1.1, 1000) : Math.max(tamanhoM * 0.45, 450);
+  const dLat = Math.min(halfCap, basePadM / METROS_POR_GRAU);
+  const dLng = Math.min(halfCap, basePadM / (METROS_POR_GRAU * cosLat));
+  return {
+    minLat: lat - dLat,
+    maxLat: lat + dLat,
+    minLng: lng - dLng,
+    maxLng: lng + dLng,
+    modo: modo === 'wide' ? 'wide' : 'tight',
+  };
+}
+
+/**
+ * Restringe um ponto `{lat, lng}` para dentro de um `bbox`.
+ * @param {{lat:number, lng:number}} centro
+ * @param {{minLat:number, maxLat:number, minLng:number, maxLng:number}|null} bbox
+ */
+export function restringirCentroAoBbox(centro, bbox) {
+  if (!bbox) return centro;
+  return {
+    lat: limitar(Number(centro.lat), bbox.minLat, bbox.maxLat),
+    lng: limitar(Number(centro.lng), bbox.minLng, bbox.maxLng),
+  };
+}
+
+function limparBboxBusca() {
+  if (!camadaBboxBusca) return;
+  try {
+    getMap().removeLayer(camadaBboxBusca);
+  } catch {
+    // Em testes sem instância de mapa ativa, ignora.
+  }
+  camadaBboxBusca = null;
+}
+
+function desenharBboxBusca(bbox) {
+  limparBboxBusca();
+  if (!bbox || typeof globalThis.L?.rectangle !== 'function') return;
+  try {
+    camadaBboxBusca = L.rectangle(
+      [
+        [bbox.minLat, bbox.minLng],
+        [bbox.maxLat, bbox.maxLng],
+      ],
+      {
+        color: '#0f766e',
+        weight: 1.5,
+        opacity: 0.65,
+        dashArray: '5, 5',
+        fillColor: '#0f766e',
+        fillOpacity: 0.04,
+        interactive: false,
+        className: 'spots-search-bbox',
+      },
+    ).addTo(getMap());
+  } catch {
+    camadaBboxBusca = null;
+  }
+}
 
 function paramsPorPct(pct) {
   const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
@@ -314,6 +410,7 @@ export function extrairSegmentosMistos(waypoints, rotaPts, opcoes = {}) {
       distanciaAtivaM: Array.isArray(rotaPts) && rotaPts.length >= 2 ? totalLength(rotaPts) : 0,
       totalPausas: 0,
       totalSaltos: 0,
+      corridor: { same: 0, widened: 0, skipped: 0 },
     };
   }
 
@@ -342,6 +439,7 @@ export function extrairSegmentosMistos(waypoints, rotaPts, opcoes = {}) {
   const trechos = [];
   let distanciaAtivaM = 0;
   let totalSaltos = 0;
+  const corridor = { same: 0, widened: 0, skipped: 0 };
 
   for (let k = 0; k < indices.length - 1; k += 1) {
     const ini = indices[k];
@@ -365,8 +463,15 @@ export function extrairSegmentosMistos(waypoints, rotaPts, opcoes = {}) {
       trechos.push({ modo: tipoSalto, pts: [a, b] });
       if (tipoSalto === 'livre') distanciaAtivaM += dAir;
       totalSaltos += 1;
+      corridor.skipped += 1;
     } else {
       distanciaAtivaM += dStreet;
+      const alargado =
+        dAir >= minAirM &&
+        (dStreet / dAir >= Math.max(1.12, minRatio * 0.82) ||
+          maiorStray >= Math.max(20, maxStrayM * 0.7));
+      if (alargado) corridor.widened += 1;
+      else corridor.same += 1;
       const ptsTrecho = [];
       for (let j = ini; j <= fim; j += 1) ptsTrecho.push(rotaPts[j]);
       for (let j = ini + 1; j <= fim; j += 1) {
@@ -389,6 +494,7 @@ export function extrairSegmentosMistos(waypoints, rotaPts, opcoes = {}) {
     distanciaAtivaM,
     totalPausas: totalSaltos,
     totalSaltos,
+    corridor,
   };
 }
 
@@ -416,6 +522,7 @@ function recalcularModosMistos() {
     pontosMistosAtuais = null;
     distanciaAtivaAtualKm = null;
     totalPausasAtual = 0;
+    corredorAtual = null;
     return;
   }
   const wps = waypointsArestasOriginais(forma);
@@ -425,6 +532,7 @@ function recalcularModosMistos() {
   pontosMistosAtuais = misto.totalSaltos > 0 ? misto.pontos : null;
   distanciaAtivaAtualKm = misto.distanciaAtivaM / 1000;
   totalPausasAtual = misto.totalSaltos;
+  corredorAtual = misto.corridor;
 }
 
 function limitar(valor, minimo, maximo) {
@@ -640,10 +748,13 @@ function publicar(extra = {}) {
     (mensagem || 'Move, rotate or resize the shape: the route follows the streets as you go.');
   if (modoMistoAtivo && estadoCalculo === 'pronto') {
     const tipoLabel = opcoesMisto().tipoSalto === 'livre' ? 'straight' : 'Pause';
+    const corLabel = corredorAtual
+      ? ` · Corridor: ${corredorAtual.same} exact, ${corredorAtual.widened} widened, ${corredorAtual.skipped} ${tipoLabel}`
+      : '';
     statusBase =
       totalPausasAtual > 0
-        ? `${statusBase} (${totalPausasAtual} ${tipoLabel} jump${totalPausasAtual > 1 ? 's' : ''} shown dashed.)`
-        : `${statusBase} (Mixed mode: no detour >= ${opcoesMisto().minRatio.toFixed(2)}× yet.)`;
+        ? `${statusBase} (${totalPausasAtual} ${tipoLabel} jump${totalPausasAtual > 1 ? 's' : ''} shown dashed${corLabel}.)`
+        : `${statusBase} (Mixed mode: no detour >= ${opcoesMisto().minRatio.toFixed(2)}× yet${corLabel}.)`;
   }
 
   atualizarPainelForma({
@@ -844,10 +955,12 @@ export function abrirEstudioForma() {
 export function fecharEstudioForma() {
   cancelarCalculo();
   limparCamadaRota();
+  limparBboxBusca();
   if (formaId) removerForma(formaId);
 
   formaId = null;
   rota = null;
+  corredorAtual = null;
   estadoCalculo = 'idle';
   mensagem = '';
   mostrarPainelForma(false);
@@ -971,6 +1084,11 @@ export async function procurarMelhorEncaixe() {
     Number.isFinite(maxKmRaw) && maxKmRaw >= minKm ? maxKmRaw : Math.max(minKm, alvoKm * 1.25);
   const rotMax = Number.isFinite(rotMaxRaw) ? rotMaxRaw : 20;
   const stretchMax = Number.isFinite(stretchMaxRaw) ? stretchMaxRaw / 100 : 0.1;
+  const areaModo = document.getElementById('select-spot-area')?.value || 'tight';
+  const mapaBounds =
+    areaModo === 'viewport' && typeof getMap === 'function' ? getMap()?.getBounds?.() : null;
+  const bboxBusca = calcularBboxBusca(base.center, base.size, areaModo, mapaBounds);
+  desenharBboxBusca(bboxBusca);
 
   const perimetroBase = Math.max(100, perimetroDaForma(base));
   const escalaParaKm = (km) =>
@@ -1061,9 +1179,10 @@ export async function procurarMelhorEncaixe() {
   try {
     const avaliarCandidato = async (cand) => {
       if (meu !== versao) return null;
+      const centroLimitado = restringirCentroAoBbox(cand.center, bboxBusca);
       atualizarForma(formaId, {
         rotation: cand.rotation,
-        center: cand.center,
+        center: centroLimitado,
         size: cand.size,
         scaleX: cand.scaleX,
       });
@@ -1089,6 +1208,12 @@ export async function procurarMelhorEncaixe() {
       let pausas = 0;
       let rotaCard = res;
       let trechosCard = null;
+      let corridor = extrairSegmentosMistos(wpsArestas, res, {
+        minAirM: 40,
+        minRatio: Infinity,
+        maxStrayM: Infinity,
+        tipoSalto: ops.tipoSalto,
+      }).corridor;
       if (modoMistoAtivo) {
         const misto = extrairSegmentosMistos(wpsArestas, res, ops);
         distanciaKm = misto.distanciaAtivaM / 1000;
@@ -1103,6 +1228,7 @@ export async function procurarMelhorEncaixe() {
         desvio = fidMisto.averageStrayM;
         rotaCard = misto.pontos;
         trechosCard = misto.trechos;
+        corridor = misto.corridor;
       }
 
       // Score simétrico honesto: F1 match - desvio médio - overlap real - distância fora do alvo.
@@ -1112,7 +1238,7 @@ export async function procurarMelhorEncaixe() {
         label: cand.label,
         score,
         rotation: cand.rotation,
-        center: cand.center,
+        center: centroLimitado,
         size: cand.size,
         scaleX: cand.scaleX,
         rota: rotaCard,
@@ -1128,6 +1254,7 @@ export async function procurarMelhorEncaixe() {
         overlapPct,
         overlapBasePct,
         pausas,
+        corridor,
         tipoSalto: ops.tipoSalto,
       };
     };
@@ -1147,10 +1274,16 @@ export async function procurarMelhorEncaixe() {
   const outros = resultados
     .filter((r) => r.label !== 'Where it was')
     .sort((a, b) => b.score - a.score);
-  const ordenados = baseline ? [baseline, ...outros] : outros;
-  const melhor = outros[0] ?? baseline;
+  const ordenados = (baseline ? [baseline, ...outros] : outros).map((s) => ({
+    ...s,
+    deltaF1: baseline && s !== baseline ? s.matchPct - baseline.matchPct : 0,
+    deltaKm:
+      baseline && s !== baseline ? Number((s.distanciaKm - baseline.distanciaKm).toFixed(1)) : 0,
+  }));
+  const melhor = ordenados.find((r) => r.label !== 'Where it was') ?? ordenados[0];
 
   if (!melhor) {
+    limparBboxBusca();
     atualizarForma(formaId, {
       rotation: base.rotation,
       center: base.center,
@@ -1180,7 +1313,11 @@ export async function procurarMelhorEncaixe() {
     estadoCalculo = 'pronto';
     const dShow =
       modoMistoAtivo && distanciaAtivaAtualKm !== null ? distanciaAtivaAtualKm : spot.distanciaKm;
-    mensagem = `Better fit found — ${spot.label}: ${spot.matchPct}% F1 · ${spot.overlapPct}% overlap · ${dShow.toFixed(1)} km`;
+    const vsTxt =
+      spot.label !== 'Where it was' && Number.isFinite(spot.deltaF1)
+        ? ` (${spot.deltaF1 >= 0 ? '+' : ''}${spot.deltaF1}% F1 vs original)`
+        : '';
+    mensagem = `Better fit found — ${spot.label}: ${spot.matchPct}% F1 · ${spot.overlapPct}% overlap · ${dShow.toFixed(1)} km${vsTxt}`;
     desenharRota();
     publicar();
   };
