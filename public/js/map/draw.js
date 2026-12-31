@@ -634,6 +634,13 @@ export async function importarRota(pontos, { modosSegmentos = null, substituir =
           coordenadas.push(inicio);
           estado.segmentosRota.push(conexao);
           estado.modosTraco.push('rua');
+        } else {
+          coordenadas.push(inicio);
+          estado.segmentosRota.push([
+            [ultimo.lat, ultimo.lng],
+            [inicio.lat, inicio.lng],
+          ]);
+          estado.modosTraco.push('pausa');
         }
       }
 
@@ -1398,6 +1405,7 @@ export async function aplicarAcaoRecorte(pedacos, acao, transform = null) {
     }
 
     if (acao === 'rua' || acao === 'livre' || acao === 'pausa') {
+      let falhas = 0;
       for (let i = 1; i < mascaraSegs.length; i += 1) {
         if (!mascaraSegs[i]) continue;
         const ant = estado.coordenadasNiveis[i - 1];
@@ -1409,7 +1417,10 @@ export async function aplicarAcaoRecorte(pedacos, acao, transform = null) {
               ? rotearLocalSeCoberto([ant, dest])
               : null;
           const trecho = local ?? (await buscarRota(ant, dest, { modoLivre: false }));
-          if (!trecho) continue;
+          if (!trecho) {
+            falhas += 1;
+            continue;
+          }
           trecho[0] = [ant.lat, ant.lng];
           estado.segmentosRota[i] = trecho;
         } else {
@@ -1419,6 +1430,11 @@ export async function aplicarAcaoRecorte(pedacos, acao, transform = null) {
           ];
         }
         estado.modosTraco[i] = acao;
+      }
+      if (falhas > 0) {
+        mostrarToast(`${falhas} trecho(s) não puderam ser convertidos para rua.`, {
+          tipo: 'aviso',
+        });
       }
       aplicar(estado);
       return true;
@@ -1488,6 +1504,30 @@ export async function aplicarAcaoRecorte(pedacos, acao, transform = null) {
       estado.coordenadasNiveis = estado.coordenadasNiveis.slice(first - 1, last + 1);
       estado.segmentosRota = estado.segmentosRota.slice(first - 1, last + 1);
       estado.modosTraco = estado.modosTraco.slice(first - 1, last + 1);
+      const keepMask = mascaraSegs.slice(first - 1, last + 1);
+      for (let i = 1; i < keepMask.length; i += 1) {
+        if (!keepMask[i]) {
+          const ant = estado.coordenadasNiveis[i - 1];
+          const dest = estado.coordenadasNiveis[i];
+          estado.modosTraco[i] = 'pausa';
+          estado.segmentosRota[i] = [
+            [ant.lat, ant.lng],
+            [dest.lat, dest.lng],
+          ];
+        }
+      }
+      for (let i = estado.modosTraco.length - 1; i >= 2; i -= 1) {
+        if (estado.modosTraco[i] === 'pausa' && estado.modosTraco[i - 1] === 'pausa') {
+          const ant = estado.coordenadasNiveis[i - 2];
+          const dest = estado.coordenadasNiveis[i];
+          estado.coordenadasNiveis.splice(i - 1, 1);
+          estado.segmentosRota.splice(i - 1, 2, [
+            [ant.lat, ant.lng],
+            [dest.lat, dest.lng],
+          ]);
+          estado.modosTraco.splice(i - 1, 2, 'pausa');
+        }
+      }
       const p0 = estado.coordenadasNiveis[0];
       estado.segmentosRota[0] = [[p0.lat, p0.lng]];
       estado.modosTraco[0] = 'rua';

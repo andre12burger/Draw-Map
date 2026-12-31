@@ -204,8 +204,20 @@ export function alternarFavoritoMapa(estilo) {
   return listaFinal;
 }
 
+const CHAVE_ESTILO_MAPA = 'draw-map-style-v1';
+
+function lerEstiloInicial() {
+  try {
+    const salvo = localStorage.getItem(CHAVE_ESTILO_MAPA);
+    if (salvo && ESTILOS_MAPA[salvo]) return salvo;
+  } catch {
+    // Storage indisponível (modo privado/testes).
+  }
+  return 'osm';
+}
+
 let camadaBase = null;
-let estiloMapaAtual = 'osm';
+let estiloMapaAtual = lerEstiloInicial();
 
 function criarCamadaBase(estilo) {
   const cfg = ESTILOS_MAPA[estilo] ?? ESTILOS_MAPA.osm;
@@ -235,6 +247,11 @@ export function definirEstiloMapa(estilo) {
     camadaBase = null;
   }
   estiloMapaAtual = estilo;
+  try {
+    localStorage.setItem(CHAVE_ESTILO_MAPA, estilo);
+  } catch {
+    // Storage indisponível.
+  }
   aplicarAtributoEstilo(instancia, estilo);
   const novaCamada = criarCamadaBase(estilo);
   if (novaCamada) {
@@ -261,7 +278,8 @@ function criarMapa() {
   L.control.zoom({ position: 'bottomright' }).addTo(instancia);
 
   aplicarAtributoEstilo(instancia, estiloMapaAtual);
-  camadaBase = criarCamadaBase(estiloMapaAtual).addTo(instancia);
+  const camadaInicial = criarCamadaBase(estiloMapaAtual);
+  if (camadaInicial) camadaBase = camadaInicial.addTo(instancia);
 
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(instancia);
 

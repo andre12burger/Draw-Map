@@ -505,6 +505,65 @@ describe('draw — arrasto, lote e limpeza', () => {
     expect(getEstado().coordenadasNiveis).toHaveLength(2);
   });
 
+  it('aplicarAcaoRecorte keep com 2 trechos separados converte o vão intermediário em pausa', async () => {
+    commitEstado({
+      coordenadasNiveis: [
+        { lat: -32.04, lng: -52.12 },
+        { lat: -32.04, lng: -52.11 },
+        { lat: -32.04, lng: -52.1 },
+        { lat: -32.04, lng: -52.09 },
+      ],
+      segmentosRota: [
+        [[-32.04, -52.12]],
+        [
+          [-32.04, -52.12],
+          [-32.04, -52.11],
+        ],
+        [
+          [-32.04, -52.11],
+          [-32.04, -52.1],
+        ],
+        [
+          [-32.04, -52.1],
+          [-32.04, -52.09],
+        ],
+      ],
+      modosTraco: ['rua', 'rua', 'rua', 'rua'],
+      distanciaTotal: 0,
+      contadorPontos: 4,
+    });
+    const est = getEstado();
+    const pedacos = [
+      {
+        segIdx: 1,
+        entraNaBorda: false,
+        saiNaBorda: false,
+        totalSegM: 942,
+        inicio: { j: 1, u: 0, distM: 0, pt: [-32.04, -52.12] },
+        fim: { j: 1, u: 1, distM: 942, pt: [-32.04, -52.11] },
+        polyline: [
+          [-32.04, -52.12],
+          [-32.04, -52.11],
+        ],
+      },
+      {
+        segIdx: 3,
+        entraNaBorda: false,
+        saiNaBorda: false,
+        totalSegM: 942,
+        inicio: { j: 1, u: 0, distM: 0, pt: [-32.04, -52.1] },
+        fim: { j: 1, u: 1, distM: 942, pt: [-32.04, -52.09] },
+        polyline: [
+          [-32.04, -52.1],
+          [-32.04, -52.09],
+        ],
+      },
+    ];
+    expect(await aplicarAcaoRecorte(pedacos, 'keep')).toBe(true);
+    expect(getEstado().modosTraco).toEqual(['rua', 'rua', 'pausa', 'rua']);
+    expect(est.coordenadasNiveis).toHaveLength(4);
+  });
+
   it('importa rota em Modo Misto preservando saltos pausa e suporta substituir', async () => {
     const ok = await importarRota(
       [

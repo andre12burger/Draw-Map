@@ -19,7 +19,7 @@ import { getSettings, paramsMixPorPct } from '../core/settings.js';
 import { getMap, obterEstilosDinamicos } from './map.js';
 import { estaOcupado, enfileirarPonto, importarRota, processarLoteLapis } from './draw.js';
 import { douglasPeucker, haversine, reconstruirAlcas, resample, totalLength } from '../core/geo.js';
-import { buscarRotaLote, rotearPontos } from '../services/api.js';
+import { buscarRotaLote, obterPerfilRotaApi, rotearPontos } from '../services/api.js';
 import { ehCampoEditavel } from '../core/utils.js';
 import { mostrarToast } from '../ui/toast.js';
 import { carregarRuasSilencioso, rotearLocalSeCoberto, snapGrafoLocal } from './layers.js';
@@ -165,13 +165,15 @@ async function executarPreview() {
   const versaoAtual = ++versaoPreview;
 
   try {
-    const perfil = getCampo('perfilRota') === 'foot' ? 'foot' : 'bike';
-    // Tenta primeiro Dijkstra local sobre o grafo viário carregado (60fps, 0 HTTP).
-    const rotaLocal = rotearLocalSeCoberto(waypoints);
+    const perfilBase = getCampo('perfilRota') === 'foot' ? 'foot' : 'bike';
+    const perfilApi = obterPerfilRotaApi();
+    const usarLocal = perfilApi === 'shortest' && perfilBase !== 'bike';
+    // Tenta primeiro Dijkstra local apenas em shortest/caminhada (60fps, 0 HTTP).
+    const rotaLocal = usarLocal ? rotearLocalSeCoberto(waypoints) : null;
     const resultado =
       rotaLocal ??
       (await rotearPontos(waypoints, {
-        perfil,
+        perfil: perfilBase === 'bike' ? perfilApi : perfilApi,
         timeout: 5000,
         sinal: controlador.signal,
       }));
@@ -187,7 +189,7 @@ async function executarPreview() {
 
     ultimaPreviewRota = {
       coords,
-      perfil,
+      perfil: perfilBase,
       ts: Date.now(),
       ultimoBruto: pontosDecalque[pontosDecalque.length - 1],
     };
@@ -222,32 +224,35 @@ function agendarPreview() {
   if (getCampo('perfilUi') === 'free') return;
   if (!arrastou || pontosDecalque.length < 2) return;
 
-  // Caminho local instantâneo (0 HTTP): atualiza a prévia síncrona durante o drag!
-  const waypointsLocais = amostrarPreviewLapis(pontosDecalque);
-  const rotaLocal = rotearLocalSeCoberto(waypointsLocais);
-  if (rotaLocal && rotaLocal.length >= 2) {
-    const perfil = getCampo('perfilRota') === 'foot' ? 'foot' : 'bike';
-    ultimaPreviewRota = {
-      coords: rotaLocal,
-      perfil,
-      ts: Date.now(),
-      ultimoBruto: pontosDecalque[pontosDecalque.length - 1],
-    };
-    const mapa = getMap();
-    const { pesoLinha } = obterEstilosDinamicos();
-    if (!polylinePreview) {
-      polylinePreview = L.polyline(rotaLocal, {
-        color: '#d9382e',
-        weight: pesoLinha + 1,
-        opacity: 0.82,
-        className: 'lapis-preview-rua',
-        interactive: false,
-      }).addTo(mapa);
-      if (polylineDecalque?.bringToFront) polylineDecalque.bringToFront();
-    } else {
-      polylinePreview.setLatLngs(rotaLocal);
+  // Caminho local instantâneo apenas em shortest/caminhada (evita contramão em bike).
+  const perfilBase = getCampo('perfilRota') === 'foot' ? 'foot' : 'bike';
+  const usarLocal = obterPerfilRotaApi() === 'shortest' && perfilBase !== 'bike';
+  if (usarLocal) {
+    const waypointsLocais = amostrarPreviewLapis(pontosDecalque);
+    const rotaLocal = rotearLocalSeCoberto(waypointsLocais);
+    if (rotaLocal && rotaLocal.length >= 2) {
+      ultimaPreviewRota = {
+        coords: rotaLocal,
+        perfil: perfilBase,
+        ts: Date.now(),
+        ultimoBruto: pontosDecalque[pontosDecalque.length - 1],
+      };
+      const mapa = getMap();
+      const { pesoLinha } = obterEstilosDinamicos();
+      if (!polylinePreview) {
+        polylinePreview = L.polyline(rotaLocal, {
+          color: '#d9382e',
+          weight: pesoLinha + 1,
+          opacity: 0.82,
+          className: 'lapis-preview-rua',
+          interactive: false,
+        }).addTo(mapa);
+        if (polylineDecalque?.bringToFront) polylineDecalque.bringToFront();
+      } else {
+        polylinePreview.setLatLngs(rotaLocal);
+      }
+      return;
     }
-    return;
   }
 
   if (previewEmAndamento) {
@@ -530,10 +535,19 @@ async function finalizarDesenho() {
   }
 
   if (mixPct > 0) {
+    const ultimoAtual = pontos[pontos.length - 1];
+    const previewValida =
+      previewReutilizavel &&
+      previewReutilizavel.perfil === perfilAtual &&
+      Date.now() - previewReutilizavel.ts <= 4_000 &&
+      previewReutilizavel.ultimoBruto &&
+      ultimoAtual &&
+      haversine(
+        [previewReutilizavel.ultimoBruto.lat, previewReutilizavel.ultimoBruto.lng],
+        [ultimoAtual.lat, ultimoAtual.lng],
+      ) <= 35;
     const rotaRua =
-      (previewReutilizavel && previewReutilizavel.perfil === perfilAtual
-        ? previewReutilizavel.coords
-        : null) ?? (await buscarRotaLote(estrategicos));
+      (previewValida ? previewReutilizavel.coords : null) ?? (await buscarRotaLote(estrategicos));
     if (Array.isArray(rotaRua) && rotaRua.length >= 2) {
       const pMix = paramsMixPorPct(mixPct);
       const misto = extrairSegmentosMistos(

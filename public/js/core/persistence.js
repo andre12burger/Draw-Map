@@ -8,7 +8,7 @@ export const CHAVE_ESTADO = 'strava_art_state';
 export const VERSAO_ESTADO = 2;
 export const NOME_ROTA_PADRAO = 'Strava Art Route';
 
-const FERRAMENTAS = new Set(['rua', 'livre', 'lapis']);
+const FERRAMENTAS = new Set(['mao', 'rua', 'livre', 'lapis', 'forma', 'selecionar']);
 const MODOS_TRACO = new Set(['rua', 'livre', 'pausa']);
 const PERFIS_ROTA = new Set(['bike', 'foot']);
 const PERFIS_UI = new Set(['bike', 'foot', 'free', 'pause']);
@@ -79,12 +79,12 @@ export function sanitizarEstado(dados) {
     if (!mapa && !dados.nomeRota && !dados.perfilRota) return null;
     return {
       nomeRota: sanitizarNomeRota(dados.nomeRota),
-      perfilRota: dados.perfilRota === 'foot' ? 'foot' : 'bike',
+      perfilRota: dados.perfilRota === 'bike' ? 'bike' : 'foot',
       perfilUi: ['bike', 'foot', 'free', 'pause'].includes(dados.perfilUi)
         ? dados.perfilUi
-        : dados.perfilRota === 'foot'
-          ? 'foot'
-          : 'bike',
+        : dados.perfilRota === 'bike'
+          ? 'bike'
+          : 'foot',
       coordenadasNiveis: [],
       segmentosRota: [],
       modosTraco: [],

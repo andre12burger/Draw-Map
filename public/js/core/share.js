@@ -104,7 +104,7 @@ export function decodificarRota(codificado) {
 
     if (coordenadasNiveis.length < 2) return null;
 
-    const segmentosRota = Array.isArray(bruto.s)
+    const segmentosBrutos = Array.isArray(bruto.s)
       ? bruto.s.slice(0, coordenadasNiveis.length).map((seg) =>
           Array.isArray(seg)
             ? seg
@@ -114,6 +114,16 @@ export function decodificarRota(codificado) {
             : [],
         )
       : [];
+    const segmentosRota = coordenadasNiveis.map((pt, i) => {
+      const seg = segmentosBrutos[i];
+      if (i === 0) return Array.isArray(seg) && seg.length >= 1 ? seg : [[pt.lat, pt.lng]];
+      if (Array.isArray(seg) && seg.length >= 2) return seg;
+      const ant = coordenadasNiveis[i - 1];
+      return [
+        [ant.lat, ant.lng],
+        [pt.lat, pt.lng],
+      ];
+    });
 
     const modosTraco = Array.isArray(bruto.m)
       ? bruto.m

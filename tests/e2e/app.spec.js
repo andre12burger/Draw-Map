@@ -242,7 +242,7 @@ test('Shape faz Auto-Fit nas ruas e “Use this route” alimenta o GPX', async 
   expect(pedidos.length).toBeGreaterThan(0);
   expect(pedidos.at(-1).points.length).toBeGreaterThanOrEqual(6);
   expect(pedidos.at(-1).points.length).toBeLessThanOrEqual(25);
-  expect(pedidos.at(-1).profile).toBe('foot');
+  expect(pedidos.at(-1).profile).toBe('shortest');
 
   await page.locator('[data-forma="hexagono"]').click();
   await expect(page.locator('[data-forma="hexagono"]')).toHaveAttribute('aria-pressed', 'true');

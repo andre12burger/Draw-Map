@@ -1877,13 +1877,13 @@ btnSelMove?.addEventListener('click', () => {
   const pUlt = selecaoRecorte.pedacos[selecaoRecorte.pedacos.length - 1];
   const ancoraInicio = pPri.entraNaBorda
     ? [pPri.inicio.pt[0], pPri.inicio.pt[1]]
-    : pPri.segIdx > 1 && coordsAtual[pPri.segIdx - 1]
-      ? [coordsAtual[pPri.segIdx - 1].lat, coordsAtual[pPri.segIdx - 1].lng]
+    : pPri.segIdx > 1 && coordsAtual[pPri.segIdx - 2]
+      ? [coordsAtual[pPri.segIdx - 2].lat, coordsAtual[pPri.segIdx - 2].lng]
       : null;
   const ancoraFim = pUlt.saiNaBorda
     ? [pUlt.fim.pt[0], pUlt.fim.pt[1]]
-    : pUlt.segIdx < coordsAtual.length - 1 && coordsAtual[pUlt.segIdx]
-      ? [coordsAtual[pUlt.segIdx].lat, coordsAtual[pUlt.segIdx].lng]
+    : pUlt.segIdx < coordsAtual.length - 1 && coordsAtual[pUlt.segIdx + 1]
+      ? [coordsAtual[pUlt.segIdx + 1].lat, coordsAtual[pUlt.segIdx + 1].lng]
       : null;
 
   limparDestaqueSelecao();

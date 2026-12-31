@@ -197,13 +197,11 @@ function tracarMooreNeighbor(mascara, largura, altura) {
 
   for (let passo = 0; passo < limitePassos; passo += 1) {
     let achou = false;
-    let nextDir = 0;
     for (let k = 1; k <= 8; k += 1) {
       const d = (backDir + k) % 8;
       const nx = cx + DIRS[d][0];
       const ny = cy + DIRS[d][1];
       if (ativo(nx, ny)) {
-        nextDir = d;
         cx = nx;
         cy = ny;
         // O vizinho vazio imediatamente anterior à direção encontrada é o novo backtrack
@@ -221,7 +219,6 @@ function tracarMooreNeighbor(mascara, largura, altura) {
     if (!achou) break;
     if (cx === sx && cy === sy && contorno.length > 2) break;
     contorno.push([cx, cy]);
-    void nextDir;
   }
 
   return contorno;

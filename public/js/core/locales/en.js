@@ -235,7 +235,7 @@ export const EN = Object.freeze({
   'follow.desc2': 'Balances clean streets with staying close to your drawn shape.',
   'follow.desc3': 'Follows your drawing as tightly as streets allow, accepting tighter turns.',
   'fid.bike_1': 'New segments: Comfort (cycleways/trekking)',
-  'fid.foot_1': 'New segments: Comfort (same as default in Walking)',
+  'fid.foot_1': 'New segments: Comfort (prefers sidewalks / hiking-beta)',
   'fid.bike_2': 'New segments: Default (fastbike)',
   'fid.foot_2': 'New segments: Default (hiking-beta)',
   'fid.any_3': 'New segments: Match (shortest path)',

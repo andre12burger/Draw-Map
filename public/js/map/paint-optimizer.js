@@ -267,7 +267,9 @@ export function otimizarBlocosMistos(estado) {
       const inicioIdx = bi === 0 && ii === 0 ? 0 : 1;
       for (let k = inicioIdx; k < item.pts.length; k += 1) {
         coords.push(item.pts[k]);
-        modosSegmentos.push(item.modo);
+        if (!(bi === 0 && ii === 0 && k === 0)) {
+          modosSegmentos.push(item.modo);
+        }
       }
     });
   });
@@ -280,6 +282,96 @@ export function otimizarBlocosMistos(estado) {
     modosSegmentos,
     antesSaltoM,
     depoisSaltoM: melhorSalto,
+    tempoMs,
+  };
+}
+
+/**
+ * Otimiza cada trecho contínuo `'rua'` dentro de uma rota mista (`rua` +
+ * `livre` / `pausa`) mantendo 100% intactos os traços livres e pausas e
+ * ancorando o início/fim de cada bloco de rua na silhueta original.
+ * @param {Object} estado
+ * @param {Object} grafo
+ */
+export function otimizarTrechosRuaEmMista(estado, grafo) {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const segs = Array.isArray(estado?.segmentosRota) ? estado.segmentosRota : [];
+  const modos = Array.isArray(estado?.modosTraco) ? estado.modosTraco : [];
+  if (!grafo || segs.length < 2) return null;
+
+  const runs = [];
+  let atual = null;
+  for (let i = 1; i < segs.length; i += 1) {
+    const modo = modos[i] || 'rua';
+    const seg = segs[i];
+    if (!Array.isArray(seg) || seg.length < 2) continue;
+    if (!atual || atual.modo !== modo) {
+      atual = { modo, segs: [] };
+      runs.push(atual);
+    }
+    atual.segs.push(seg.map((p) => [Number(p[0]), Number(p[1])]));
+  }
+  if (runs.length === 0) return null;
+
+  let melhorouAlgum = false;
+  let antesM = 0;
+  let depoisM = 0;
+  const coords = [];
+  const modosSegmentos = [];
+
+  const empurrarPts = (pts, modo) => {
+    for (let k = 0; k < pts.length; k += 1) {
+      const p = pts[k];
+      if (coords.length > 0 && k === 0) {
+        const ult = coords[coords.length - 1];
+        if (Math.abs(ult[0] - p[0]) < 1e-6 && Math.abs(ult[1] - p[1]) < 1e-6) continue;
+      }
+      if (coords.length > 0) modosSegmentos.push(modo);
+      coords.push([p[0], p[1]]);
+    }
+  };
+
+  for (const run of runs) {
+    let runDistM = 0;
+    for (const s of run.segs) {
+      for (let k = 1; k < s.length; k += 1) runDistM += haversine(s[k - 1], s[k]);
+    }
+    antesM += runDistM;
+
+    if (run.modo === 'rua' && runDistM >= 80) {
+      const arestas = mapearRotaParaArestas(grafo, [[], ...run.segs], { maxSnapM: 60 });
+      if (arestas.size >= 2) {
+        const pIni = run.segs[0][0];
+        const ultSeg = run.segs[run.segs.length - 1];
+        const pFim = ultSeg[ultSeg.length - 1];
+        const startId = snapNoGrafo(grafo, pIni[0], pIni[1], 60)?.id ?? null;
+        const endId = snapNoGrafo(grafo, pFim[0], pFim[1], 60)?.id ?? null;
+        const sol = resolverRPP(grafo, arestas, { inicioId: startId, fimId: endId });
+        let compObrig = 0;
+        for (const eid of arestas) compObrig += grafo.edges[eid]?.weight ?? 0;
+        const cob = compObrig / Math.max(1, runDistM);
+        if (sol && sol.coords.length >= 2 && cob >= 0.55 && sol.distanciaM + 20 < runDistM) {
+          depoisM += sol.distanciaM;
+          melhorouAlgum = true;
+          empurrarPts(sol.coords, 'rua');
+          continue;
+        }
+      }
+    }
+
+    depoisM += runDistM;
+    for (const s of run.segs) empurrarPts(s, run.modo);
+  }
+
+  if (!melhorouAlgum || coords.length < 2) return null;
+  const tempoMs = Math.round(
+    (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0,
+  );
+  return {
+    coords,
+    modosSegmentos,
+    antesM,
+    depoisM,
     tempoMs,
   };
 }
@@ -317,7 +409,7 @@ async function executarOtimizacaoRota() {
     }
     const temPausa = Array.isArray(estado.modosTraco) && estado.modosTraco.includes('pausa');
     const temLivre = Array.isArray(estado.modosTraco) && estado.modosTraco.includes('livre');
-    if (temPausa || temLivre) {
+    if (temPausa) {
       const mista = otimizarBlocosMistos(estado);
       if (mista && mista.depoisSaltoM + 20 < mista.antesSaltoM) {
         ultimaSolucao = {
@@ -331,10 +423,27 @@ async function executarOtimizacaoRota() {
         );
         return true;
       }
+    }
+    if (temLivre || temPausa) {
+      const bboxMista = bboxDaRota(estado.segmentosRota);
+      const grafoMisto = bboxMista ? await carregarGrafoParaBbox(bboxMista) : null;
+      if (grafoMisto && grafoMisto.edges.length > 0) {
+        const resMista = otimizarTrechosRuaEmMista(estado, grafoMisto);
+        if (resMista) {
+          ultimaSolucao = {
+            coords: resMista.coords,
+            modosSegmentos: resMista.modosSegmentos,
+            tempoMs: resMista.tempoMs,
+          };
+          atualizarBannerRpp(
+            `Rota mista otimizada (livres preservadas): ${(resMista.antesM / 1000).toFixed(2)} → ${(resMista.depoisM / 1000).toFixed(2)} km (${resMista.tempoMs} ms)`,
+            true,
+          );
+          return true;
+        }
+      }
       atualizarBannerRpp(
-        temPausa
-          ? 'Ordem dos blocos já otimizada para a silhueta atual (use Pintar p/ ruas puras).'
-          : 'Rota mista sem blocos em Pausa p/ reordenar — divida nos trechos ou use Pintar.',
+        'Trechos de rua já otimizados nesta rota mista (retas livres preservadas).',
         false,
       );
       return false;

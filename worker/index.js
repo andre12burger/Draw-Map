@@ -121,10 +121,14 @@ const REGEX_ICON_ID = /^[a-z0-9-]+:[a-z0-9-]+$/;
 const MAX_SVG_BYTES = 32_768;
 const MIMES_IMAGEM = new Set(['image/svg+xml', 'image/png', 'image/jpeg', 'image/webp']);
 const DICIONARIO_PT_EN = Object.freeze({
+  abacate: 'avocado',
   abacaxi: 'pineapple',
   abelha: 'bee',
   abobora: 'pumpkin',
+  acampamento: 'camping',
   aguia: 'eagle',
+  alicate: 'pliers',
+  alien: 'alien',
   amor: 'love',
   ancora: 'anchor',
   anel: 'ring',
@@ -132,165 +136,213 @@ const DICIONARIO_PT_EN = Object.freeze({
   aranha: 'spider',
   arco: 'bow',
   arvore: 'tree',
+  astronauta: 'astronaut',
+  atomo: 'atom',
   aviao: 'airplane',
+  balao: 'balloon',
+  balde: 'bucket',
   baleia: 'whale',
+  bambu: 'bamboo',
   banana: 'banana',
   bandeira: 'flag',
+  barba: 'beard',
   barco: 'boat',
+  barraca: 'tent',
   basquete: 'basketball',
+  batata: 'fries',
+  bateria: 'drums',
   beijo: 'kiss',
   bicicleta: 'bicycle',
+  bigode: 'mustache',
+  bilhete: 'ticket',
+  binoculo: 'binoculars',
   boca: 'lips',
   bola: 'ball',
   bolo: 'cake',
+  bolsa: 'purse',
   bomba: 'bomb',
+  boneca: 'doll',
   boneco: 'snowman',
+  bonsai: 'bonsai',
   borboleta: 'butterfly',
   bota: 'boot',
+  boxe: 'boxing',
+  bruxa: 'witch',
+  bule: 'teapot',
   bussola: 'compass',
+  cachecol: 'scarf',
+  cachoeira: 'waterfall',
+  cachorro: 'dog',
   cacto: 'cactus',
   cadeado: 'lock',
-  cachorro: 'dog',
+  cadeira: 'chair',
+  caderno: 'notebook',
   cafe: 'coffee',
+  calca: 'pants',
+  calculadora: 'calculator',
+  calendario: 'calendar',
   camera: 'camera',
   caminhao: 'truck',
   camisa: 'shirt',
+  caneta: 'pen',
   canguru: 'kangaroo',
   cao: 'dog',
+  capacete: 'helmet',
   caracol: 'snail',
   carro: 'car',
+  carta: 'letter',
+  carteira: 'wallet',
   casa: 'house',
   castelo: 'castle',
+  cavaleiro: 'knight',
   cavalo: 'horse',
   caveira: 'skull',
+  celular: 'smartphone',
+  cenoura: 'carrot',
+  cerebro: 'brain',
   cereja: 'cherry',
   chapeu: 'hat',
   chave: 'key',
+  ciclismo: 'cycling',
   ciclista: 'cyclist',
+  cidade: 'city',
   circulo: 'circle',
   cisne: 'swan',
   cobra: 'snake',
+  coco: 'coconut',
   coelho: 'rabbit',
   cogumelo: 'mushroom',
+  colar: 'necklace',
+  colher: 'spoon',
   cometa: 'comet',
+  computador: 'computer',
   concha: 'shell',
+  copo: 'glass',
   coracao: 'heart',
   coroa: 'crown',
   corredor: 'runner',
+  corrida: 'running',
   coruja: 'owl',
   cruz: 'cross',
   cupcake: 'cupcake',
   dado: 'dice',
+  danca: 'dance',
+  deserto: 'desert',
+  diabo: 'devil',
   diamante: 'diamond',
+  dinheiro: 'money',
   dino: 'dinosaur',
   dinossauro: 'dinosaur',
   dragao: 'dragon',
   elefante: 'elephant',
+  engrenagem: 'gear',
+  envelope: 'envelope',
   escudo: 'shield',
   espada: 'sword',
+  espiral: 'spiral',
   estrela: 'star',
-  fantasma: 'ghost',
+  faca: 'knife',
   familia: 'family',
+  fantasma: 'ghost',
+  farol: 'lighthouse',
+  fenix: 'phoenix',
   flamingo: 'flamingo',
+  flauta: 'flute',
   floco: 'snowflake',
   flor: 'flower',
+  floresta: 'forest',
   foca: 'seal',
   fogo: 'fire',
+  fogueira: 'campfire',
   foguete: 'rocket',
   folha: 'leaf',
   fone: 'headphone',
   formiga: 'ant',
   frango: 'chicken',
   futebol: 'soccer',
+  galaxia: 'galaxy',
   galinha: 'chicken',
   galo: 'rooster',
+  garfo: 'fork',
+  garrafa: 'bottle',
   gato: 'cat',
   girafa: 'giraffe',
   girassol: 'sunflower',
   globo: 'globe',
   golfinho: 'dolphin',
+  guardachuva: 'umbrella',
   guitarra: 'guitar',
+  hamburguer: 'burger',
   helicoptero: 'helicopter',
   hexagono: 'hexagon',
   hipopotamo: 'hippo',
-  iguana: 'iguana',
   igreja: 'church',
+  iguana: 'iguana',
+  ilha: 'island',
   infinito: 'infinity',
+  ioga: 'yoga',
   jacare: 'alligator',
   joaninha: 'ladybug',
   jornal: 'newspaper',
+  labirinto: 'maze',
   lampada: 'bulb',
   lapis: 'pencil',
+  laranja: 'orange',
   leao: 'lion',
+  limao: 'lemon',
   livro: 'book',
   lobo: 'wolf',
   losango: 'diamond',
+  lotus: 'lotus',
   lua: 'moon',
-  macaco: 'monkey',
+  luva: 'glove',
   maca: 'apple',
+  macaco: 'monkey',
+  mala: 'suitcase',
   mao: 'hand',
   mapa: 'map',
+  mar: 'sea',
+  margarida: 'daisy',
   mariposa: 'moth',
   martelo: 'hammer',
   medalha: 'medal',
+  meia: 'sock',
+  melancia: 'watermelon',
+  mesa: 'table',
   microfone: 'microphone',
+  microscopio: 'microscope',
+  milho: 'corn',
+  mochila: 'backpack',
+  moeda: 'coin',
+  moinho: 'windmill',
   montanha: 'mountain',
   morango: 'strawberry',
   morcego: 'bat',
   moto: 'motorcycle',
+  mouse: 'mouse',
   musica: 'music',
+  natacao: 'swimming',
   natal: 'christmas',
   navio: 'ship',
   neve: 'snow',
   nota: 'music',
+  notebook: 'laptop',
   noticia: 'news',
   noticias: 'newspaper',
-  revista: 'magazine',
-  cadeira: 'chair',
-  mesa: 'table',
-  caneta: 'pen',
-  caderno: 'notebook',
-  garrafa: 'bottle',
-  copo: 'glass',
-  xicara: 'cup',
-  bule: 'teapot',
-  mochila: 'backpack',
-  computador: 'computer',
-  notebook: 'laptop',
-  celular: 'smartphone',
-  guardachuva: 'umbrella',
-  balao: 'balloon',
-  fogueira: 'campfire',
-  barraca: 'tent',
-  astronauta: 'astronaut',
-  alien: 'alien',
-  ovini: 'ufo',
-  farol: 'lighthouse',
-  piramide: 'pyramid',
-  vulcao: 'volcano',
-  onda: 'wave',
-  dinheiro: 'money',
-  moeda: 'coin',
-  carteira: 'wallet',
-  envelope: 'envelope',
-  vestido: 'dress',
-  hamburguer: 'burger',
-  abacate: 'avocado',
-  melancia: 'watermelon',
-  limao: 'lemon',
-  laranja: 'orange',
-  pao: 'bread',
-  queijo: 'cheese',
-  bambu: 'bamboo',
-  palmeira: 'palm tree',
-  lotus: 'lotus',
   nuvem: 'cloud',
   oculos: 'glasses',
   olho: 'eye',
+  onda: 'wave',
   onibus: 'bus',
+  orquidea: 'orchid',
   osso: 'bone',
   ovelha: 'sheep',
+  ovini: 'ufo',
+  palmeira: 'palm tree',
   panda: 'panda',
+  panela: 'pan',
+  pao: 'bread',
+  parafuso: 'screw',
   passaro: 'bird',
   pata: 'paw',
   patins: 'skate',
@@ -299,53 +351,93 @@ const DICIONARIO_PT_EN = Object.freeze({
   pe: 'foot',
   peixe: 'fish',
   pena: 'feather',
+  pera: 'pear',
   pessoa: 'person',
   piano: 'piano',
+  pimenta: 'pepper',
   pinguim: 'penguin',
+  pinheiro: 'pine tree',
+  pipa: 'kite',
+  piramide: 'pyramid',
   pizza: 'pizza',
   planeta: 'planet',
   polvo: 'octopus',
   ponte: 'bridge',
   porco: 'pig',
   praia: 'beach',
+  prancha: 'surfboard',
+  prato: 'plate',
+  predio: 'building',
+  prego: 'nail',
+  princesa: 'princess',
+  puzzle: 'puzzle',
   quadrado: 'square',
+  queijo: 'cheese',
+  radio: 'radio',
+  rainha: 'queen',
   raio: 'lightning',
   raposa: 'fox',
+  raquete: 'racket',
   rato: 'mouse',
+  rei: 'king',
   relogio: 'clock',
+  revista: 'magazine',
   rinoceronte: 'rhinoceros',
+  rio: 'river',
   robo: 'robot',
   rosa: 'rose',
   rosto: 'face',
+  saia: 'skirt',
   sapato: 'shoe',
   sapo: 'frog',
+  saturno: 'saturn',
+  saxofone: 'saxophone',
   sereia: 'mermaid',
+  serrote: 'saw',
   seta: 'arrow',
   sino: 'bell',
+  skate: 'skateboard',
   sol: 'sun',
   sorriso: 'smile',
   sorvete: 'ice cream',
+  surf: 'surf',
+  sushi: 'sushi',
+  taca: 'wine glass',
+  taco: 'taco',
+  tambor: 'drum',
   tartaruga: 'turtle',
+  teclado: 'keyboard',
   teia: 'web',
   telefone: 'phone',
+  telescopio: 'telescope',
   tenis: 'shoe',
   tesoura: 'scissors',
   tigre: 'tiger',
   tiranossauro: 't-rex',
+  tomate: 'tomato',
   torre: 'tower',
   trem: 'train',
   trevo: 'clover',
   triangulo: 'triangle',
   trofeu: 'trophy',
+  trompete: 'trumpet',
+  trono: 'throne',
   tubarao: 'shark',
   tulipa: 'tulip',
+  tv: 'tv',
   unicornio: 'unicorn',
   urso: 'bear',
   uva: 'grape',
   vaca: 'cow',
+  vampiro: 'vampire',
+  vassoura: 'broom',
   vela: 'candle',
+  vestido: 'dress',
   violao: 'guitar',
+  violino: 'violin',
+  vulcao: 'volcano',
   xadrez: 'chess',
+  xicara: 'cup',
   zebra: 'zebra',
 });
 
@@ -429,6 +521,9 @@ function respostaJson(corpo, status = 200, extras = {}) {
 }
 
 function respostaErroUpstream(erro, contexto) {
+  if (erro instanceof ErroUpstream && erro.cancelado) {
+    return new Response(null, { status: 499 });
+  }
   const status = erro instanceof ErroUpstream ? erro.status : 500;
   if (status >= 500) {
     logJson('error', 'Upstream request failed', {
@@ -628,16 +723,16 @@ function mapearPerfilRota(perfil) {
 }
 
 function validarBbox(params) {
-  const south = Number(params.get('south'));
-  const west = Number(params.get('west'));
-  const north = Number(params.get('north'));
-  const east = Number(params.get('east'));
+  const sRaw = params.get('south');
+  const wRaw = params.get('west');
+  const nRaw = params.get('north');
+  const eRaw = params.get('east');
+  const south = sRaw === null || sRaw === '' ? NaN : Number(sRaw);
+  const west = wRaw === null || wRaw === '' ? NaN : Number(wRaw);
+  const north = nRaw === null || nRaw === '' ? NaN : Number(nRaw);
+  const east = eRaw === null || eRaw === '' ? NaN : Number(eRaw);
 
   if (
-    params.get('south') === null ||
-    params.get('west') === null ||
-    params.get('north') === null ||
-    params.get('east') === null ||
     !Number.isFinite(south) ||
     !Number.isFinite(west) ||
     !Number.isFinite(north) ||
@@ -1324,7 +1419,12 @@ async function handleOverpass(url, request, cfg, tipo) {
 
   const cache = tipo === 'barriers' ? cacheBarreiras : cacheRuas;
   const emCache = cache.get(validacao.bbox);
-  if (emCache) return respostaJson(emCache, 200, { 'X-Cache': 'HIT' });
+  if (emCache) {
+    return respostaJson(emCache, 200, {
+      'X-Cache': 'HIT',
+      'Cache-Control': 'public, max-age=1800',
+    });
+  }
 
   const query =
     tipo === 'barriers'
@@ -1371,7 +1471,12 @@ async function handleIconsSearch(url, request, cfg) {
 
   const chave = `${query.toLowerCase()}|${limit}|${style}`;
   const cached = cacheIconesBusca.get(chave);
-  if (cached) return respostaJson(cached, 200, { 'X-Cache': 'HIT' });
+  if (cached) {
+    return respostaJson(cached, 200, {
+      'X-Cache': 'HIT',
+      'Cache-Control': 'public, max-age=3600',
+    });
+  }
 
   const endpoint = `${ICONIFY_BASE}/search?${new URLSearchParams({
     query,
@@ -1435,7 +1540,12 @@ async function handleImagesSearch(url, request, cfg) {
   const { query, translated } = traduzirTermoBusca(qRaw);
   const chave = `${silhouette ? 'sil' : 'all'}|${stylePromptRaw.toLowerCase()}|o${offset}|${query.toLowerCase()}|${limit}`;
   const cached = cacheWikiBusca.get(chave);
-  if (cached) return respostaJson(cached, 200, { 'X-Cache': 'HIT' });
+  if (cached) {
+    return respostaJson(cached, 200, {
+      'X-Cache': 'HIT',
+      'Cache-Control': 'public, max-age=1800',
+    });
+  }
 
   const headers = { Accept: 'application/json', 'User-Agent': cfg.userAgent };
   const sig = request.signal
@@ -1721,8 +1831,48 @@ export function resetarCachesWorker() {
   cooldownOverpassAte.clear();
 }
 
+const ROTAS_CACHE_EDGE = new Set([
+  '/api/snap',
+  '/api/rota',
+  '/api/pesquisa',
+  '/api/barriers',
+  '/api/roads',
+  '/api/icons/search',
+  '/api/icons/svg',
+  '/api/images/search',
+]);
+
+async function comCacheEdge(request, url, ctx, executar) {
+  const cacheApi = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
+  const elegivel =
+    cacheApi &&
+    request.method === 'GET' &&
+    (ROTAS_CACHE_EDGE.has(url.pathname) || REGEX_TERRAIN_PATH.test(url.pathname));
+  if (!elegivel) return executar();
+
+  const chaveReq = new Request(url.toString(), { method: 'GET' });
+  try {
+    const hit = await cacheApi.match(chaveReq);
+    if (hit) {
+      const headers = new Headers(hit.headers);
+      headers.set('X-Cache', 'EDGE-HIT');
+      return new Response(hit.body, { status: hit.status, headers });
+    }
+  } catch {
+    // Segue sem falhar caso o ambiente de teste simule caches parcialmente.
+  }
+
+  const resposta = await executar();
+  if (resposta.ok && resposta.headers.get('Cache-Control')?.includes('public')) {
+    const copia = resposta.clone();
+    const putPromise = cacheApi.put(chaveReq, copia).catch(() => {});
+    if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(putPromise);
+  }
+  return resposta;
+}
+
 export default {
-  async fetch(request, env = {}) {
+  async fetch(request, env = {}, ctx = null) {
     const url = new URL(request.url);
     const cfg = obterConfig(env);
 
@@ -1730,49 +1880,51 @@ export default {
       return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not Found', { status: 404 });
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/health') {
-      return respostaJson({
-        status: 'ok',
-        versao: cfg.versao,
-        ambiente: cfg.ambiente,
-        uptimeSegundos: 0,
-      });
-    }
-    if (request.method === 'GET' && url.pathname === '/api/snap') {
-      return handleSnap(url, request, cfg);
-    }
-    if (request.method === 'GET' && url.pathname === '/api/rota') {
-      return handleRota(url, request, cfg);
-    }
-    if (request.method === 'POST' && url.pathname === '/api/route-points') {
-      return handleRoutePoints(request, cfg);
-    }
-    if (request.method === 'GET' && url.pathname === '/api/pesquisa') {
-      return handlePesquisa(url, request, cfg);
-    }
-    if (request.method === 'GET' && url.pathname === '/api/barriers') {
-      return handleOverpass(url, request, cfg, 'barriers');
-    }
-    if (request.method === 'GET' && url.pathname === '/api/roads') {
-      return handleOverpass(url, request, cfg, 'roads');
-    }
-    if (request.method === 'GET' && url.pathname === '/api/icons/search') {
-      return handleIconsSearch(url, request, cfg);
-    }
-    if (request.method === 'GET' && url.pathname === '/api/icons/svg') {
-      return handleIconsSvg(url, request, cfg);
-    }
-    if (request.method === 'GET' && url.pathname === '/api/images/search') {
-      return handleImagesSearch(url, request, cfg);
-    }
-    if (request.method === 'GET' && url.pathname === '/api/images/proxy') {
-      return handleImagesProxy(url, request, cfg);
-    }
-    if (request.method === 'GET') {
-      const terrainMatch = REGEX_TERRAIN_PATH.exec(url.pathname);
-      if (terrainMatch) return handleTerrain(terrainMatch, request, cfg);
-    }
+    return comCacheEdge(request, url, ctx, async () => {
+      if (request.method === 'GET' && url.pathname === '/api/health') {
+        return respostaJson({
+          status: 'ok',
+          versao: cfg.versao,
+          ambiente: cfg.ambiente,
+          uptimeSegundos: 0,
+        });
+      }
+      if (request.method === 'GET' && url.pathname === '/api/snap') {
+        return handleSnap(url, request, cfg);
+      }
+      if (request.method === 'GET' && url.pathname === '/api/rota') {
+        return handleRota(url, request, cfg);
+      }
+      if (request.method === 'POST' && url.pathname === '/api/route-points') {
+        return handleRoutePoints(request, cfg);
+      }
+      if (request.method === 'GET' && url.pathname === '/api/pesquisa') {
+        return handlePesquisa(url, request, cfg);
+      }
+      if (request.method === 'GET' && url.pathname === '/api/barriers') {
+        return handleOverpass(url, request, cfg, 'barriers');
+      }
+      if (request.method === 'GET' && url.pathname === '/api/roads') {
+        return handleOverpass(url, request, cfg, 'roads');
+      }
+      if (request.method === 'GET' && url.pathname === '/api/icons/search') {
+        return handleIconsSearch(url, request, cfg);
+      }
+      if (request.method === 'GET' && url.pathname === '/api/icons/svg') {
+        return handleIconsSvg(url, request, cfg);
+      }
+      if (request.method === 'GET' && url.pathname === '/api/images/search') {
+        return handleImagesSearch(url, request, cfg);
+      }
+      if (request.method === 'GET' && url.pathname === '/api/images/proxy') {
+        return handleImagesProxy(url, request, cfg);
+      }
+      if (request.method === 'GET') {
+        const terrainMatch = REGEX_TERRAIN_PATH.exec(url.pathname);
+        if (terrainMatch) return handleTerrain(terrainMatch, request, cfg);
+      }
 
-    return respostaJson({ erro: 'Endpoint não encontrado.' }, 404);
+      return respostaJson({ erro: 'Endpoint não encontrado.' }, 404);
+    });
   },
 };

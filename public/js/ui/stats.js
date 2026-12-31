@@ -131,14 +131,6 @@ export function atualizarEstatisticas({
 }
 
 /**
- * @param {number} total
- */
-export function atualizarContadorApi(total) {
-  const contador = elemento('contador-api');
-  if (contador) contador.textContent = String(Number(total) || 0);
-}
-
-/**
  * Atualiza a faixa compacta com a distância e o tempo reais estimados pelas
  * ruas para rotas que contenham trechos `Free` (linha reta).
  */

@@ -401,8 +401,9 @@ function criarMiniSvgSpot(molde, rota, trechos = null) {
           const xNorm = ((tx % maxTile) + maxTile) % maxTile;
           const img = document.createElement('img');
           img.className = 'spot-card__tile';
+          const subdominio = ['a', 'b', 'c'][Math.abs(xNorm + ty) % 3];
           img.src = cfgMapa.url
-            .replace('{s}', 'a')
+            .replace('{s}', subdominio)
             .replace('{z}', String(z))
             .replace('{x}', String(xNorm))
             .replace('{y}', String(ty));

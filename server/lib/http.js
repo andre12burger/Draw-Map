@@ -70,6 +70,7 @@ async function buscarJson(
     throw new ErroUpstream('O serviço externo retornou um erro.', {
       status: resposta.status === 429 ? 503 : 502,
       statusExterno: resposta.status,
+      retryAfter: resposta.headers?.get?.('retry-after') ?? null,
     });
   }
 

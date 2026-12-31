@@ -800,5 +800,4 @@ export function inicializarDiscoveryModal({
   renderizarRecentes();
   renderizarLetras();
   atualizarLinksExternos();
-  void abaAtiva;
 }

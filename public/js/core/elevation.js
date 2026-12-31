@@ -88,12 +88,18 @@ async function carregarTile(zoom, tx, ty) {
 export async function calcularGanhoElevacaoTerrarium(segmentos, modosTraco = []) {
   const amostra = [];
   const arr = Array.isArray(segmentos) ? segmentos : [];
+  let runId = 0;
   for (let s = 1; s < arr.length; s += 1) {
-    if (modosTraco[s] === 'pausa') continue;
+    if (modosTraco[s] === 'pausa') {
+      runId += 1;
+      continue;
+    }
     const seg = arr[s];
     if (!Array.isArray(seg)) continue;
     for (const pt of seg) {
-      if (Array.isArray(pt) && pt.length >= 2) amostra.push([Number(pt[0]), Number(pt[1])]);
+      if (Array.isArray(pt) && pt.length >= 2) {
+        amostra.push({ lat: Number(pt[0]), lng: Number(pt[1]), runId });
+      }
     }
   }
   if (amostra.length < 2) return 0;
@@ -105,11 +111,11 @@ export async function calcularGanhoElevacaoTerrarium(segmentos, modosTraco = [])
   if (reduzida[reduzida.length - 1] !== ultimo) reduzida.push(ultimo);
 
   const necessarios = new Map();
-  const pontosTile = reduzida.map(([lat, lng]) => {
-    const t = latLngParaTilePixel(lat, lng, ZOOM_TERRENO);
+  const pontosTile = reduzida.map((p) => {
+    const t = latLngParaTilePixel(p.lat, p.lng, ZOOM_TERRENO);
     const key = `${t.zoom}/${t.tx}/${t.ty}`;
     if (!necessarios.has(key)) necessarios.set(key, t);
-    return t;
+    return { ...t, runId: p.runId };
   });
 
   const carregados = new Map();
@@ -120,6 +126,7 @@ export async function calcularGanhoElevacaoTerrarium(segmentos, modosTraco = [])
   );
 
   let elevAnterior = null;
+  let runAnterior = -1;
   let ganho = 0;
   let validos = 0;
   for (const pt of pontosTile) {
@@ -129,11 +136,12 @@ export async function calcularGanhoElevacaoTerrarium(segmentos, modosTraco = [])
     const elev = decodificarPixelTerrarium(img.data[idx], img.data[idx + 1], img.data[idx + 2]);
     if (!Number.isFinite(elev)) continue;
     validos += 1;
-    // Ignora micro-ruído de quantização (< 1.5 m) entre amostras vizinhas.
-    if (elevAnterior !== null && elev - elevAnterior >= 1.5) {
+    // Ignora salto de elevação entre trechos separados por pausa e micro-ruído (< 1.5 m).
+    if (pt.runId === runAnterior && elevAnterior !== null && elev - elevAnterior >= 1.5) {
       ganho += elev - elevAnterior;
     }
     elevAnterior = elev;
+    runAnterior = pt.runId;
   }
 
   return validos >= 2 ? Math.round(ganho) : null;

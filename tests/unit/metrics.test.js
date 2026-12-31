@@ -145,4 +145,26 @@ describe('metrics', () => {
     expect(res.segmentos[2]).toHaveLength(3);
     expect(res.removidos).toBe(3);
   });
+
+  it('calcularMetricasRota não soma distância nem cria curvas/overlap cruzando pausa', () => {
+    const segs = [
+      [[-32.03, -52.1]],
+      [
+        [-32.03, -52.1],
+        [-32.031, -52.1],
+      ],
+      [
+        [-32.031, -52.1],
+        [-32.06, -52.15],
+      ],
+      [
+        [-32.06, -52.15],
+        [-32.061, -52.15],
+      ],
+    ];
+    const m = calcularMetricasRota(segs, 'foot', ['rua', 'rua', 'pausa', 'rua']);
+    expect(m.distanciaM).toBeLessThan(300);
+    expect(m.curvas).toBe(0);
+    expect(m.sobreposicaoPct).toBe(0);
+  });
 });

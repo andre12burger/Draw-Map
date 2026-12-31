@@ -25,10 +25,14 @@ const cacheBarreiras = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 100 })
 const cacheRuas = new CacheTTL({ ttlMs: 30 * 60 * 1000, maxEntradas: 60 });
 
 function validarBbox(query) {
-  const south = Number(query?.south);
-  const west = Number(query?.west);
-  const north = Number(query?.north);
-  const east = Number(query?.east);
+  const sRaw = query?.south;
+  const wRaw = query?.west;
+  const nRaw = query?.north;
+  const eRaw = query?.east;
+  const south = sRaw === '' || sRaw == null ? NaN : Number(sRaw);
+  const west = wRaw === '' || wRaw == null ? NaN : Number(wRaw);
+  const north = nRaw === '' || nRaw == null ? NaN : Number(nRaw);
+  const east = eRaw === '' || eRaw == null ? NaN : Number(eRaw);
 
   if (
     !Number.isFinite(south) ||
@@ -186,7 +190,9 @@ function criarRotasOsm() {
       if (!validacao.valido) return res.status(400).json({ erro: validacao.erro });
 
       const emCache = cacheBarreiras.get(validacao.bbox);
-      if (emCache) return res.set('X-Cache', 'HIT').json(emCache);
+      if (emCache) {
+        return res.set('X-Cache', 'HIT').set('Cache-Control', 'public, max-age=1800').json(emCache);
+      }
 
       const query = `[out:json][timeout:10];(
         way["waterway"~"river|canal"](${validacao.bbox});
@@ -215,7 +221,9 @@ function criarRotasOsm() {
       if (!validacao.valido) return res.status(400).json({ erro: validacao.erro });
 
       const emCache = cacheRuas.get(validacao.bbox);
-      if (emCache) return res.set('X-Cache', 'HIT').json(emCache);
+      if (emCache) {
+        return res.set('X-Cache', 'HIT').set('Cache-Control', 'public, max-age=1800').json(emCache);
+      }
 
       const query = `[out:json][timeout:10];(
         way["highway"~"residential|unclassified|tertiary|secondary|primary|living_street|pedestrian|footway|path|cycleway|service"]["access"!~"^(private|no)$"](${validacao.bbox});

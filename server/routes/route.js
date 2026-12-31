@@ -357,7 +357,9 @@ function criarRotasRota() {
 
       const perfil = mapearPerfilRota(req.body?.profile ?? 'bike');
       if (!perfil) {
-        return res.status(400).json({ erro: 'Perfil inválido. Use "bike" ou "foot".' });
+        return res.status(400).json({
+          erro: 'Perfil inválido. Use "bike", "foot", "shortest", "trekking", "fastbike" ou "hiking-beta".',
+        });
       }
 
       const pontos = validacao.valor;

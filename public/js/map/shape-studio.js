@@ -39,7 +39,7 @@ import {
   renderizarMascaraNoCanvas,
   salvarMascaraArea,
 } from './search-area.js';
-import { buscarRotaLote, rotearPontos } from '../services/api.js';
+import { buscarRotaLote, obterPerfilRotaApi, rotearPontos } from '../services/api.js';
 import { mostrarToast } from '../ui/toast.js';
 import {
   atualizarPainelForma,
@@ -1110,10 +1110,10 @@ async function rotearWaypoints(waypoints, sinal) {
 
   const lista = waypoints.map(([lat, lng]) => ({ lat, lng }));
   if (lista.length > N_MAX) {
-    return buscarRotaLote(lista);
+    return buscarRotaLote(lista, { sinal });
   }
 
-  return rotearPontos(lista, { perfil: perfilAtual(), sinal });
+  return rotearPontos(lista, { perfil: obterPerfilRotaApi(), sinal });
 }
 
 /**
@@ -1149,7 +1149,8 @@ export async function ajustarForma() {
   publicar();
 
   const chaveLocal = chaveCacheSpot(waypoints, perfilAtual());
-  const rotaLocal = rotearLocalSeCoberto(waypoints);
+  const usarLocal = obterPerfilRotaApi() === 'shortest' && perfilAtual() !== 'bike';
+  const rotaLocal = usarLocal ? rotearLocalSeCoberto(waypoints) : null;
   const rotaCache = !rotaLocal ? obterCacheSpot(chaveLocal) : null;
   const resultado =
     rotaLocal ?? rotaCache ?? (await rotearWaypoints(waypoints, controlador.signal));
@@ -1855,7 +1856,8 @@ export async function gerarSpots({ aplicarMelhor = false } = {}) {
     const avaliarPreparado = async (item) => {
       if (meu !== versao) return null;
       const { cand, centroLimitado, molde, waypoints, wpsArestas, chaveCache } = item;
-      const rotaLocalCand = rotearLocalSeCoberto(waypoints);
+      const usarLocal = obterPerfilRotaApi() === 'shortest' && perfil !== 'bike';
+      const rotaLocalCand = usarLocal ? rotearLocalSeCoberto(waypoints) : null;
       const rotaCacheCand = !rotaLocalCand ? obterCacheSpot(chaveCache) : null;
       let res = rotaLocalCand ?? rotaCacheCand;
       const usouHttp = !res;

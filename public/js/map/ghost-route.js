@@ -255,18 +255,20 @@ export function agendarRotaFantasma(estado, { imediato = false } = {}) {
     let totalVertices = 0;
     let algumFalhou = false;
     let tentouSnapshot = false;
+    const perfilFantasma = perfil === 'bike' ? 'bike' : PERFIL_FANTASMA;
+    const usarLocal = perfil !== 'bike';
 
     for (const bloco of blocos) {
       if (meu !== versao) return;
 
-      if (!obterGrafoLocal() && !tentouSnapshot && typeof fetch === 'function') {
+      if (usarLocal && !obterGrafoLocal() && !tentouSnapshot && typeof fetch === 'function') {
         tentouSnapshot = true;
         await carregarRuasSilencioso({ apenasSnapshot: true });
         if (meu !== versao) return;
       }
 
-      // Prefere caminho mínimo no grafo local (sem penalidade de calçada do hiking-beta).
-      const local = rotearLocalSeCoberto(bloco.pontos);
+      // Prefere caminho mínimo no grafo local apenas em caminhada (evita contramão em bike).
+      const local = usarLocal ? rotearLocalSeCoberto(bloco.pontos) : null;
       if (Array.isArray(local) && local.length >= 2) {
         trechosCalculados.push(local);
         somaLivreRealM += totalLength(local);
@@ -279,7 +281,7 @@ export function agendarRotaFantasma(estado, { imediato = false } = {}) {
       const trechosDoCache = [];
       for (let i = 1; i < bloco.pontos.length; i += 1) {
         const c = cacheTrechos.get(
-          chavePerna(PERFIL_FANTASMA, bloco.pontos[i - 1], bloco.pontos[i]),
+          chavePerna(perfilFantasma, bloco.pontos[i - 1], bloco.pontos[i]),
         );
         if (c) trechosDoCache.push(c);
         else {
@@ -311,7 +313,7 @@ export function agendarRotaFantasma(estado, { imediato = false } = {}) {
       }
 
       const resultado = await rotearPontos(bloco.pontos, {
-        perfil: PERFIL_FANTASMA,
+        perfil: perfilFantasma,
         sinal,
         timeout: 12_000,
       });
@@ -328,7 +330,7 @@ export function agendarRotaFantasma(estado, { imediato = false } = {}) {
 
       // Guarda no cache quando o bloco é uma única perna (2 pontos).
       if (bloco.pontos.length === 2) {
-        salvarCache(chavePerna(PERFIL_FANTASMA, bloco.pontos[0], bloco.pontos[1]), resultado);
+        salvarCache(chavePerna(perfilFantasma, bloco.pontos[0], bloco.pontos[1]), resultado);
       }
     }
 

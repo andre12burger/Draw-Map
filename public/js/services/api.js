@@ -257,7 +257,7 @@ const MAX_PONTOS_POR_REQUISICAO = 25;
  * Roteia 2–25 pontos numa única chamada (`POST /api/route-points`), validando
  * as pernas no servidor (≤ 8000 m) e usando o cache de 500 entradas.
  * @param {Array<{lat:number,lng:number}>} pontos
- * @param {{perfil?:'bike'|'foot'|'shortest', timeout?:number, sinal?:AbortSignal|null}} [opcoes]
+ * @param {{perfil?:'bike'|'foot'|'shortest'|'trekking'|'hiking-beta'|'fastbike', timeout?:number, sinal?:AbortSignal|null}} [opcoes]
  * @returns {Promise<Array<[number,number,number]>|null>}
  */
 export async function rotearPontos(pontos, { perfil = 'bike', timeout, sinal = null } = {}) {
@@ -265,9 +265,11 @@ export async function rotearPontos(pontos, { perfil = 'bike', timeout, sinal = n
   if (pontos.length > MAX_PONTOS_POR_REQUISICAO) return null;
   if (!pontos.every(validarLatLng)) return null;
 
+  const permitidos = new Set(['bike', 'foot', 'shortest', 'trekking', 'hiking-beta', 'fastbike']);
+  const perfilEnvio = permitidos.has(perfil) ? perfil : 'bike';
   const corpo = {
     points: pontos.map((ponto) => [Number(ponto.lat), Number(ponto.lng)]),
-    profile: perfil === 'foot' ? 'foot' : perfil === 'shortest' ? 'shortest' : 'bike',
+    profile: perfilEnvio,
   };
 
   return comRetentativa(async () => {
@@ -301,7 +303,7 @@ export async function rotearPontos(pontos, { perfil = 'bike', timeout, sinal = n
  * @param {Array<{lat:number,lng:number}>} pontos
  * @returns {Promise<Array<[number,number,number]>|null>}
  */
-export async function buscarRotaLote(pontos) {
+export async function buscarRotaLote(pontos, { sinal = null } = {}) {
   if (!Array.isArray(pontos) || pontos.length < 2) return null;
   if (!pontos.every(validarLatLng)) return null;
 
@@ -309,6 +311,7 @@ export async function buscarRotaLote(pontos) {
   let rotaCompleta = [];
 
   for (let inicio = 0; inicio < pontos.length; inicio += tamanhoLote - 1) {
+    if (sinal?.aborted) return null;
     const lote = pontos.slice(inicio, inicio + tamanhoLote);
     if (lote.length < 2) continue;
 
@@ -319,7 +322,7 @@ export async function buscarRotaLote(pontos) {
     const url = `/api/rota?${parametros.toString()}`;
 
     const trecho = await comRetentativa(async () => {
-      const resposta = await requisitar(url);
+      const resposta = await requisitar(url, { sinal });
       if (!resposta.ok) throw erroDeResposta(resposta);
       return coordenadasDaRota(await resposta.json());
     });

@@ -8,12 +8,17 @@ import { haversine } from '../core/geo.js';
 import { calcularMetricasRota } from '../core/metrics.js';
 import { escaparXml, formatarCoordenada } from './gpx.js';
 
-function achatarPontos(estado) {
+function agruparTrilhasAtivas(estado) {
   const segmentos = Array.isArray(estado?.segmentosRota) ? estado.segmentosRota : [];
   const modos = Array.isArray(estado?.modosTraco) ? estado.modosTraco : [];
-  const pontos = [];
+  const trilhas = [];
+  let atual = [];
   for (let s = 0; s < segmentos.length; s += 1) {
-    if (modos[s] === 'pausa') continue;
+    if (modos[s] === 'pausa') {
+      if (atual.length >= 2) trilhas.push(atual);
+      atual = [];
+      continue;
+    }
     const seg = segmentos[s];
     if (!Array.isArray(seg)) continue;
     for (const pt of seg) {
@@ -21,13 +26,14 @@ function achatarPontos(estado) {
       const lat = Number(pt[0]);
       const lng = Number(pt[1]);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-      const anterior = pontos[pontos.length - 1];
+      const anterior = atual[atual.length - 1];
       if (anterior && anterior[0] === lat && anterior[1] === lng) continue;
       const ele = Number(pt[2]);
-      pontos.push(Number.isFinite(ele) ? [lat, lng, ele] : [lat, lng]);
+      atual.push(Number.isFinite(ele) ? [lat, lng, ele] : [lat, lng]);
     }
   }
-  return pontos;
+  if (atual.length >= 2) trilhas.push(atual);
+  return trilhas;
 }
 
 function sanitizarNomeArquivo(nome, extensao) {
@@ -41,14 +47,14 @@ function sanitizarNomeArquivo(nome, extensao) {
 }
 
 /**
- * Gera um arquivo Garmin TCX v2 com CoursePoints para curvas e avisos de sobreposição.
+ * Gera um arquivo Garmin TCX v2 com CoursePoints e um `<Track>` separado por pausa.
  * @param {Object} estado
  * @param {{nome?:string, geradoEm?:string}} [opcoes]
  * @returns {string|null}
  */
 export function gerarTCX(estado, { nome, geradoEm = new Date().toISOString() } = {}) {
-  const pontos = achatarPontos(estado);
-  if (pontos.length < 2) return null;
+  const trilhas = agruparTrilhasAtivas(estado);
+  if (trilhas.length === 0) return null;
 
   const metricas = calcularMetricasRota(
     estado?.segmentosRota,
@@ -57,7 +63,7 @@ export function gerarTCX(estado, { nome, geradoEm = new Date().toISOString() } =
   );
   const titulo = escaparXml(String(nome ?? estado?.nomeRota ?? 'Strava Art Route').slice(0, 80));
   const esporte =
-    estado?.perfilRota === 'bike' || estado?.perfilRota === 'bicycle' ? 'Biking' : 'Running';
+    estado?.perfilRota === 'bike' || estado?.perfilRota === 'bicycle' ? 'Biking' : 'Other';
   const inicio = Number.isNaN(Date.parse(geradoEm)) ? new Date() : new Date(geradoEm);
 
   const linhas = [
@@ -72,34 +78,37 @@ export function gerarTCX(estado, { nome, geradoEm = new Date().toISOString() } =
     `        <Intensity>Active</Intensity>`,
     '      </Lap>',
     `      <Sport>${esporte}</Sport>`,
-    '      <Track>',
   ];
 
   let acumulada = 0;
-  for (let i = 0; i < pontos.length; i += 1) {
-    if (i > 0) acumulada += haversine(pontos[i - 1], pontos[i]);
-    const tempoPonto = new Date(inicio.getTime() + i * 1000).toISOString();
-    const eleTag =
-      pontos[i].length > 2
-        ? `\n          <AltitudeMeters>${pontos[i][2].toFixed(1)}</AltitudeMeters>`
-        : '';
-    linhas.push(
-      '        <Trackpoint>',
-      `          <Time>${tempoPonto}</Time>`,
-      '          <Position>',
-      `            <LatitudeDegrees>${formatarCoordenada(pontos[i][0])}</LatitudeDegrees>`,
-      `            <LongitudeDegrees>${formatarCoordenada(pontos[i][1])}</LongitudeDegrees>`,
-      `          </Position>${eleTag}`,
-      `          <DistanceMeters>${acumulada.toFixed(1)}</DistanceMeters>`,
-      '        </Trackpoint>',
-    );
+  let tempoCursor = 0;
+  for (const pontos of trilhas) {
+    linhas.push('      <Track>');
+    for (let i = 0; i < pontos.length; i += 1) {
+      if (i > 0) acumulada += haversine(pontos[i - 1], pontos[i]);
+      const tempoPonto = new Date(inicio.getTime() + tempoCursor * 1000).toISOString();
+      tempoCursor += 1;
+      const eleTag =
+        pontos[i].length > 2
+          ? `\n          <AltitudeMeters>${pontos[i][2].toFixed(1)}</AltitudeMeters>`
+          : '';
+      linhas.push(
+        '        <Trackpoint>',
+        `          <Time>${tempoPonto}</Time>`,
+        '          <Position>',
+        `            <LatitudeDegrees>${formatarCoordenada(pontos[i][0])}</LatitudeDegrees>`,
+        `            <LongitudeDegrees>${formatarCoordenada(pontos[i][1])}</LongitudeDegrees>`,
+        `          </Position>${eleTag}`,
+        `          <DistanceMeters>${acumulada.toFixed(1)}</DistanceMeters>`,
+        '        </Trackpoint>',
+      );
+    }
+    linhas.push('      </Track>');
   }
 
-  linhas.push('      </Track>');
-
   for (const curva of metricas.indicesCurvas) {
-    const nota = curva.repetida ? 'Overlap: voce ja passou aqui' : `Curva ${curva.angulo}°`;
-    const nomeCue = curva.repetida ? 'Repetição' : 'Curva';
+    const nota = curva.repetida ? 'Overlap: you passed here before' : `Turn ${curva.angulo}°`;
+    const nomeCue = curva.repetida ? 'Overlap' : 'Turn';
     linhas.push(
       '      <CoursePoint>',
       `        <Name>${escaparXml(nomeCue)}</Name>`,
@@ -119,20 +128,32 @@ export function gerarTCX(estado, { nome, geradoEm = new Date().toISOString() } =
 }
 
 /**
- * Gera um GeoJSON FeatureCollection com LineString e métricas de GPS Art.
+ * Gera um GeoJSON FeatureCollection (`LineString` ou `MultiLineString` com pausas).
  * @param {Object} estado
  * @param {{nome?:string}} [opcoes]
  * @returns {string|null}
  */
 export function gerarGeoJSON(estado, { nome } = {}) {
-  const pontos = achatarPontos(estado);
-  if (pontos.length < 2) return null;
+  const trilhas = agruparTrilhasAtivas(estado);
+  if (trilhas.length === 0) return null;
 
   const metricas = calcularMetricasRota(
     estado?.segmentosRota,
     estado?.perfilRota,
     estado?.modosTraco,
   );
+  const geometry =
+    trilhas.length === 1
+      ? {
+          type: 'LineString',
+          coordinates: trilhas[0].map((p) => (p.length > 2 ? [p[1], p[0], p[2]] : [p[1], p[0]])),
+        }
+      : {
+          type: 'MultiLineString',
+          coordinates: trilhas.map((t) =>
+            t.map((p) => (p.length > 2 ? [p[1], p[0], p[2]] : [p[1], p[0]])),
+          ),
+        };
   const collection = {
     type: 'FeatureCollection',
     features: [
@@ -147,10 +168,7 @@ export function gerarGeoJSON(estado, { nome } = {}) {
           estimated_minutes: metricas.tempoEstimadoMin,
           elevation_gain_m: metricas.ganhoElevacaoM,
         },
-        geometry: {
-          type: 'LineString',
-          coordinates: pontos.map((p) => (p.length > 2 ? [p[1], p[0], p[2]] : [p[1], p[0]])),
-        },
+        geometry,
       },
     ],
   };

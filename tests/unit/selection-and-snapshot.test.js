@@ -152,6 +152,7 @@ describe('snapshot estático Rio Grande/RS', () => {
     const res = otimizarBlocosMistos(estado);
     expect(res).not.toBeNull();
     expect(res.depoisSaltoM).toBeLessThan(res.antesSaltoM);
+    expect(res.modosSegmentos).toHaveLength(res.coords.length - 1);
     expect(res.modosSegmentos.filter((m) => m === 'pausa')).toHaveLength(2);
   });
 });

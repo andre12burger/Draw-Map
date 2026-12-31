@@ -36,4 +36,35 @@ describe('export/formats (TCX & GeoJSON)', () => {
     expect(gerarTCX({ segmentosRota: [] })).toBeNull();
     expect(gerarGeoJSON({ segmentosRota: [] })).toBeNull();
   });
+
+  it('separa Track no TCX e usa MultiLineString no GeoJSON quando há pausa', () => {
+    const comPausa = {
+      nomeRota: 'Com Pausa',
+      perfilRota: 'foot',
+      modosTraco: ['rua', 'rua', 'pausa', 'rua'],
+      segmentosRota: [
+        [[-32.03, -52.1]],
+        [
+          [-32.03, -52.1],
+          [-32.031, -52.1],
+        ],
+        [
+          [-32.031, -52.1],
+          [-32.05, -52.12],
+        ],
+        [
+          [-32.05, -52.12],
+          [-32.051, -52.12],
+        ],
+      ],
+    };
+    const tcx = gerarTCX(comPausa, { geradoEm: '2026-01-01T00:00:00.000Z' });
+    expect((tcx.match(/<Track>/g) || []).length).toBe(2);
+    expect(tcx).toContain('<Sport>Other</Sport>');
+
+    const geo = JSON.parse(gerarGeoJSON(comPausa));
+    expect(geo.features[0].geometry.type).toBe('MultiLineString');
+    expect(geo.features[0].geometry.coordinates).toHaveLength(2);
+    expect(geo.features[0].properties.distance_m).toBeLessThan(400);
+  });
 });

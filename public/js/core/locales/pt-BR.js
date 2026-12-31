@@ -236,7 +236,7 @@ export const PT_BR = Object.freeze({
   'follow.desc2': 'Equilibra boas vias com fidelidade ao formato desenhado.',
   'follow.desc3': 'Segue o desenho o mais perto possível, mesmo com mais curvas.',
   'fid.bike_1': 'Novos trechos: Conforto (ciclovias/trekking)',
-  'fid.foot_1': 'Novos trechos: Conforto (igual ao padrão em Caminhada)',
+  'fid.foot_1': 'Novos trechos: Conforto (prioriza calçadas / hiking-beta)',
   'fid.bike_2': 'Novos trechos: Padrão (fastbike)',
   'fid.foot_2': 'Novos trechos: Padrão (hiking-beta)',
   'fid.any_3': 'Novos trechos: Fidelidade (caminho mais curto)',

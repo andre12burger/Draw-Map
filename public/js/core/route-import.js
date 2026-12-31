@@ -150,29 +150,45 @@ export function parseTCX(texto) {
   const doc = parseXmlSeguro(texto);
   if (!doc) return null;
 
-  const nos = Array.from(doc.getElementsByTagName('Trackpoint'));
-  if (nos.length < 2) return null;
+  const tracks = Array.from(doc.getElementsByTagName('Track'));
+  const grupos = tracks.length > 0 ? tracks : [doc];
+  const pontos = [];
+  const modosSegmentos = [];
+  let teveMultiplos = false;
 
-  const brutos = [];
-  for (const no of nos) {
-    const latTexto = no.getElementsByTagName('LatitudeDegrees')[0]?.textContent;
-    const lngTexto = no.getElementsByTagName('LongitudeDegrees')[0]?.textContent;
-    if (latTexto == null || lngTexto == null) continue;
-    const eleTexto = no.getElementsByTagName('AltitudeMeters')[0]?.textContent;
-    const ele = eleTexto !== undefined ? Number(eleTexto) : NaN;
-    brutos.push(
-      Number.isFinite(ele)
-        ? [Number(latTexto), Number(lngTexto), ele]
-        : [Number(latTexto), Number(lngTexto)],
-    );
+  for (const track of grupos) {
+    const nos = Array.from(track.getElementsByTagName('Trackpoint'));
+    const brutos = [];
+    for (const no of nos) {
+      const latTexto = no.getElementsByTagName('LatitudeDegrees')[0]?.textContent;
+      const lngTexto = no.getElementsByTagName('LongitudeDegrees')[0]?.textContent;
+      if (latTexto == null || lngTexto == null) continue;
+      const eleTexto = no.getElementsByTagName('AltitudeMeters')[0]?.textContent;
+      const ele = eleTexto !== undefined ? Number(eleTexto) : NaN;
+      brutos.push(
+        Number.isFinite(ele)
+          ? [Number(latTexto), Number(lngTexto), ele]
+          : [Number(latTexto), Number(lngTexto)],
+      );
+    }
+    const dedup = deduplicarPontos(brutos);
+    if (dedup.length === 0) continue;
+    if (pontos.length > 0) {
+      modosSegmentos.push('pausa');
+      teveMultiplos = true;
+    }
+    for (let i = 0; i < dedup.length; i += 1) {
+      if (i > 0) modosSegmentos.push('rua');
+      pontos.push(dedup[i]);
+    }
   }
 
-  const pontos = deduplicarPontos(brutos);
   if (pontos.length < 2) return null;
-
   const nome = textoPrimeiro(doc, ['Course > Name', 'Name']);
   const esporte = doc.getElementsByTagName('Sport')[0]?.textContent || '';
-  return { nome, perfil: detectarPerfil(esporte), pontos };
+  return teveMultiplos
+    ? { nome, perfil: detectarPerfil(esporte), pontos, modosSegmentos }
+    : { nome, perfil: detectarPerfil(esporte), pontos };
 }
 
 /**
@@ -200,28 +216,44 @@ export function parseGeoJSON(texto) {
   const geom = feature?.geometry;
   if (!geom) return null;
 
-  let coords;
-  if (geom.type === 'LineString' && Array.isArray(geom.coordinates)) {
-    coords = geom.coordinates;
-  } else if (geom.type === 'MultiLineString' && Array.isArray(geom.coordinates)) {
-    coords = geom.coordinates.flat();
-  } else {
-    return null;
+  const linhasRaw =
+    geom.type === 'LineString' && Array.isArray(geom.coordinates)
+      ? [geom.coordinates]
+      : geom.type === 'MultiLineString' && Array.isArray(geom.coordinates)
+        ? geom.coordinates
+        : null;
+  if (!linhasRaw) return null;
+
+  const pontos = [];
+  const modosSegmentos = [];
+  let teveMultiplos = false;
+  for (const linha of linhasRaw) {
+    if (!Array.isArray(linha)) continue;
+    const brutos = linha.map((c) => {
+      const lng = Number(c?.[0]);
+      const lat = Number(c?.[1]);
+      const ele = c?.[2] !== undefined ? Number(c[2]) : NaN;
+      return Number.isFinite(ele) ? [lat, lng, ele] : [lat, lng];
+    });
+    const dedup = deduplicarPontos(brutos);
+    if (dedup.length === 0) continue;
+    if (pontos.length > 0) {
+      modosSegmentos.push('pausa');
+      teveMultiplos = true;
+    }
+    for (let i = 0; i < dedup.length; i += 1) {
+      if (i > 0) modosSegmentos.push('rua');
+      pontos.push(dedup[i]);
+    }
   }
 
-  const brutos = coords.map((c) => {
-    const lng = Number(c?.[0]);
-    const lat = Number(c?.[1]);
-    const ele = c?.[2] !== undefined ? Number(c[2]) : NaN;
-    return Number.isFinite(ele) ? [lat, lng, ele] : [lat, lng];
-  });
-
-  const pontos = deduplicarPontos(brutos);
   if (pontos.length < 2) return null;
 
   const props = feature?.properties ?? {};
   const nome = typeof props.name === 'string' ? props.name.trim() : '';
-  return { nome, perfil: detectarPerfil(props.profile), pontos };
+  return teveMultiplos
+    ? { nome, perfil: detectarPerfil(props.profile), pontos, modosSegmentos }
+    : { nome, perfil: detectarPerfil(props.profile), pontos };
 }
 
 /**

@@ -94,7 +94,9 @@ function criarRotasIcons() {
 
       const chave = `${query.toLowerCase()}|${limit}|${style}`;
       const cached = cacheBusca.get(chave);
-      if (cached) return res.set('X-Cache', 'HIT').json(cached);
+      if (cached) {
+        return res.set('X-Cache', 'HIT').set('Cache-Control', 'public, max-age=3600').json(cached);
+      }
 
       const url = `${ICONIFY_BASE}/search?${new URLSearchParams({
         query,
@@ -229,7 +231,9 @@ function criarRotasIcons() {
       const { query, translated } = traduzirTermoBusca(qRaw);
       const chave = `${silhouette ? 'sil' : 'all'}|${stylePromptRaw.toLowerCase()}|o${offset}|${query.toLowerCase()}|${limit}`;
       const cached = cacheWikiBusca.get(chave);
-      if (cached) return res.set('X-Cache', 'HIT').json(cached);
+      if (cached) {
+        return res.set('X-Cache', 'HIT').set('Cache-Control', 'public, max-age=1800').json(cached);
+      }
 
       const headers = { Accept: 'application/json', 'User-Agent': config.userAgent };
       try {
