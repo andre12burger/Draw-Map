@@ -576,4 +576,87 @@ describe('draw — arrasto, lote e limpeza', () => {
     expect(ok).toBe(true);
     expect(getEstado().modosTraco).toEqual(['rua', 'rua', 'pausa']);
   });
+
+  it('preserva âncoras estruturais ao importar forma e isola o arrasto às arestas vizinhas', async () => {
+    const a = { lat: -32.04, lng: -52.12 };
+    const b = { lat: -32.04, lng: -52.116 };
+    const c = { lat: -32.036, lng: -52.116 };
+    const d = { lat: -32.036, lng: -52.112 };
+    const rotaCompleta = [
+      [a.lat, a.lng, 0],
+      [-32.04, -52.118, 0],
+      [b.lat, b.lng, 0],
+      [-32.038, -52.116, 0],
+      [c.lat, c.lng, 0],
+      [-32.036, -52.114, 0],
+      [d.lat, d.lng, 0],
+    ];
+
+    const ok = await importarRota(rotaCompleta, { ancoras: [a, b, c, d], substituir: true });
+    expect(ok).toBe(true);
+    expect(getEstado().coordenadasNiveis).toHaveLength(4);
+
+    const seg1Antes = getEstado().segmentosRota[1];
+    const movido = { lat: -32.035, lng: -52.115 };
+    obterPontoRua.mockResolvedValueOnce(movido);
+    buscarRota
+      .mockResolvedValueOnce([
+        [b.lat, b.lng, 0],
+        [movido.lat, movido.lng, 0],
+      ])
+      .mockResolvedValueOnce([
+        [movido.lat, movido.lng, 0],
+        [d.lat, d.lng, 0],
+      ]);
+
+    expect(await aoArrastarPonto(2, movido)).toBe(true);
+    expect(getEstado().segmentosRota[1]).toEqual(seg1Antes);
+    expect(getEstado().coordenadasNiveis[2]).toEqual(movido);
+  });
+
+  it('divide trechos rua consecutivos em âncoras estruturais no modo misto', async () => {
+    const ok = await importarRota(
+      [
+        [-32.04, -52.12],
+        [-32.04, -52.118],
+        [-32.04, -52.116],
+        [-32.036, -52.116],
+        [-32.036, -52.112],
+      ],
+      {
+        modosSegmentos: ['rua', 'rua', 'rua', 'livre'],
+        ancoras: [
+          [-32.04, -52.12],
+          [-32.04, -52.116],
+          [-32.036, -52.116],
+          [-32.036, -52.112],
+        ],
+        substituir: true,
+      },
+    );
+    expect(ok).toBe(true);
+    expect(getEstado().coordenadasNiveis).toHaveLength(4);
+    expect(getEstado().modosTraco).toEqual(['rua', 'rua', 'rua', 'livre']);
+  });
+
+  it('encaixa ponto em via ao arrastar vértice misto (chegada livre, saída rua)', async () => {
+    const a = { lat: -32.04, lng: -52.12 };
+    const b = { lat: -32.04, lng: -52.116 };
+    const c = { lat: -32.036, lng: -52.116 };
+    const snap = { lat: -32.0395, lng: -52.1155 };
+    commitEstado({
+      coordenadasNiveis: [a, b, c],
+      segmentosRota: [[[a.lat, a.lng]], rota(a, b), rota(b, c)],
+      modosTraco: ['rua', 'livre', 'rua'],
+      distanciaTotal: 0,
+      contadorPontos: 3,
+    });
+
+    obterPontoRua.mockResolvedValueOnce(snap);
+    buscarRota.mockResolvedValueOnce(rota(a, snap)).mockResolvedValueOnce(rota(snap, c));
+
+    expect(await aoArrastarPonto(1, { lat: -32.0396, lng: -52.1154 })).toBe(true);
+    expect(obterPontoRua).toHaveBeenCalledTimes(1);
+    expect(getEstado().coordenadasNiveis[1]).toEqual(snap);
+  });
 });

@@ -10,6 +10,8 @@ import { calcularMarcadoresKm, distanciaMetros } from './distance.js';
 import { calcularMetricasRota, detectarVerticesSaltoIsolados } from '../core/metrics.js';
 import { t } from '../core/i18n.js';
 import { getSettings } from '../core/settings.js';
+import { obterPerfilRotaApi } from '../services/api.js';
+import { rotearLocalSeCoberto } from './layers.js';
 import { atualizarEstatisticas } from '../ui/stats.js';
 
 const SVG_INICIO =
@@ -32,7 +34,8 @@ let aoInserirPonto = () => {};
 let aoInserirNaLinha = () => {};
 let aoMenuMarcador = () => {};
 let alcaLinha = null;
-let linhaRubber = null;
+let camadaPreviewArrasto = null;
+let ultimoPreviewArrastoMs = 0;
 let indiceAlcaAtual = null;
 
 /**
@@ -46,11 +49,63 @@ export function configurarHandlers({ arrastarPonto, inserirPonto, inserirNaLinha
 }
 
 function limparRubber() {
-  const mapa = getMap();
-  if (linhaRubber) {
-    mapa.removeLayer(linhaRubber);
-    linhaRubber = null;
+  ultimoPreviewArrastoMs = 0;
+  if (camadaPreviewArrasto) {
+    getMap().removeLayer(camadaPreviewArrasto);
+    camadaPreviewArrasto = null;
   }
+}
+
+function trechoPreviewArrasto(origem, destino, modo) {
+  if (
+    modo === 'rua' &&
+    obterPerfilRotaApi() === 'shortest' &&
+    ultimoEstado?.perfilRota !== 'bike'
+  ) {
+    const local = rotearLocalSeCoberto([origem, destino]);
+    if (local && local.length >= 2) return local.map(([lat, lng]) => [lat, lng]);
+  }
+  return [
+    [origem.lat, origem.lng],
+    [destino.lat, destino.lng],
+  ];
+}
+
+function atualizarPreviewArrasto(pos, idxAnterior, idxProximo, modoAnterior, modoProximo) {
+  const agora = Date.now();
+  if (agora - ultimoPreviewArrastoMs < 45) return;
+  ultimoPreviewArrastoMs = agora;
+
+  const coords = ultimoEstado?.coordenadasNiveis;
+  if (!coords) return;
+  const mapa = getMap();
+  const corRota = getSettings().colors?.route || '#d9382e';
+
+  if (camadaPreviewArrasto) {
+    mapa.removeLayer(camadaPreviewArrasto);
+  }
+  const grupo = L.layerGroup();
+
+  const desenharPerna = (origem, destino, modo) => {
+    const pts = trechoPreviewArrasto(origem, destino, modo);
+    L.polyline(pts, {
+      color: modo === 'pausa' ? '#6c7774' : corRota,
+      weight: 3,
+      opacity: 0.78,
+      dashArray: modo === 'pausa' ? '3, 7' : '6, 5',
+      interactive: false,
+      className: 'linha-preview-arrasto',
+    }).addTo(grupo);
+  };
+
+  if (idxAnterior !== null && idxAnterior >= 0 && idxAnterior < coords.length) {
+    desenharPerna(coords[idxAnterior], pos, modoAnterior || 'rua');
+  }
+  if (idxProximo !== null && idxProximo >= 0 && idxProximo < coords.length) {
+    desenharPerna(pos, coords[idxProximo], modoProximo || 'rua');
+  }
+
+  camadaPreviewArrasto = grupo.addTo(mapa);
 }
 
 function removerAlcaLinha() {
@@ -84,24 +139,11 @@ function mostrarAlcaLinha(latlng, indice) {
     alcaLinha.on('drag', () => {
       const idx = indiceAlcaAtual;
       const coords = ultimoEstado?.coordenadasNiveis;
+      const modos = ultimoEstado?.modosTraco || [];
       if (!coords || idx === null || idx < 1 || idx >= coords.length) return;
       const pos = alcaLinha.getLatLng();
-      const pontos = [
-        [coords[idx - 1].lat, coords[idx - 1].lng],
-        [pos.lat, pos.lng],
-        [coords[idx].lat, coords[idx].lng],
-      ];
-      if (!linhaRubber) {
-        linhaRubber = L.polyline(pontos, {
-          color: '#d9382e',
-          weight: 2.5,
-          opacity: 0.7,
-          dashArray: '5, 5',
-          interactive: false,
-        }).addTo(mapa);
-      } else {
-        linhaRubber.setLatLngs(pontos);
-      }
+      const modo = modos[idx] || 'rua';
+      atualizarPreviewArrasto({ lat: pos.lat, lng: pos.lng }, idx - 1, idx, modo, modo);
     });
 
     alcaLinha.on('dragend', () => {
@@ -274,7 +316,30 @@ function criarMarcador(coordenada, modo, indice, tamanho, papel = 'meio', saltoI
     zIndexOffset: papel !== 'meio' ? 120 : saltoIsolado ? 60 : 0,
   }).addTo(getMap());
 
+  marcador.on('dragstart', () => {
+    getMap().dragging.disable();
+    removerAlcaLinha();
+  });
+
+  marcador.on('drag', () => {
+    const coords = ultimoEstado?.coordenadasNiveis;
+    const modos = ultimoEstado?.modosTraco || [];
+    if (!coords) return;
+    const pos = marcador.getLatLng();
+    const idxAnt = indice > 0 ? indice - 1 : null;
+    const idxProx = indice < coords.length - 1 ? indice + 1 : null;
+    atualizarPreviewArrasto(
+      { lat: pos.lat, lng: pos.lng },
+      idxAnt,
+      idxProx,
+      modos[indice] || 'rua',
+      idxProx !== null ? modos[idxProx] || 'rua' : 'rua',
+    );
+  });
+
   marcador.on('dragend', () => {
+    getMap().dragging.enable();
+    limparRubber();
     const posicao = marcador.getLatLng();
     aoArrastarPonto(indice, { lat: posicao.lat, lng: posicao.lng });
   });

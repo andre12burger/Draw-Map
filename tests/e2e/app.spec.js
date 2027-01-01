@@ -253,7 +253,7 @@ test('Shape faz Auto-Fit nas ruas e “Use this route” alimenta o GPX', async 
   await expect(page.locator('#painel-forma')).toBeHidden();
   await expect(page.locator('#painel-rota')).toBeVisible();
   await expect(page.locator('[data-ferramenta="rua"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#contador-pontos')).toHaveText('2');
+  expect(Number(await page.locator('#contador-pontos').textContent())).toBeGreaterThanOrEqual(6);
   expect(Number(await page.locator('#distancia-total').textContent())).toBeGreaterThan(0);
 
   await page.locator('#btn-exportar-menu').click();

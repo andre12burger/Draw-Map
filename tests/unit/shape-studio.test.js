@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 vi.mock('../../public/js/services/api.js', () => ({
   buscarRota: vi.fn(),
   buscarRotaLote: vi.fn(),
+  obterPerfilRotaApi: vi.fn(() => 'foot'),
   obterPontoRua: vi.fn(),
   rotearPontos: vi.fn(),
 }));
@@ -217,9 +218,12 @@ describe('map/shape-studio — Auto-Fit e “Use this route”', () => {
     expect(aoSair).toHaveBeenCalledTimes(1);
 
     const estado = getEstado();
-    expect(estado.coordenadasNiveis).toHaveLength(2);
-    expect(estado.segmentosRota[1].length).toBe(rota.length);
-    expect(estado.modosTraco).toEqual(['rua', 'rua']);
+    expect(estado.coordenadasNiveis.length).toBeGreaterThanOrEqual(6);
+    const totalVertices =
+      estado.segmentosRota[0].length +
+      estado.segmentosRota.slice(1).reduce((soma, seg) => soma + seg.length - 1, 0);
+    expect(totalVertices).toBe(rota.length);
+    expect(estado.modosTraco.every((m) => m === 'rua')).toBe(true);
     expect(estado.distanciaTotal).toBeGreaterThan(0);
 
     expect(getForma('forma-ativa')).toBeNull();

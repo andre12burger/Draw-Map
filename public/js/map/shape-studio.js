@@ -2118,14 +2118,14 @@ export async function usarRotaAtual() {
 
   const nome = FORMAS_PAINEL[formaNome] ?? 'shape';
   const forma = formaId ? getForma(formaId) : null;
+  const ancoras = forma ? waypointsArestasOriginais(forma) : null;
   let incorporada;
 
   if (modoMistoAtivo && forma) {
-    const wps = waypointsArestasOriginais(forma);
-    const { pontos, modos } = extrairSegmentosMistos(wps, rota, opcoesMisto());
-    incorporada = await importarRota(pontos, { modosSegmentos: modos });
+    const { pontos, modos } = extrairSegmentosMistos(ancoras, rota, opcoesMisto());
+    incorporada = await importarRota(pontos, { modosSegmentos: modos, ancoras });
   } else {
-    incorporada = await importarRota(rota);
+    incorporada = await importarRota(rota, { ancoras });
   }
   if (!incorporada) return false;
 

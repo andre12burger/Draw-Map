@@ -54,7 +54,7 @@ describe('fluxo Shape de ponta a ponta (jsdom)', () => {
     });
 
     expect(pedidos.length).toBeGreaterThan(0);
-    expect(pedidos[0].profile).toBe('foot');
+    expect(pedidos[0].profile).toBe('shortest');
     expect(pedidos[0].points.length).toBeGreaterThanOrEqual(6);
     expect(pedidos[0].points.length).toBeLessThanOrEqual(25);
 
@@ -70,7 +70,10 @@ describe('fluxo Shape de ponta a ponta (jsdom)', () => {
     document.getElementById('btn-usar-rota').click();
 
     await vi.waitFor(
-      () => expect(document.getElementById('contador-pontos').textContent).toBe('2'),
+      () =>
+        expect(
+          Number(document.getElementById('contador-pontos').textContent),
+        ).toBeGreaterThanOrEqual(6),
       { timeout: 4000, interval: 50 },
     );
 
@@ -86,8 +89,11 @@ describe('fluxo Shape de ponta a ponta (jsdom)', () => {
     expect(getForma('forma-ativa')).toBeNull();
 
     const estado = getEstado();
-    expect(estado.coordenadasNiveis).toHaveLength(2);
-    expect(estado.segmentosRota[1].length).toBe(pedidos[0].points.length);
+    expect(estado.coordenadasNiveis.length).toBeGreaterThanOrEqual(6);
+    const totalVertices =
+      estado.segmentosRota[0].length +
+      estado.segmentosRota.slice(1).reduce((soma, seg) => soma + seg.length - 1, 0);
+    expect(totalVertices).toBe(pedidos[0].points.length);
     expect(estado.distanciaTotal).toBeGreaterThan(0);
   });
 });

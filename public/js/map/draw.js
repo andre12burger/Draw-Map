@@ -135,6 +135,74 @@ function aplicar(estado) {
   return commitEstado(comMetricas(estado));
 }
 
+async function calcularTrecho(origem, destino, { modoLivre = false, perfilRota = 'foot' } = {}) {
+  if (!modoLivre && obterPerfilRotaApi() === 'shortest' && perfilRota !== 'bike') {
+    const local = rotearLocalSeCoberto([origem, destino]);
+    if (local) return local;
+  }
+  return buscarRota(origem, destino, { modoLivre });
+}
+
+function normalizarPontoXY(ponto) {
+  if (Array.isArray(ponto)) return normalizarLatLng({ lat: ponto[0], lng: ponto[1] });
+  return normalizarLatLng(ponto);
+}
+
+/**
+ * Projeta âncoras estruturais (quinas de formas/letras) sobre `rotaPts` de
+ * forma monotônica, ignorando pontos distantes (>120 m) ou duplicados (<12 m).
+ * @param {Array<[number,number]>} rotaPts
+ * @param {Array<[number,number]|{lat:number,lng:number}>|null} ancoras
+ * @returns {number[]}
+ */
+function projetarIndicesAncoras(rotaPts, ancoras) {
+  const n = Array.isArray(rotaPts) ? rotaPts.length : 0;
+  if (n < 2) return [];
+  if (!Array.isArray(ancoras) || ancoras.length < 3 || n < 3) return [0, n - 1];
+
+  const validas = ancoras.map(normalizarPontoXY).filter((p) => p !== null);
+  if (validas.length < 3) return [0, n - 1];
+
+  const indices = [0];
+  let cursor = 0;
+  const maxDistM = 120;
+  const minPassoM = 12;
+
+  for (let i = 1; i < validas.length - 1; i += 1) {
+    const alvo = validas[i];
+    const restantes = Math.max(1, validas.length - 1 - i);
+    const passo = Math.ceil(((n - 1 - cursor) / restantes) * 3);
+    const limite = Math.min(n - 2, cursor + Math.max(150, passo));
+    let melhorIdx = -1;
+    let melhorDist = maxDistM;
+
+    for (let j = cursor + 1; j <= limite; j += 1) {
+      const d = distanciaMetros([alvo.lat, alvo.lng], rotaPts[j]);
+      if (d <= melhorDist) {
+        melhorDist = d;
+        melhorIdx = j;
+        if (d < 8) break;
+      }
+    }
+
+    if (melhorIdx > cursor && distanciaMetros(rotaPts[cursor], rotaPts[melhorIdx]) >= minPassoM) {
+      indices.push(melhorIdx);
+      cursor = melhorIdx;
+    }
+  }
+
+  const ultimoIdx = n - 1;
+  if (
+    indices.length > 1 &&
+    distanciaMetros(rotaPts[indices[indices.length - 1]], rotaPts[ultimoIdx]) < minPassoM
+  ) {
+    indices[indices.length - 1] = ultimoIdx;
+  } else {
+    indices.push(ultimoIdx);
+  }
+  return indices;
+}
+
 /**
  * Adiciona um ponto ao final da rota.
  * @param {{lat:number,lng:number}} latlng
@@ -186,11 +254,10 @@ export async function adicionarPonto(latlng, modoLivre = false, opcoes = {}) {
 
     const anterior = coordenadas[coordenadas.length - 1];
     const alvo = !semRoteamento ? (obterSnapRecente(clicado) ?? clicado) : clicado;
-    const local =
-      !semRoteamento && obterPerfilRotaApi() === 'shortest' && estado.perfilRota !== 'bike'
-        ? rotearLocalSeCoberto([anterior, alvo])
-        : null;
-    const trecho = local ?? (await buscarRota(anterior, alvo, { modoLivre: semRoteamento }));
+    const trecho = await calcularTrecho(anterior, alvo, {
+      modoLivre: semRoteamento,
+      perfilRota: estado.perfilRota,
+    });
 
     if (!trecho) {
       mostrarToast('Não foi possível calcular o trecho. Tente novamente.', {
@@ -331,8 +398,9 @@ export async function aoInserirPonto(indice, latlng) {
     const anterior = coordenadas[indice - 1];
     const proximo = coordenadas[indice];
 
-    const trechoAnterior = await buscarRota(anterior, clicado, {
+    const trechoAnterior = await calcularTrecho(anterior, clicado, {
       modoLivre: semRoteamento,
+      perfilRota: estado.perfilRota,
     });
     if (!trechoAnterior) {
       mostrarToast('Não foi possível calcular o trecho anterior.', { tipo: 'erro' });
@@ -346,8 +414,9 @@ export async function aoInserirPonto(indice, latlng) {
       trechoAnterior[0] = [anterior.lat, anterior.lng];
     }
 
-    const trechoProximo = await buscarRota(novoPonto, proximo, {
+    const trechoProximo = await calcularTrecho(novoPonto, proximo, {
       modoLivre: semRoteamento,
+      perfilRota: estado.perfilRota,
     });
     if (!trechoProximo) {
       mostrarToast('Não foi possível recalcular o trecho seguinte.', { tipo: 'erro' });
@@ -394,9 +463,18 @@ export async function aoArrastarPonto(indice, latlng) {
     }
 
     const modo = modos[indice] === 'pausa' ? 'pausa' : modos[indice] === 'livre' ? 'livre' : 'rua';
+    const modoProximo =
+      indice < coordenadas.length - 1
+        ? modos[indice + 1] === 'pausa'
+          ? 'pausa'
+          : modos[indice + 1] === 'livre'
+            ? 'livre'
+            : 'rua'
+        : null;
+    const precisaSnap = (indice > 0 && modo === 'rua') || modoProximo === 'rua';
     let novaPosicao = alvo;
 
-    if (modo === 'rua') {
+    if (precisaSnap) {
       const snap = await resolverSnap(alvo);
       if (!snap) {
         mostrarToast('Não foi possível encaixar o ponto em uma via.', { tipo: 'erro' });
@@ -408,8 +486,9 @@ export async function aoArrastarPonto(indice, latlng) {
 
     let trechoAnterior = null;
     if (indice > 0) {
-      trechoAnterior = await buscarRota(coordenadas[indice - 1], novaPosicao, {
+      trechoAnterior = await calcularTrecho(coordenadas[indice - 1], novaPosicao, {
         modoLivre: modo !== 'rua',
+        perfilRota: estado.perfilRota,
       });
       if (!trechoAnterior) {
         mostrarToast('Não foi possível recalcular o trecho anterior.', { tipo: 'erro' });
@@ -418,15 +497,18 @@ export async function aoArrastarPonto(indice, latlng) {
       }
       if (modo === 'rua') {
         trechoAnterior[0] = [coordenadas[indice - 1].lat, coordenadas[indice - 1].lng];
+        const fimAnt = trechoAnterior[trechoAnterior.length - 1];
+        if (distanciaMetros([novaPosicao.lat, novaPosicao.lng], fimAnt) <= 120) {
+          novaPosicao = { lat: fimAnt[0], lng: fimAnt[1] };
+        }
       }
     }
 
     let trechoProximo = null;
     if (indice < coordenadas.length - 1) {
-      const modoProximo =
-        modos[indice + 1] === 'pausa' ? 'pausa' : modos[indice + 1] === 'livre' ? 'livre' : 'rua';
-      trechoProximo = await buscarRota(novaPosicao, coordenadas[indice + 1], {
+      trechoProximo = await calcularTrecho(novaPosicao, coordenadas[indice + 1], {
         modoLivre: modoProximo !== 'rua',
+        perfilRota: estado.perfilRota,
       });
       if (!trechoProximo) {
         mostrarToast('Não foi possível recalcular o trecho seguinte.', { tipo: 'erro' });
@@ -435,6 +517,10 @@ export async function aoArrastarPonto(indice, latlng) {
       }
       if (modoProximo === 'rua') {
         trechoProximo[0] = [novaPosicao.lat, novaPosicao.lng];
+        trechoProximo[trechoProximo.length - 1] = [
+          coordenadas[indice + 1].lat,
+          coordenadas[indice + 1].lng,
+        ];
       }
     }
 
@@ -587,10 +673,13 @@ export async function processarLoteLapis(pontosBrutos, modoLivre = false) {
  * ao desenho oficial. Aceita `modosSegmentos` opcional para preservar saltos `pausa`
  * do Modo Misto (cujas pontas já estão ancoradas em vias públicas).
  * @param {Array<[number,number]|{lat:number,lng:number}>} pontos
- * @param {{modosSegmentos?:Array<'rua'|'livre'|'pausa'>, substituir?:boolean}} [opcoes]
+ * @param {{modosSegmentos?:Array<'rua'|'livre'|'pausa'>, ancoras?:Array<[number,number]|{lat:number,lng:number}>|null, substituir?:boolean}} [opcoes]
  * @returns {Promise<boolean>}
  */
-export async function importarRota(pontos, { modosSegmentos = null, substituir = false } = {}) {
+export async function importarRota(
+  pontos,
+  { modosSegmentos = null, ancoras = null, substituir = false } = {},
+) {
   if (!Array.isArray(pontos)) return false;
 
   const normalizados = pontos
@@ -614,7 +703,6 @@ export async function importarRota(pontos, { modosSegmentos = null, substituir =
     const coordenadas = estado.coordenadasNiveis;
     const rota = normalizados.map((ponto) => [ponto.lat, ponto.lng]);
     const inicio = normalizados[0];
-    const fim = normalizados[normalizados.length - 1];
 
     // Se vierem modos por segmento (Modo Misto), separa trechos rua vs pausa corretamente.
     if (
@@ -644,16 +732,21 @@ export async function importarRota(pontos, { modosSegmentos = null, substituir =
         }
       }
 
-      // Agrupa trechos consecutivos de 'rua' em uma única polilinha para não
-      // lotar o mapa de bolinhas brancas em cada vértice da curva viária.
+      // Agrupa trechos consecutivos de 'rua', mas preserva âncoras estruturais
+      // (quinas de formas/letras) para que mover um ponto afete apenas as 2 arestas vizinhas.
+      const indicesAncora = new Set(projetarIndicesAncoras(rota, ancoras));
       let i = 0;
       while (i < modosSegmentos.length) {
         const modoAtual = modosSegmentos[i];
         if (modoAtual === 'rua') {
           const segPts = [[normalizados[i].lat, normalizados[i].lng]];
+          const iniRun = i;
           while (i < modosSegmentos.length && modosSegmentos[i] === 'rua') {
             segPts.push([normalizados[i + 1].lat, normalizados[i + 1].lng]);
             i += 1;
+            if (i > iniRun && i < modosSegmentos.length && indicesAncora.has(i)) {
+              break;
+            }
           }
           coordenadas.push(normalizados[i]);
           estado.segmentosRota.push(segPts);
@@ -675,21 +768,30 @@ export async function importarRota(pontos, { modosSegmentos = null, substituir =
       return true;
     }
 
+    const cortes = projetarIndicesAncoras(rota, ancoras);
+
     if (coordenadas.length === 0) {
       coordenadas.push(inicio);
       estado.segmentosRota.push([[inicio.lat, inicio.lng]]);
       estado.modosTraco.push('rua');
 
-      coordenadas.push(fim);
-      estado.segmentosRota.push(rota);
-      estado.modosTraco.push('rua');
+      for (let k = 1; k < cortes.length; k += 1) {
+        const aIdx = cortes[k - 1];
+        const bIdx = cortes[k];
+        coordenadas.push(normalizados[bIdx]);
+        estado.segmentosRota.push(rota.slice(aIdx, bIdx + 1));
+        estado.modosTraco.push('rua');
+      }
 
       aplicar(estado);
       return true;
     }
 
     const ultimo = coordenadas[coordenadas.length - 1];
-    const conexao = await buscarRota(ultimo, inicio, { modoLivre: false });
+    const conexao = await calcularTrecho(ultimo, inicio, {
+      modoLivre: false,
+      perfilRota: estado.perfilRota,
+    });
 
     if (!conexao) {
       mostrarToast('Não foi possível ligar o desenho atual à rota da forma.', {
@@ -700,9 +802,18 @@ export async function importarRota(pontos, { modosSegmentos = null, substituir =
 
     conexao[0] = [ultimo.lat, ultimo.lng];
 
-    coordenadas.push(fim);
-    estado.segmentosRota.push(conexao.concat(rota.slice(1)));
+    const primeiroCorte = cortes[1] ?? rota.length - 1;
+    coordenadas.push(normalizados[primeiroCorte]);
+    estado.segmentosRota.push(conexao.concat(rota.slice(1, primeiroCorte + 1)));
     estado.modosTraco.push('rua');
+
+    for (let k = 2; k < cortes.length; k += 1) {
+      const aIdx = cortes[k - 1];
+      const bIdx = cortes[k];
+      coordenadas.push(normalizados[bIdx]);
+      estado.segmentosRota.push(rota.slice(aIdx, bIdx + 1));
+      estado.modosTraco.push('rua');
+    }
 
     aplicar(estado);
     return true;
